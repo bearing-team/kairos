@@ -31,6 +31,10 @@ Parameters:
   GitHubRepo:
     Type: String
     Default: blast-dev-team/kairos
+  GitHubSubPrefix:
+    Type: String
+    Default: repo:blast-dev-team@122473792/kairos@1474179314
+    Description: GitHub OIDC 토큰의 sub 앞부분. 저장소가 변하지 않는 sub(use_immutable_subject)를 쓰면 이 형식이다 (gh api repos/<저장소>/actions/oidc/customization/sub 의 sub_claim_prefix)
   CreateGitHubOidcProvider:
     Type: String
     Default: "true"
@@ -212,7 +216,10 @@ Resources:
             Condition:
               StringEquals:
                 token.actions.githubusercontent.com:aud: sts.amazonaws.com
-                token.actions.githubusercontent.com:sub: !Sub "repo:${GitHubRepo}:ref:refs/heads/main"
+                # 예전 형식(repo:<소유자>/<저장소>)과 변하지 않는 형식(repo:<소유자>@<id>/<저장소>@<id>) 둘 다
+                token.actions.githubusercontent.com:sub:
+                  - !Sub "repo:${GitHubRepo}:ref:refs/heads/main"
+                  - !Sub "${GitHubSubPrefix}:ref:refs/heads/main"
       Policies:
         - PolicyName: deploy-worker
           PolicyDocument:
