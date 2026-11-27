@@ -30,7 +30,7 @@ Parameters:
     Description: 비밀값 SSM 경로 접두사 (DATABASE_URL, DATABASE_URL_UNPOOLED, AUTH_SECRET)
   GitHubRepo:
     Type: String
-    Default: bearing-team/kairos
+    Default: blast-dev-team/kairos
   CreateGitHubOidcProvider:
     Type: String
     Default: "true"

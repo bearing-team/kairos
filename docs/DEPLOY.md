@@ -55,7 +55,7 @@ aws cloudformation describe-stacks --stack-name kairos --query "Stacks[0].Output
 
 ### 4. Amplify 앱
 
-1. Amplify 콘솔 → 새 앱 → GitHub `bearing-team/kairos`, 브랜치 `main`. 빌드 설정은 저장소의 `amplify.yml`을 그대로 쓴다
+1. Amplify 콘솔 → 새 앱 → GitHub `blast-dev-team/kairos`, 브랜치 `main`. 빌드 설정은 저장소의 `amplify.yml`을 그대로 쓴다
 2. **앱 설정 → IAM roles → Compute role**에 `AmplifyComputeRoleArn` 역할을 고른다 (S3 접근)
 3. **환경 변수** (빌드 때 `server-env.json`으로 묶여 런타임에 들어간다. 목록은 `scripts/amplify-bundle.mjs`의 `RUNTIME_ENV`)
 
