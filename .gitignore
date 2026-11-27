@@ -60,3 +60,4 @@ storage/
 
 # Amplify 배포 묶음 (scripts/amplify-bundle.mjs)
 /.amplify-hosting/
+/hosting/.amplify-hosting/

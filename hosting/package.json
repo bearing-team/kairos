@@ -1,0 +1,5 @@
+{
+  "name": "kairos-amplify-root",
+  "private": true,
+  "description": "Amplify 앱 루트(AMPLIFY_MONOREPO_APP_ROOT=hosting). 실제 앱은 저장소 루트. Next 의존성을 두지 않아 Amplify가 Next 어댑터를 요구하지 않게 한다 → amplify.yml"
+}

@@ -122,7 +122,7 @@ pnpm forms:measure    # fixtures/forms/ 양식 샘플 파싱 측정 (샘플은 �
 - 새 작업 종류는 `BackgroundJob` 유니온에 추가. 데이터는 JSON으로 직렬화되니 id만 넘긴다
 
 ## 배포 (AWS: Amplify + Fargate)
-- 웹: Amplify Hosting, `amplify.yml`. Next 16은 Amplify의 Next.js 자동 지원(15까지) 밖이라 **배포 명세**로 올린다: `NEXT_OUTPUT=standalone pnpm build` → `scripts/amplify-bundle.mjs`가 `.amplify-hosting/`(compute/default + static + deploy-manifest) 생성. 컴퓨트 묶음은 220MB 제한(지금 약 55MB) → `next.config.ts`의 `outputFileTracingExcludes`
+- 웹: Amplify Hosting, `amplify.yml`. Next 16은 Amplify의 Next.js 자동 지원(15까지) 밖이라 **배포 명세**로 올린다: `NEXT_OUTPUT=standalone pnpm build` → `scripts/amplify-bundle.mjs`가 `hosting/.amplify-hosting/`(compute/default + static + deploy-manifest) 생성. 컴퓨트 묶음은 220MB 제한(지금 약 55MB) → `next.config.ts`의 `outputFileTracingExcludes`
 - Amplify 콘솔 환경 변수는 SSR 런타임에 안 들어간다 → `amplify-bundle.mjs`의 `RUNTIME_ENV`만 `server-env.json`으로 묶는다. 런타임에 쓰는 환경 변수를 새로 만들면 거기에도 추가
 - 파일 경로를 `process.env` 등 동적 값으로 만들면 Turbopack이 프로젝트 전체를 묶는다(.env까지) → `/*turbopackIgnore: true*/` 또는 고정 하위 폴더로
 - 워커·AWS 리소스: `infra/aws/kairos.yml`(CloudFormation: S3·ECR·ECS Fargate·IAM), 이미지 `Dockerfile.worker`, 배포 `.github/workflows/worker.yml`(main 푸시 → ECR → 서비스 재배포). 워커 비밀값은 SSM `/kairos/*`

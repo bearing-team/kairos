@@ -20,6 +20,7 @@ const eslintConfig = defineConfig([
     "next-env.d.ts",
     "src/generated/**",
     ".amplify-hosting/**",
+    "hosting/.amplify-hosting/**",
   ]),
 ]);
 

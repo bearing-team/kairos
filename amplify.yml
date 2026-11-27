@@ -1,28 +1,31 @@
 # AWS Amplify Hosting 빌드 설정. 순서·환경 변수는 docs/DEPLOY.md
 # Next 16은 Amplify의 Next.js 자동 지원(15까지) 밖이라 배포 명세(.amplify-hosting)로 올린다 → scripts/amplify-bundle.mjs
+# Amplify는 앱 루트의 package.json에 next가 있으면 배포 명세를 무시하고 자기 Next 어댑터를 요구한다
+# ("framework looks wrong", "required-server-files.json"). 그래서 앱 루트를 next가 없는 hosting/으로 두고
+# (콘솔 환경 변수 AMPLIFY_MONOREPO_APP_ROOT=hosting), 빌드는 저장소 루트에서 한다
 version: 1
-frontend:
-  phases:
-    preBuild:
-      commands:
-        # DATABASE_URL·AUTH_SECRET 등이 비었으면 여기서 바로 멈춘다 (의존성 없는 스크립트)
-        - node scripts/amplify-bundle.mjs --check-env
-        - nvm install 22 && nvm use 22
-        - corepack enable && corepack prepare pnpm@9.3.0 --activate
-        # standalone에 심볼릭 링크가 섞이지 않게 hoisted로 설치 (postinstall에서 prisma generate)
-        - pnpm install --frozen-lockfile --config.node-linker=hoisted
-        # 마이그레이션 + 회사가 없을 때만 시드. 직접 주소(DATABASE_URL_UNPOOLED)가 있으면 그쪽으로 (prisma.config.ts)
-        - pnpm db:deploy
-    build:
-      commands:
-        - NEXT_OUTPUT=standalone pnpm build
-        # --hide-next: 묶음을 만든 뒤 빌드 폴더의 Next 흔적을 지운다 (Amplify가 Next 어댑터를 요구하지 않게)
-        - node scripts/amplify-bundle.mjs --hide-next
-  artifacts:
-    baseDirectory: .amplify-hosting
-    files:
-      - "**/*"
-  # .next는 --hide-next가 지우므로 캐시하지 않는다
-  cache:
-    paths:
-      - node_modules/.cache/**/*
+applications:
+  - appRoot: hosting
+    frontend:
+      phases:
+        preBuild:
+          commands:
+            # 명령은 hosting/에서 시작한다. 저장소 루트로 옮겨서 실행
+            - export KAIROS_ROOT="$(cd .. && pwd)"
+            # DATABASE_URL·AUTH_SECRET 등이 비었으면 여기서 바로 멈춘다 (의존성 없는 스크립트)
+            - cd "$KAIROS_ROOT" && node scripts/amplify-bundle.mjs --check-env
+            - nvm install 22 && nvm use 22
+            - corepack enable && corepack prepare pnpm@9.3.0 --activate
+            # standalone에 심볼릭 링크가 섞이지 않게 hoisted로 설치 (postinstall에서 prisma generate)
+            - cd "$KAIROS_ROOT" && pnpm install --frozen-lockfile --config.node-linker=hoisted
+            # 마이그레이션 + 회사가 없을 때만 시드. 직접 주소(DATABASE_URL_UNPOOLED)가 있으면 그쪽으로 (prisma.config.ts)
+            - cd "$KAIROS_ROOT" && pnpm db:deploy
+        build:
+          commands:
+            - cd "$KAIROS_ROOT" && NEXT_OUTPUT=standalone pnpm build
+            # 묶음은 앱 루트(hosting/) 아래에 만든다 (artifacts는 앱 루트 기준)
+            - cd "$KAIROS_ROOT" && AMPLIFY_OUT=hosting/.amplify-hosting node scripts/amplify-bundle.mjs
+      artifacts:
+        baseDirectory: .amplify-hosting
+        files:
+          - "**/*"

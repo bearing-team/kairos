@@ -11,7 +11,7 @@
 | GitHub Actions `worker` | main 푸시 → 워커 이미지 ECR → 서비스 재배포 | `.github/workflows/worker.yml` |
 
 왜 이렇게 나눴나:
-- Amplify의 Next.js 자동 지원은 15까지다. Next 16은 **배포 명세**(`.amplify-hosting/deploy-manifest.json`)로 standalone 서버를 일반 Node 컴퓨트(nodejs22.x, 포트 3000)에 올린다. 컴퓨트 묶음 220MB 제한, 실행 최대 15분, 쓸 수 있는 디스크는 `/tmp`(512MB)뿐
+- Amplify의 Next.js 자동 지원은 15까지다. Next 16은 **배포 명세**(`hosting/.amplify-hosting/deploy-manifest.json`)로 standalone 서버를 일반 Node 컴퓨트(nodejs22.x, 포트 3000)에 올린다. 컴퓨트 묶음 220MB 제한, 실행 최대 15분, 쓸 수 있는 디스크는 `/tmp`(512MB)뿐
 - 서버리스라 응답 뒤 작업(`after()`)이 보장되지 않고 계속 떠 있는 프로세스도 없다 → `BACKGROUND_JOBS=queue`로 pg-boss 큐에 넣고 Fargate 워커가 처리. 디스크가 남지 않으니 파일은 S3
 - 비용 감: Fargate 0.5 vCPU/1GB 1개 상시 + 공인 IPv4 ≈ 월 $25 (ap-northeast-2), Amplify는 빌드 시간·요청량 기준(내부 툴이면 몇 달러)
 
@@ -68,17 +68,18 @@ aws cloudformation describe-stacks --stack-name kairos --query "Stacks[0].Output
    | `STORAGE_DRIVER` | `s3` |
    | `S3_BUCKET` | `FilesBucketName` |
    | `S3_REGION` | `ap-northeast-2` |
+   | `AMPLIFY_MONOREPO_APP_ROOT` | `hosting` (아래 "빌드에서 하는 일" 참고) |
    | `APP_BASE_URL` | Amplify 도메인 (예 `https://main.xxxx.amplifyapp.com`) — 첫 배포 뒤 알 수 있으니 그때 넣고 다시 배포 |
 
    Amplify는 `AWS_`로 시작하는 이름을 못 쓰게 해서 `S3_REGION`을 따로 둔다.
 4. **접근 제어(Access control)를 켠다(권장).** 앱 로그인은 있지만, 소속 회사 이름만 알면 누구나 가입할 수 있다. 앱 설정 → Access control → 브랜치 `main`에 사용자 이름·비밀번호를 걸고 팀에만 공유한다
 5. 배포가 끝나면 도메인으로 들어가 본다 (`/api/health` → `{"ok":true}`)
 
-빌드에서 하는 일: 환경 변수 확인 → Node 22 → `pnpm install`(hoisted) → `pnpm db:deploy`(마이그레이션 + 회사가 없을 때만 시드) → `NEXT_OUTPUT=standalone pnpm build` → `node scripts/amplify-bundle.mjs --hide-next`.
+빌드에서 하는 일: 환경 변수 확인 → Node 22 → `pnpm install`(hoisted) → `pnpm db:deploy`(마이그레이션 + 회사가 없을 때만 시드) → `NEXT_OUTPUT=standalone pnpm build` → `node scripts/amplify-bundle.mjs`(결과는 `hosting/.amplify-hosting`).
 
-Amplify는 Next.js 앱으로 알아보면 배포 명세 대신 자기 어댑터(15까지)를 요구한다 (`Can't find required-server-files.json`, `your app's framework looks wrong`). 그래서
-- 브랜치 프레임워크를 `Web`으로 둔다 (CloudShell): `aws amplify update-branch --app-id <앱 ID> --branch-name main --framework "Web"`
-- `--hide-next`가 묶음을 만든 뒤 빌드 폴더의 Next 흔적(package.json의 `next`, `next.config.ts`, `.next`)을 지운다. 배포 묶음(`.amplify-hosting`)은 그대로
+Amplify는 앱 루트의 `package.json`에 `next`가 있으면 배포 명세 대신 자기 Next 어댑터(15까지)를 요구한다 (`Can't find required-server-files.json`, `your app's framework looks wrong`). 그래서
+- **앱 루트를 `hosting/`으로 둔다**: 환경 변수 `AMPLIFY_MONOREPO_APP_ROOT` = `hosting` (amplify.yml의 `appRoot`와 같아야 함). `hosting/package.json`에는 의존성이 없고, 빌드 명령은 저장소 루트로 옮겨서 돈다
+- 브랜치 프레임워크는 `Web` (CloudShell): `aws amplify update-branch --app-id <앱 ID> --branch-name main --framework "Web"`
 
 ### 5. 워커 이미지 올리고 켜기
 

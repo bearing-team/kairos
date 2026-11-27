@@ -10,3 +10,4 @@ design
 docs
 src/generated
 *.tsbuildinfo
+hosting/.amplify-hosting
