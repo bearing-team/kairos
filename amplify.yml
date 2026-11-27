@@ -16,12 +16,13 @@ frontend:
     build:
       commands:
         - NEXT_OUTPUT=standalone pnpm build
-        - node scripts/amplify-bundle.mjs
+        # --hide-next: 묶음을 만든 뒤 빌드 폴더의 Next 흔적을 지운다 (Amplify가 Next 어댑터를 요구하지 않게)
+        - node scripts/amplify-bundle.mjs --hide-next
   artifacts:
     baseDirectory: .amplify-hosting
     files:
       - "**/*"
+  # .next는 --hide-next가 지우므로 캐시하지 않는다
   cache:
     paths:
-      - .next/cache/**/*
       - node_modules/.cache/**/*

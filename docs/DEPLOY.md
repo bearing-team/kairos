@@ -74,7 +74,11 @@ aws cloudformation describe-stacks --stack-name kairos --query "Stacks[0].Output
 4. **접근 제어(Access control)를 켠다(권장).** 앱 로그인은 있지만, 소속 회사 이름만 알면 누구나 가입할 수 있다. 앱 설정 → Access control → 브랜치 `main`에 사용자 이름·비밀번호를 걸고 팀에만 공유한다
 5. 배포가 끝나면 도메인으로 들어가 본다 (`/api/health` → `{"ok":true}`)
 
-빌드에서 하는 일: Node 22 → `pnpm install`(hoisted) → `pnpm db:deploy`(마이그레이션 + 회사가 없을 때만 시드) → `NEXT_OUTPUT=standalone pnpm build` → `node scripts/amplify-bundle.mjs`.
+빌드에서 하는 일: 환경 변수 확인 → Node 22 → `pnpm install`(hoisted) → `pnpm db:deploy`(마이그레이션 + 회사가 없을 때만 시드) → `NEXT_OUTPUT=standalone pnpm build` → `node scripts/amplify-bundle.mjs --hide-next`.
+
+Amplify는 Next.js 앱으로 알아보면 배포 명세 대신 자기 어댑터(15까지)를 요구한다 (`Can't find required-server-files.json`, `your app's framework looks wrong`). 그래서
+- 브랜치 프레임워크를 `Web`으로 둔다 (CloudShell): `aws amplify update-branch --app-id <앱 ID> --branch-name main --framework "Web"`
+- `--hide-next`가 묶음을 만든 뒤 빌드 폴더의 Next 흔적(package.json의 `next`, `next.config.ts`, `.next`)을 지운다. 배포 묶음(`.amplify-hosting`)은 그대로
 
 ### 5. 워커 이미지 올리고 켜기
 

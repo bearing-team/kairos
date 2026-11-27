@@ -88,10 +88,23 @@ const routes = [
 ];
 const manifest = {
   version: 1,
-  framework: { name: "nextjs", version: nextVersion },
+  // "nextjs"로 적으면 Amplify가 자기 Next 어댑터(15까지)로 배포하려 든다 → 일반 Node 서버로 적는다
+  framework: { name: "node-standalone", version: nextVersion },
   routes,
   computeResources: [{ name: "default", runtime: "nodejs22.x", entrypoint: "entry.js" }],
 };
 writeFileSync(join(OUT, "deploy-manifest.json"), JSON.stringify(manifest, null, 2));
 
 console.log(`Amplify 묶음 완료: ${OUT} (Next ${nextVersion}, 런타임 환경 변수 ${Object.keys(env).join(", ") || "없음"})`);
+
+// Amplify는 빌드가 끝난 뒤 빌드 폴더를 보고 Next.js 앱이면 배포 명세 대신 자기 어댑터를 요구한다
+// ("framework looks wrong" / "required-server-files.json"). 묶음은 이미 만들었으니 빌드 폴더의 Next 흔적을 지운다
+// amplify.yml에서만 쓴다 (로컬에서 돌리면 package.json·next.config.ts가 바뀐다)
+if (process.argv.includes("--hide-next")) {
+  const pkg = JSON.parse(readFileSync("package.json", "utf8"));
+  for (const k of ["dependencies", "devDependencies"]) if (pkg[k]) delete pkg[k].next;
+  for (const [k, v] of Object.entries(pkg.scripts ?? {})) if (/\bnext\b/.test(v)) delete pkg.scripts[k];
+  writeFileSync("package.json", JSON.stringify(pkg, null, 2));
+  for (const f of ["next.config.ts", "next.config.js", "next.config.mjs", ".next"]) rmSync(f, { recursive: true, force: true });
+  console.log("빌드 폴더에서 Next 흔적을 지웠어요 (package.json의 next, next.config, .next)");
+}
