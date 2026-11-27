@@ -28,16 +28,27 @@ const RUNTIME_ENV = [
   "BOARD_MAX_PER_RUN",
 ];
 const REQUIRED = ["DATABASE_URL", "AUTH_SECRET"];
+// 없어도 빌드는 되지만 배포에서는 꼭 필요한 값 (서버리스: 디스크·응답 뒤 작업이 남지 않음)
+const EXPECTED = { BACKGROUND_JOBS: "queue", STORAGE_DRIVER: "s3" };
+
+const missing = REQUIRED.filter((k) => !process.env[k]?.trim());
+const off = Object.entries(EXPECTED).filter(([k, v]) => process.env[k]?.trim() !== v).map(([k, v]) => `${k}=${v}`);
+if (process.env.STORAGE_DRIVER?.trim() === "s3" && !process.env.S3_BUCKET?.trim()) off.push("S3_BUCKET");
+if (off.length) console.warn(`[경고] Amplify 환경 변수를 확인해 주세요: ${off.join(", ")} (docs/DEPLOY.md 4번)`);
+if (missing.length && !process.argv.includes("--allow-missing-env")) {
+  console.error(`Amplify 콘솔 → 호스팅 → 환경 변수에 넣어 주세요: ${missing.join(", ")} (docs/DEPLOY.md 4번)`);
+  process.exit(1);
+}
+// amplify.yml preBuild 첫 줄: 설치·마이그레이션 전에 환경 변수만 확인
+if (process.argv.includes("--check-env")) {
+  console.log("환경 변수 확인 완료");
+  process.exit(0);
+}
 
 const OUT = ".amplify-hosting";
 const standalone = ".next/standalone";
 if (!existsSync(join(standalone, "server.js"))) {
   console.error("`.next/standalone/server.js`가 없어요. NEXT_OUTPUT=standalone으로 빌드했는지 확인해 주세요");
-  process.exit(1);
-}
-const missing = REQUIRED.filter((k) => !process.env[k]?.trim());
-if (missing.length && !process.argv.includes("--allow-missing-env")) {
-  console.error(`Amplify 환경 변수가 비어 있어요: ${missing.join(", ")}`);
   process.exit(1);
 }
 

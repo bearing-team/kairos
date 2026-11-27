@@ -5,6 +5,8 @@ frontend:
   phases:
     preBuild:
       commands:
+        # DATABASE_URL·AUTH_SECRET 등이 비었으면 여기서 바로 멈춘다 (의존성 없는 스크립트)
+        - node scripts/amplify-bundle.mjs --check-env
         - nvm install 22 && nvm use 22
         - corepack enable && corepack prepare pnpm@9.3.0 --activate
         # standalone에 심볼릭 링크가 섞이지 않게 hoisted로 설치 (postinstall에서 prisma generate)
