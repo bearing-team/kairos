@@ -32,6 +32,7 @@ model User {
   applicationEvents ApplicationEvent[]
   eventLogs         EventLog[]
   trackingLogs      TrackingLog[]
+  submissionFiles   SubmissionFile[]
   drafts            Draft[]
   comments          ReviewComment[]    @relation("CommentAuthor")
   resolvedComments  ReviewComment[]    @relation("CommentResolver")
@@ -88,6 +89,7 @@ model Company {
   members        User[]
   workRequests   WorkRequest[]
   events         Event[]
+  eventSources   EventSource[]
   createdAt      DateTime        @default(now())
   updatedAt      DateTime        @updatedAt
 }
@@ -341,12 +343,14 @@ model Application {
   statusChangedAt DateTime           @default(now())
   events          ApplicationEvent[]
   deadlineAlerts  DeadlineAlert[]
+  trackingAlerts  TrackingAlert[]
   drafts          Draft[]
   requiredDocs    RequiredDoc[]
   workRequests    WorkRequest[]
   reviewRounds    ReviewRound[]
   steps           ApplicationStep[]
   trackingLogs    TrackingLog[]
+  files           SubmissionFile[]
   createdAt       DateTime           @default(now())
   updatedAt       DateTime           @updatedAt
 
@@ -376,6 +380,7 @@ enum NotificationKind {
   deadline // 마감 알림 (D-7/D-3/D-1)
   review // 리뷰 요청 (M5)
   request // 구성원 요청 (작성·보강·리뷰)
+  tracking // 제출한 지원의 일정·결과 발표
 }
 
 /// Slack으로 보낸 메시지 기록. dedupeKey는 일정 발송이 성공했을 때만 채워 같은 주·같은 날 중복 발송을 막는다
@@ -390,6 +395,7 @@ model Notification {
   manual    Boolean          @default(false)
   userId    String?
   alerts    DeadlineAlert[]
+  trackingAlerts TrackingAlert[]
   createdAt DateTime         @default(now())
 
   @@index([kind, createdAt])
@@ -406,6 +412,21 @@ model DeadlineAlert {
   createdAt      DateTime     @default(now())
 
   @@unique([applicationId, bucket])
+}
+
+/// 지원 일정 알림을 보낸 기록. 날짜가 바뀌면 새 일정으로 보고 다시 알린다
+model TrackingAlert {
+  id             String       @id @default(cuid())
+  applicationId  String
+  application    Application  @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  itemKey        String // ScheduleItem.key ("<단계 id>:event" | "<단계 id>:result" | "final")
+  date           String // 일정 날짜 KST "2026-12-08"
+  bucket         Int // 참석·할 일 7 | 3 | 1, 결과 발표 0(당일) | -3(3일 지남)
+  notificationId String
+  notification   Notification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+  createdAt      DateTime     @default(now())
+
+  @@unique([applicationId, itemKey, date, bucket])
 }
 
 // ── M4 초안 ─────────────────────────────
@@ -439,6 +460,7 @@ model Draft {
   createdBy        User?          @relation(fields: [createdById], references: [id], onDelete: SetNull)
   sections         DraftSection[]
   reviewRounds     ReviewRound[]
+  copies           SubmissionFile[]
   createdAt        DateTime       @default(now())
   updatedAt        DateTime       @updatedAt
 
@@ -498,6 +520,7 @@ model RequiredDoc {
   status        RequiredDocStatus @default(missing)
   source        String            @default("announcement")
   order         Int               @default(0)
+  files         SubmissionFile[]
   createdAt     DateTime          @default(now())
   updatedAt     DateTime          @updatedAt
 
@@ -683,7 +706,9 @@ model Event {
   attendeeIds String[] // 갈 구성원 User.id
   memo        String? // 준비할 것, 다녀온 뒤 기록
   version     Int           @default(1) // 행사 정보를 고칠 때마다 +1 (오래된 폼이 덮어쓰지 않게)
-  createdById String?
+  createdById String? // 매일 확인으로 들어온 행사는 null
+  sourceId    String?
+  source      EventSource?  @relation(fields: [sourceId], references: [id], onDelete: SetNull)
   options     EventOption[]
   logs        EventLog[]
   createdAt   DateTime      @default(now())
@@ -691,6 +716,27 @@ model Event {
 
   @@unique([companyId, dedupeKey])
   @@index([companyId, status, startDate])
+}
+
+/// 매일 확인하는 행사 모음 페이지
+model EventSource {
+  id            String    @id @default(cuid())
+  companyId     String
+  company       Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  name          String
+  url           String // 추적 값을 뺀 목록 주소
+  enabled       Boolean   @default(true)
+  knownLinks    String[] // 판단을 끝낸 행사 (ListItem.key). 처음 보는 것만 LLM에 보낸다
+  failedLinks   String[] // 상세를 열지 못한 행사 (실패할 때마다 하나씩, 3번이면 knownLinks로)
+  checkingAt    DateTime? // 확인 중이면 시작 시각 (오래되면 멈춘 것으로 본다)
+  lastCheckedAt DateTime?
+  lastError     String?
+  lastNote      String? // 마지막 확인 결과 한 줄 ("새 행사 2개")
+  events        Event[]
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@unique([companyId, url])
 }
 
 enum EventOptionKind {
@@ -771,6 +817,7 @@ model ApplicationStep {
   state         StepState   @default(pending)
   attendeeIds   String[]
   memo          String?
+  files         SubmissionFile[]
   createdAt     DateTime    @default(now())
   updatedAt     DateTime    @updatedAt
 
@@ -791,6 +838,39 @@ model TrackingLog {
   userId        String?
   user          User?           @relation(fields: [userId], references: [id], onDelete: SetNull)
   createdAt     DateTime        @default(now())
+
+  @@index([applicationId, createdAt])
+}
+
+enum SubmissionFileOrigin {
+  submitted // 사람이 올린, 실제로 낸 파일
+  draft_copy // 초안을 그 시점 그대로 보관한 사본 (제출본으로 세지 않는다)
+}
+
+/// 제출한 파일. 저장된 내용은 바꾸거나 지우지 않는다 (다시 내면 새 행 + replacesId). src/server/tracking/files.ts에서만 바꾼다
+model SubmissionFile {
+  id            String               @id @default(cuid())
+  applicationId String
+  application   Application          @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  origin        SubmissionFileOrigin
+  stepId        String? // 없으면 처음 제출할 때 낸 파일
+  step          ApplicationStep?     @relation(fields: [stepId], references: [id], onDelete: SetNull)
+  requiredDocId String?
+  requiredDoc   RequiredDoc?         @relation(fields: [requiredDocId], references: [id], onDelete: SetNull)
+  draftId       String? // 초안 사본일 때
+  draft         Draft?               @relation(fields: [draftId], references: [id], onDelete: SetNull)
+  replacesId    String? // 이 파일로 바뀐 이전 파일
+  replaces      SubmissionFile?      @relation("Replaces", fields: [replacesId], references: [id], onDelete: SetNull)
+  replacedBy    SubmissionFile[]     @relation("Replaces")
+  fileName      String
+  fileKey       String               @unique // submissions/<무작위>.<확장자>
+  size          Int
+  sha256        String
+  uploadedById  String?
+  uploadedBy    User?                @relation(fields: [uploadedById], references: [id], onDelete: SetNull)
+  uploadedAt    DateTime? // 저장소에 올라간 걸 확인한 시각. null이면 올리는 중이거나 그만둔 것 (화면에 안 보임)
+  removedAt     DateTime? // 목록에서 뺀 시각 (저장된 파일은 남는다)
+  createdAt     DateTime             @default(now())
 
   @@index([applicationId, createdAt])
 }

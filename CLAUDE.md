@@ -38,12 +38,12 @@ pnpm db:deploy        # 배포용: migrate deploy + 시드(회사 없을 때만)
 pnpm dev              # 개발 서버 http://localhost:3000
 pnpm test             # vitest
 pnpm lint / pnpm typecheck / pnpm build
-pnpm sync [소스]      # 공고 소싱 1회 (bizinfo | kstartup | boards, 생략하면 전부). 키 없는 소스는 건너뜀
+pnpm sync [소스]      # 공고·행사 소싱 1회 (bizinfo | kstartup | boards | events, 생략하면 전부). 키 없는 소스는 건너뜀
 pnpm sync:probe       # 실제 API 응답을 fixtures/<소스>/live-YYYYMMDD.json으로 저장 (DB에 안 씀)
-pnpm worker           # pg-boss 워커(KST): 매일 08:00 기업마당, 08:05 K-Startup, 08:10 연결한 게시판, 평일 매시 30분 점수 대기분, 월 09:00 다이제스트, 매일 09:05 마감 알림
+pnpm worker           # pg-boss 워커(KST): 매일 08:00 기업마당, 08:05 K-Startup, 08:10 연결한 게시판, 08:20 행사 소스, 평일 매시 30분 점수 대기분, 월 09:00 다이제스트, 매일 09:05 마감 알림, 09:06 지원 일정 알림
 pnpm score [개수|all] # 하드필터 다시 + 점수 대기 공고 LLM 점수 (기본 SCORE_MAX_PER_RUN=30)
 pnpm boards:refill    # 접수 기간이 빈 게시판 공고를 다시 읽어(공고문 첨부 포함) 빈 칸만 채움
-pnpm notify <digest|deadline> [--dry-run]  # Slack 다이제스트·마감 알림 지금 보내기 (--dry-run은 출력만)
+pnpm notify <digest|deadline|tracking> [--dry-run]  # Slack 다이제스트·마감·지원 일정 알림 지금 보내기 (--dry-run은 출력만)
 pnpm draft <공고 id|application id>  # 첨부 받기 → 양식 읽기 → 섹션별 초안 (새 버전, 상태는 안 바꿈)
 pnpm forms:measure    # fixtures/forms/ 양식 샘플 파싱 측정 (샘플은 커밋 안 함)
 ```
@@ -89,6 +89,7 @@ pnpm forms:measure    # fixtures/forms/ 양식 샘플 파싱 측정 (샘플은 �
 - `src/server/notify/`: `slack.ts`(웹훅 발송, 주소는 hooks.slack.com만 · 개발 중엔 localhost 허용), `messages.ts`(문구, 순수 함수·테스트), `run.ts`(대상 조회·발송·기록)
 - 다이제스트 대상은 홈 헤드라인과 같은 `focusWhere()`. 일정 발송은 `Notification.dedupeKey = digest:<그 주 월요일>`로 주 1회, 수동은 매번
 - 마감 알림은 초안 작성 중·리뷰 중만, 구간(7/3/1)마다 한 번(`DeadlineAlert`). 하루를 놓치면 다음 구간에서 보낸다. 발송 실패는 기록만 하고 다음 실행에서 다시
+- 지원 일정 알림(M7-3) `sendTrackingAlerts()`: 남은 일정은 `scheduleItems()`, 구간은 `trackingBucket()`에서만 정한다. `TrackingAlert`(일정 + 날짜 + 구간)마다 한 번이라 날짜가 바뀌면 다시 보낸다. `recordOnly` 지원도 알린다
 - 앱: 회사 프로필 → "Slack 알림" 탭에서 미리보기·지금 보내기·보낸 기록
 - 로컬 확인은 가짜 웹훅(`SLACK_WEBHOOK_URL=http://127.0.0.1:<port>/…`)으로. 실제 팀 채널로 테스트 발송은 사람이 한다
 
@@ -128,15 +129,18 @@ pnpm forms:measure    # fixtures/forms/ 양식 샘플 파싱 측정 (샘플은 �
 ## 행사 (M6, 지금은 1단계까지)
 - 공고와 별도 모델 `Event`·`EventOption`(참가 방식마다 신청 마감·링크)·`EventLog`. 화면 `/events`(검토 전·갈 행사·전체·지난 행사), `/events/new`, `/events/[id]`, `/events/[id]/edit`
 - 추가: 주소·안내문 → `src/server/events/eventPage.ts`(JSON-LD `Event` 먼저, 본문·신청 링크) → `extract.ts`(`event-extract.v1` → `reconcile()`이 날짜·주소를 입력과 다시 맞춤) → 사람이 확인하고 저장. 구글폼은 열지 않고 링크로만, 안내에 없는 마감은 비워 둔다(상세의 "확인 필요"). 테스트 원본은 `fixtures/events/`
+- 행사 모음(`/events/new?type=list`): `eventList.ts`의 `findEvents()`(JSON-LD 목록 + 링크 카드 → `event-list.v1`이 번호로만 고름 → `toCandidates()`가 제목·날짜를 그 줄과 다시 맞춤) → 사람이 고른 것만 `importListedEvent()`로 한 건씩 저장. 목록에서 이어서 여는 페이지는 `sources/robots.ts`로 robots.txt를 따른다(한 건씩 넣은 주소는 제외)
+- 행사 소스(`/events/sources`, `EventSource`): `sources.ts`의 `checkEventSource()`가 처음 보는 줄만 골라 `importEvent()`로 저장(한 번에 10개). 본 행사인지는 주소가 아니라 `ListItem.key`(`itemKeys()`)로 보고, 판단이 끝난 것만 `knownLinks`에 넣는다. 매일 08:20 워커 `sync-events`, 직접은 `pnpm sync events`
 - 저장·상태·참석자는 `src/server/events/store.ts`에서만(모두 `companyId`로 제한), 상태 규칙·신청 마감 계산은 `src/lib/events.ts`
 - 고치기는 `Event.version`이 폼을 열었을 때와 같아야 저장된다. 화면 상태가 보존돼(cacheComponents의 Activity) 다시 연 폼에 예전 값이 남을 수 있으니, 서버 값으로 시작하는 폼은 내용이 바뀌면 달라지는 `key`를 주고, 바로 저장하는 체크박스는 `useOptimistic`으로 서버 값을 따른다(`components/ui/MemberPicker.tsx`)
-- `eventPage.ts`·`extract.ts`는 3단계에서 워커도 쓰므로 `server-only`를 붙이지 않는다
+- `eventPage.ts`·`extract.ts`·`eventList.ts`·`importEvent.ts`·`sources.ts`·`store.ts`는 워커도 쓰므로 `server-only`를 붙이지 않는다
 
-## 지원 현황 (M7, 지금은 1단계까지)
+## 지원 현황 (M7, 지금은 3단계까지)
 - 제출한 뒤부터 최종 결과·협약까지. 화면 `/history`, `/history/new`(이미 낸 지원), `/history/[id]`. 기획과 남은 단계는 `docs/APPLICATION-TRACKING.md`, 자세한 구조는 ARCHITECTURE 6.2
 - 최종 결과는 `Application.status`만 기준으로 하고 중간 단계는 `ApplicationStep`. 다음 일정·단계 줄은 `src/lib/tracking.ts`에서만 계산한다. 모르는 날짜는 비우거나 문구로 두고 지어내지 않는다
 - 저장은 `src/server/tracking/store.ts`에서만. 고칠 때는 `trackingVersion`을 확인한다(메모는 제외). 제출한 뒤에는 `excluded`가 아니라 `withdrawn`
 - `submittedAt`은 제출을 기록할 때와 사람이 제출 정보를 고칠 때만 바꾼다
+- 제출 파일 `SubmissionFile`은 `src/server/tracking/files.ts`에서만(올릴 자리 → 브라우저가 올림 → 크기·해시 확인). S3는 서명 주소로 브라우저와 직접 주고받고(Amplify 응답 5.72MB 제한, 버킷 CORS 필요), 로컬은 `/api/submission-files/[id]`. **화면에 보이거나 세는 조회에는 `uploadedAt`이 있는 것만** 쓴다. 저장된 파일은 지우지 않고 LLM에 보내지 않는다. 형식·크기·이전 파일 묶기는 `src/lib/submissionFiles.ts`
 - 이미 낸 지원 등록은 `transition()`을 거치지 않는 유일한 예외(`checkRecordSubmission` → `setStatus`)로, 초안·점수를 만들지 않는다. 없는 공고는 `Announcement.recordOnly=true`로 만든다. **공고를 조회하거나 세는 코드를 새로 쓰면 `recordOnly: false`를 넣는다**
 
 ## 응답 뒤 작업

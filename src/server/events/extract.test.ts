@@ -28,8 +28,8 @@ describe("행사 페이지", () => {
     const html =
       `<script type="application/ld+json">{ 깨짐</script>` +
       ld({ "@graph": [{ "@type": "WebSite", name: "사이트" }, { "@type": ["Thing", "BusinessEvent"], name: "데모데이", startDate: "2026-12-01", location: [{ "@type": "Place", name: "센텀", address: { addressRegion: "부산광역시" } }, { "@type": "VirtualLocation" }] }, { "@type": "EventSeries", name: "시리즈" }] });
-    expect(readStructuredEvents(html)).toEqual([
-      { title: "데모데이", organizer: null, startDate: "2026-12-01", endDate: null, venue: "센텀, 부산광역시 / 온라인", region: "부산", summary: null },
+    expect(readStructuredEvents(html, "https://example.com/")).toEqual([
+      { title: "데모데이", organizer: null, startDate: "2026-12-01", endDate: null, venue: "센텀, 부산광역시 / 온라인", region: "부산", summary: null, url: null },
     ]);
   });
 
@@ -77,7 +77,7 @@ describe("LLM 결과 검사", () => {
     expect(reconcile({ ...base, startDate: "2026-12-16", endDate: "2026-12-10" }, notice)).toMatchObject({ startDate: "2026-12-16", endDate: null });
   });
 
-  const one = { title: "COMEUP 2026", organizer: null, startDate: "2026-12-09", endDate: "2026-12-11", venue: "COEX", region: null, summary: null };
+  const one = { title: "COMEUP 2026", organizer: null, startDate: "2026-12-09", endDate: "2026-12-11", venue: "COEX", region: null, summary: null, url: null };
   const pageInput = (structured: (typeof one)[]): EventExtractInput => ({ url: "https://x.kr/", notice: null, page: { title: null, text: "", links: [], structured } });
 
   it("구조화 데이터와 날짜가 다르면 그 값을 쓰고 확인 필요에 남긴다", () => {

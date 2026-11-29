@@ -1,6 +1,7 @@
 // 알림 메시지 만들기 (DB·네트워크 없음 → 테스트 가능). 형식은 ARCHITECTURE.md 7절
 import { ddayLabel, timeline } from "@/lib/dday";
 import { kstYmd } from "@/lib/kst";
+import { isOurEvent, scheduleText, trackDday, type ScheduleItem } from "@/lib/tracking";
 import { STATUS_STYLE, type ApplicationStatus } from "@/lib/status";
 import { esc, link } from "./slack";
 import { REQUEST_KIND, type RequestKind } from "@/lib/requests";
@@ -33,7 +34,18 @@ export function deadlineText(it: Pick<NotifyItem, "applyStart" | "applyEnd">, no
   return `${md(it.applyEnd)} 마감`;
 }
 
-export function digestText(items: NotifyItem[], now: Date, appBaseUrl: string | null) {
+/** 제출한 지원의 일정 하나 */
+export type TrackingItem = { applicationId: string; title: string; item: ScheduleItem };
+
+const historyUrl = (applicationId: string, appBaseUrl: string | null) => (appBaseUrl ? `${appBaseUrl}/history/${applicationId}` : null);
+/** "12.08 14:00 · D-7 · 부산센터" */
+const scheduleWhen = (i: ScheduleItem, bold = false) => {
+  const dday = i.daysLeft === null ? null : trackDday(i.daysLeft);
+  return [[i.date ? md(i.date) : null, i.time].filter(Boolean).join(" "), dday && bold ? `*${dday}*` : dday, i.place ? esc(i.place) : null].filter(Boolean).join(" · ");
+};
+
+/** 공고가 0건이어도 지원 일정은 보여 준다 */
+export function digestText(items: NotifyItem[], now: Date, appBaseUrl: string | null, schedule: TrackingItem[] = []) {
   const lines = items.map((it) =>
     [`• ${link(itemUrl(it, appBaseUrl), it.title)} — ${deadlineText(it, now)}`, it.score !== null ? `적합 ${it.score}` : null, STATUS_STYLE[it.status].label]
       .filter(Boolean)
@@ -41,7 +53,10 @@ export function digestText(items: NotifyItem[], now: Date, appBaseUrl: string | 
   );
   const head = items.length ? `*이번 주에 챙길 공고 ${items.length}개*` : "*이번 주에 챙길 공고가 없어요*";
   const tail = appBaseUrl ? `전체 보기: ${link(appBaseUrl, appBaseUrl.replace(/^https?:\/\//, ""))}` : null;
-  return [head, ...lines, tail].filter(Boolean).join("\n");
+  const tracking = schedule.length
+    ? [`*이번 주 지원 일정 ${schedule.length}건*`, ...schedule.map((t) => `• ${link(historyUrl(t.applicationId, appBaseUrl), t.title)} ${esc(t.item.label)} — ${scheduleWhen(t.item)}`)]
+    : [];
+  return [head, ...lines, ...tracking, tail].filter(Boolean).join("\n");
 }
 
 // ── 마감 알림 ─────────────────────────────────────────
@@ -64,6 +79,41 @@ export function deadlineAlertText(items: NotifyItem[], now: Date, appBaseUrl: st
   });
   return [`*마감이 다가오는 공고 ${items.length}개*`, ...lines].join("\n");
 }
+
+// ── 지원 일정 알림 ─────────────────────────────────────
+
+/** 다이제스트 "이번 주 지원 일정": 공고와 같이 오늘부터 D-7까지, 날짜가 있는 것만 */
+export const inDigest = (i: ScheduleItem) => i.type === "date" && i.daysLeft !== null && i.daysLeft <= 7;
+
+/** 결과 발표 당일 = 0, 3일 지나도 결과가 없음 = -3 */
+export const RESULT_DAY = 0;
+export const RESULT_LATE = -3;
+
+/**
+ * 오늘 알릴 구간. 알릴 게 아니면 null
+ * - 참석·할 일: 남은 날짜의 7/3/1 구간 (마감 알림과 같다)
+ * - 결과 발표: 당일(못 보냈으면 2일 뒤까지), 3일 지나면 결과를 적어 달라고 한 번 더
+ * 날짜 없이 문구만 있거나, 날짜가 지난 우리 일정은 알리지 않는다
+ */
+export function trackingBucket(i: ScheduleItem): number | null {
+  if (!i.date || i.daysLeft === null) return null;
+  if (isOurEvent(i)) return i.type === "date" ? deadlineBucket(i.daysLeft) : null;
+  if (i.type !== "date" && i.type !== "result") return null;
+  if (i.daysLeft > 0) return null;
+  return i.daysLeft > RESULT_LATE ? RESULT_DAY : RESULT_LATE;
+}
+
+/** people: mention() 결과 (참석자, 없으면 담당자) */
+export function trackingAlertText(alerts: (TrackingItem & { people: string[] })[], appBaseUrl: string | null) {
+  const lines = alerts.map(({ applicationId, title, item, people }) => {
+    const name = link(historyUrl(applicationId, appBaseUrl), title);
+    const what = item.type === "result" ? `${name} — ${esc(scheduleText(item))}` : `${name} ${esc(item.label)} — ${scheduleWhen(item, true)}`;
+    return `• ${[what, people.join(" ")].filter(Boolean).join(" · ")}`;
+  });
+  return [`*챙길 지원 일정 ${alerts.length}건*`, ...lines].join("\n");
+}
+
+// ── 리뷰 ───────────────────────────────────────────
 
 const quote = (text: string | null) => (text?.trim() ? text.trim().split("\n").slice(0, 6).map((l) => `> ${esc(l)}`) : []);
 

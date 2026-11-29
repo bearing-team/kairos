@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import Link from "next/link";
-import { CalendarPlus } from "lucide-react";
+import { CalendarPlus, Rss } from "lucide-react";
 import { PageHeader, PageHeaderSkeleton } from "@/components/layout/PageHeader";
 import { EventRow } from "@/components/events/EventRow";
 import { buttonClass } from "@/components/ui/Button";
@@ -37,10 +37,16 @@ async function Events({ searchParams }: { searchParams: SP }) {
         eyebrow="갈 만한 행사를 모으고 누가 갈지 정해요"
         title="행사"
         actions={
-          <Link href="/events/new" className={buttonClass("primary", "md", "w-full md:w-auto")}>
-            <CalendarPlus size={16} strokeWidth={2.2} aria-hidden="true" />
-            행사 추가하기
-          </Link>
+          <div className="flex w-full flex-col gap-2 md:w-auto md:flex-row">
+            <Link href="/events/sources" className={buttonClass("soft", "md", "w-full md:w-auto")}>
+              <Rss size={16} strokeWidth={2.2} aria-hidden="true" />
+              행사 소스
+            </Link>
+            <Link href="/events/new" className={buttonClass("primary", "md", "w-full md:w-auto")}>
+              <CalendarPlus size={16} strokeWidth={2.2} aria-hidden="true" />
+              행사 추가하기
+            </Link>
+          </div>
         }
       />
       <LinkTabs

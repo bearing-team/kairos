@@ -9,7 +9,7 @@ import { ExclusionRules } from "@/components/company/ExclusionRules";
 import { prisma } from "@/server/db";
 import { getCompany } from "@/server/company";
 import { requireUser } from "@/server/session";
-import { buildDeadlineAlerts, buildDigest, recentNotifications } from "@/server/notify/run";
+import { buildDeadlineAlerts, buildDigest, buildTrackingAlerts, recentNotifications } from "@/server/notify/run";
 import { slackConfigured, webhookUrl } from "@/server/notify/slack";
 import { SendNowButton } from "@/components/company/NotifyPanel";
 import { SlackPreview } from "@/components/company/SlackPreview";
@@ -113,7 +113,7 @@ async function CompanyContent({ searchParams }: { searchParams: Promise<{ tab?: 
 
 async function NotifySettings() {
   const now = new Date();
-  const [digest, deadline, log] = await Promise.all([buildDigest(now), buildDeadlineAlerts(now), recentNotifications(10)]);
+  const [digest, deadline, tracking, log] = await Promise.all([buildDigest(now), buildDeadlineAlerts(now), buildTrackingAlerts(now), recentNotifications(10)]);
   const w = webhookUrl();
   const configured = slackConfigured();
   const card = "flex flex-col gap-4 rounded-xl border border-line bg-surface p-6";
@@ -135,7 +135,7 @@ async function NotifySettings() {
             <h2 id="digest" className="m-0 text-[17px] font-bold">
               주간 다이제스트
             </h2>
-            <p className="m-0 text-[13px] text-ink-3">매주 월요일 오전 9시 · 이번 주에 챙길 공고(7일 안 마감 또는 적합도 85 이상)의 링크·공고명·마감일</p>
+            <p className="m-0 text-[13px] text-ink-3">매주 월요일 오전 9시 · 이번 주에 챙길 공고(7일 안 마감 또는 적합도 85 이상)의 링크·공고명·마감일, 7일 안의 지원 일정</p>
           </div>
           <SendNowButton kind="digest" label="지금 보내기" variant="primary" disabled={!configured} />
         </div>
@@ -159,6 +159,23 @@ async function NotifySettings() {
         )}
       </section>
 
+      <section aria-labelledby="tracking" className={card}>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="flex flex-col gap-1">
+            <h2 id="tracking" className="m-0 text-[17px] font-bold">
+              지원 일정 알림
+            </h2>
+            <p className="m-0 text-[13px] text-ink-3">매일 오전 9시 6분 · 발표·협약 등 일정의 D-7, D-3, D-1과 결과 발표 당일·3일 뒤 · 참석자나 담당자 멘션</p>
+          </div>
+          <SendNowButton kind="tracking" label="오늘 알림 보내기" variant="soft" disabled={!configured || tracking.due.length === 0} />
+        </div>
+        {tracking.due.length ? (
+          <SlackPreview text={tracking.text} mentions={tracking.mentions} />
+        ) : (
+          <p className="m-0 rounded-lg bg-surface-subtle p-4 text-[14px] text-ink-3">오늘 보낼 지원 일정 알림이 없어요.</p>
+        )}
+      </section>
+
       {log.length ? (
         <section aria-labelledby="sent-log" className={card}>
           <h2 id="sent-log" className="m-0 text-[17px] font-bold">
@@ -169,7 +186,7 @@ async function NotifySettings() {
               <li key={n.id} className="flex flex-wrap gap-x-2 text-ink-2">
                 <span className="text-ink-3">{formatKstRelative(n.createdAt, now)}</span>
                 <span>
-                  {{ digest: "주간 다이제스트", deadline: "마감 알림", review: "리뷰 요청", request: "구성원 요청" }[n.kind]} {n.itemCount}건{n.manual ? " (수동)" : ""}
+                  {{ digest: "주간 다이제스트", deadline: "마감 알림", review: "리뷰 요청", request: "구성원 요청", tracking: "지원 일정 알림" }[n.kind]} {n.itemCount}건{n.manual ? " (수동)" : ""}
                 </span>
                 <span className={n.ok ? "text-ink-3" : "text-urgent-text"}>{n.ok ? "보냄" : `실패 · ${n.error}`}</span>
               </li>

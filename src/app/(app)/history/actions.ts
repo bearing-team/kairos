@@ -7,6 +7,7 @@ import { STEP_KINDS, STEP_STATES } from "@/lib/tracking";
 import { requireUser } from "@/server/session";
 import { parseKstDate } from "@/server/sources/dates";
 import { normalizeUrl } from "@/server/sources/fetchPage";
+import { finishUpload, keepDraftCopy, moveFile, setFileRemoved, startUpload, type UploadTarget } from "@/server/tracking/files";
 import {
   addMemo,
   addPresetSteps,
@@ -250,4 +251,53 @@ export async function saveMemo(applicationId: string, fd: FormData): Promise<Tra
   if (!text) return { ok: false, message: "메모를 적어 주세요" };
   if (text.length > 2000) return { ok: false, message: "메모는 2000자까지 쓸 수 있어요" };
   return finish(await addMemo(me, String(applicationId), text));
+}
+
+// ── 제출 파일 ─────────────────────────────
+
+const Id = z.string().min(1).max(100);
+const FileSchema = z.object({ fileName: z.string().min(1).max(255), size: z.number().int().nonnegative(), sha256: z.string().regex(/^[a-f0-9]{64}$/) });
+const PlaceSchema = z.object({ stepId: opt(100), requiredDocId: opt(100) });
+
+/** 올릴 곳 만들기. 파일 내용은 브라우저가 돌려받은 주소로 직접 보낸다 */
+export async function beginFileUpload(applicationId: string, file: z.infer<typeof FileSchema>): Promise<UploadTarget> {
+  const me = await requireUser();
+  const id = Id.safeParse(applicationId);
+  const f = FileSchema.safeParse(file);
+  if (!id.success || !f.success) return { ok: false, message: "파일 정보를 읽지 못했어요. 파일 이름이 너무 길면 줄여 주세요" };
+  return startUpload(me, id.data, f.data);
+}
+
+export async function completeFileUpload(fileId: string, place: { stepId: string; requiredDocId: string }, replacesId: string | null): Promise<TrackingState> {
+  const me = await requireUser();
+  const id = Id.safeParse(fileId);
+  const p = PlaceSchema.safeParse(place);
+  const old = Id.nullable().safeParse(replacesId);
+  if (!id.success || !p.success || !old.success) return BAD;
+  return finish(await finishUpload(me, id.data, p.data, old.data));
+}
+
+export async function saveFilePlace(target: TrackingRef, fileId: string, fd: FormData): Promise<TrackingState> {
+  const me = await requireUser();
+  const t = Ref.safeParse(target);
+  const id = Id.safeParse(fileId);
+  if (!t.success || !id.success) return BAD;
+  const p = parse(PlaceSchema, fd);
+  return p.ok ? finish(await moveFile(me, t.data.id, t.data.version, id.data, p.data)) : p.state;
+}
+
+export async function changeFileRemoved(target: TrackingRef, fileId: string, removed: boolean): Promise<TrackingState> {
+  const me = await requireUser();
+  const t = Ref.safeParse(target);
+  const id = Id.safeParse(fileId);
+  if (!t.success || !id.success || typeof removed !== "boolean") return BAD;
+  return finish(await setFileRemoved(me, t.data.id, t.data.version, id.data, removed));
+}
+
+export async function saveDraftCopy(applicationId: string, fd: FormData): Promise<TrackingState> {
+  const me = await requireUser();
+  const id = Id.safeParse(applicationId);
+  const draftId = Id.safeParse(fd.get("draftId"));
+  if (!id.success || !draftId.success) return BAD;
+  return finish(await keepDraftCopy(me, id.data, draftId.data));
 }

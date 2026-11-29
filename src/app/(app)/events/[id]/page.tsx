@@ -181,7 +181,7 @@ async function Detail({ params }: { params: Params }) {
             <ol className="m-0 flex list-none flex-col gap-1.5 p-0 text-[12px] leading-[1.5] text-ink-3">
               {e.logs.map((l) => (
                 <li key={l.id}>
-                  {formatKstRelative(l.createdAt, now)} · {l.user?.name ?? l.user?.email ?? "구성원"} ·{" "}
+                  {formatKstRelative(l.createdAt, now)} · {l.user?.name ?? l.user?.email ?? (!l.from && !e.createdById && e.source ? e.source.name : "구성원")} ·{" "}
                   {l.from ? `${EVENT_STATUS_STYLE[l.from].label} → ${EVENT_STATUS_STYLE[l.to].label}` : "행사 추가"}
                   {l.reason ? ` (${l.reason})` : ""}
                 </li>

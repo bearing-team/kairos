@@ -7,6 +7,7 @@ import { PageHeaderSkeleton } from "@/components/layout/PageHeader";
 import { StepTrack } from "@/components/tracking/StepTrack";
 import { memberName, type Member } from "@/components/tracking/SubmissionFields";
 import { FinalDateDialog, MemoForm, PresetButtons, ResultDialog, RevertDialog, StepActions, StepDialog, SubmissionDialog, WithdrawDialog, type ResultValues, type StepValues } from "@/components/tracking/TrackingControls";
+import { SubmittedFiles } from "@/components/tracking/SubmittedFiles";
 import { shortDate } from "@/components/tracking/TrackingRow";
 import { buttonClass } from "@/components/ui/Button";
 import { StatusChip } from "@/components/ui/StatusChip";
@@ -144,6 +145,8 @@ async function Detail({ params }: { params: Params }) {
             </ol>
           </section>
 
+          <SubmittedFiles app={app} target={target} now={now} />
+
           {hasResult ? (
             <section aria-labelledby="result" className="flex flex-col gap-3">
               <div className="flex items-center justify-between gap-2">
@@ -245,7 +248,7 @@ async function Detail({ params }: { params: Params }) {
                 공고 보기
               </Link>
             )}
-            {app._count.drafts ? (
+            {app.drafts.length ? (
               <Link href={`/applications/${app.id}/draft`} className={buttonClass("soft", "sm")}>
                 초안 보기
               </Link>

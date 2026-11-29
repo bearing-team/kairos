@@ -98,7 +98,12 @@ ApplicationStep    제출한 뒤의 단계 (최종 결과는 단계가 아니라
   applicationId, order, kind(document|presentation|site|agreement|other), label,
   eventDate?, eventTime?, eventText?, place?, url?, resultDate?, resultText?,
   state(pending|passed|failed|done|canceled), attendeeIds[], memo?
-TrackingLog        일정·제출 정보 변경과 메모 (상태 변경은 ApplicationEvent)
+SubmissionFile     제출한 파일과 초안 사본
+  applicationId, origin(submitted|draft_copy), stepId?, requiredDocId?, draftId?,
+  replacesId?(이전 파일), fileName, fileKey(무작위), size, sha256, uploadedById?,
+  uploadedAt?(없으면 올리는 중), removedAt?(목록에서 뺌, 파일은 남음)
+TrackingAlert      지원 일정 알림을 보낸 기록 (applicationId + itemKey + date + bucket이 유일)
+TrackingLog        일정·제출 정보·파일 변경과 메모 (상태 변경은 ApplicationEvent)
 
 Draft              초안 (Application당 여러 버전)
   applicationId, version, templateSource(form|default:<type>),
@@ -189,6 +194,22 @@ SyncRun            소싱 실행 기록 (source, startedAt, fetched, created, up
 - 행사 정보를 고칠 때는 폼을 열었을 때의 `version`이 그대로여야 저장된다(오래된 화면·동시 수정이 참가 방식을 지우지 않게). Next가 화면 상태를 보존하므로 고치기 폼은 `version`을 key로 쓴다
 - 상태 규칙은 `src/lib/events.ts`, 변경은 `src/server/events/store.ts`에서만 하고 `EventLog`를 남긴다
 
+#### 행사 모음에서 가져오기
+- 화면 `/events/new?type=list`: 목록 주소 → `findEvents()`(`src/server/events/eventList.ts`) → 후보를 사람이 고름 → `importListedEvent()`가 한 건씩 상세를 읽어(`extractEvent(…, { auto: true })`) 검토 전으로 저장. 요청이 길어지지 않게 화면이 차례로 부르므로, 화면을 벗어나면 읽던 것까지만 저장된다
+- 후보 줄: JSON-LD 행사 중 주소가 있는 것(루마) + 링크와 그 카드의 글자(코엑스·부산창업포털, 글자가 없으면 이미지 alt). 최대 400줄. 페이지 넘김은 따라가지 않는다
+- LLM(`event-list.v1`)은 **번호로만** 고른다(최대 40개, 웨딩·육아 같은 소비자 행사는 뺌). 코드에서 다시 검사한다: 제목은 그 줄에 있어야 하고 날짜는 연·월·일이 그 줄에 있어야 쓴다. JSON-LD 값이 있으면 그 값. 끝난 행사는 뺀다. LLM을 못 쓰면 JSON-LD 행사만 보여 준다
+- 목록에서 이어서 여는 페이지는 robots.txt를 따른다(`src/server/sources/robots.ts`, 리다이렉트된 주소도, 10분 캐시). 4xx는 허용, 5xx·연결 실패는 열지 않음. 사람이 한 건씩 넣은 주소는 검사하지 않는다
+- 저장할 때는 LLM 정리가 된 것만(실패하면 저장하지 않고 다시 고를 수 있게), 끝난 행사·행사가 아닌 글은 저장하지 않는다. 이미 있는지는 끝나지 않은 행사의 주소 → `dedupeKey` 순서로 본다
+- 2026-11-29 확인: 루마 서울·코엑스 전체 일정·부산창업포털 첫 화면은 찾기와 저장까지 됨. 쇼알라는 후보 찾기만, 스타트업얼라이언스는 목록을 읽었지만 모두 끝난 행사였음. 이벤터스 검색은 스크립트로 불러와 안 됨. 온오프믹스는 robots.txt로 막혀 있음
+
+#### 행사 소스 매일 확인
+- 모델 `EventSource`(회사마다 주소 하나씩, `knownLinks`·`failedLinks`·`checkingAt`·마지막 결과), `Event.sourceId`(소스를 지우면 null). 화면 `/events/sources`
+- `checkEventSource()`(`src/server/events/sources.ts`): 목록 → `knownLinks`에 없는 줄만 LLM → `planCheck()` → 한 번에 10개까지 `importEvent()`로 저장(나머지는 다음 확인). 사람이 고른 가져오기와 같은 함수라 검사도 같다
+- 같은 행사인지는 주소가 아니라 `ListItem.key`로 본다. 코엑스처럼 상세 주소에 목록의 검색 날짜가 붙으면 주소가 매일 바뀌므로, 같은 폴더의 서로 다른 행사 5개 이상이 똑같이 가진 쿼리는 뺀다(`itemKeys()`)
+- 판단이 끝난 것만 `knownLinks`에 넣는다(고르지 않음·끝남·행사 아님·저장함·이미 있음). LLM이 한도(40개)까지 골랐으면 마지막으로 고른 줄 뒤는 남긴다. 목록에서 LLM이 실패하면 아무것도 넣지 않고, 상세에서 실패하면 그 행사를 실패로 세고 멈춘다. 상세를 3번 못 읽으면 건너뛰고, 실패한 행사는 새 행사보다 뒤에 연다
+- 처음 확인에서 행사를 하나도 못 고르면 실패로 남긴다(스크립트로 불러오는 사이트를 알 수 있게). 매년 같은 주소를 다시 쓰는 행사는 이듬해 새 행사로 잡히지 않는다
+- 매일 08:20 `sync-events` 큐, 등록 직후와 "지금 확인"은 `runInBackground({ kind: "event-source-check" })`, 직접 실행은 `pnpm sync events`. 워커가 켜져 있어야 매일 돈다
+
 ### 4.4 공통 처리
 - 수집 → `Announcement` upsert(`source+externalId`) → `dedupeKey = normalize(title) + organization + applyEnd`로 소스 간 병합 → 신규·변경분만 `match:score` 큐에 넣기
 - 원본 응답은 `raw`에 저장하고, 개발 중 샘플은 `fixtures/bizinfo/*.json`, `fixtures/kstartup/*.json`로 커밋해서 파서 테스트에 쓴다
@@ -261,13 +282,16 @@ SyncRun            소싱 실행 기록 (source, startedAt, fetched, created, up
 - 버전: 섹션마다 생성 시점 본문을 `DraftSection.aiContent`로 남겨 "AI 초안과 비교"(줄 단위 LCS, `lib/diff.ts`). 초안 전체 버전은 M4의 `Draft.version`(다시 만들면 새 버전)
 - 내보내기 (`server/export/`): DOCX(`docx` 패키지, 맑은 고딕, `【확인 필요】`는 노란 형광, "- " 줄은 글머리), MD, PDF는 인쇄용 페이지 `/print/drafts/[id]` → 브라우저 "PDF로 저장"(서버에 Chromium 두지 않음). 확인 필요가 남아 있으면 메뉴에서 알려 준다
 
-### 6.2 지원 현황 (M7-1)
+### 6.2 지원 현황 (M7-1·2)
 - 다음 일정·단계 줄 계산은 `src/lib/tracking.ts`(순수, KST 달력 기준) 하나만 쓴다. 문구만 있는 일정에는 D-day가 없다
-- 저장은 `src/server/tracking/store.ts`에서만 하고 모두 `companyId`로 제한한다. 제출 정보·단계·결과를 고칠 때는 `Application.trackingVersion`이 화면을 열었을 때와 같아야 하고, 먼저 올려서 행을 잠근다(거절하면 롤백). 메모는 버전을 보지 않는다
+- 저장은 `src/server/tracking/store.ts`(파일은 `files.ts`)에서만 하고 모두 `companyId`로 제한한다. 제출 정보·단계·결과를 고칠 때는 `Application.trackingVersion`이 화면을 열었을 때와 같아야 하고, 먼저 올려서 행을 잠근다(거절하면 롤백). 메모는 버전을 보지 않는다
 - `submittedAt`은 제출을 기록할 때만 정한다. 결과·취소를 되돌려도 제출일과 피드백은 남고 `resultAt`만 지운다. `transition()`은 `companyId`가 필수다
 - 이미 낸 지원: 있는 공고는 `recordExisting()`, 없는 공고는 `recordNew()`가 `Announcement.recordOnly=true`로 만든다. 주소가 같은 공고가 있으면 거기에 기록하고, 직접 입력끼리는 공고명·기관·제출일이 모두 같을 때만 중복으로 본다(주소는 기관 홈페이지일 수 있음)
 - `recordOnly`는 공고 목록·집계에서 빼고 제출 전으로 되돌릴 수 없다. `refreshMatches()`와 자동 점수는 `recordOnly`와 제출한 뒤의 공고(`TRACKED`)를 건너뛴다. 점수에 넣는 지원 기록은 제출일순이고, 결과를 기다리는 건의 피드백은 넣지 않는다
 - 보드의 "제출 완료" 열은 `submittedAt`이 최근 60일인 것만 보여 준다(과거 지원을 넣어도 쏟아지지 않게)
+- 제출 파일 올리기: `startUpload()`(행 + 올릴 주소) → 브라우저가 PUT → `finishUpload()`(크기·SHA-256 확인 → `uploadedAt`, 두 번 불러도 안전). S3는 서명 주소(올리기 10분, 받기 60초)로 브라우저와 직접 주고받고 `x-amz-checksum-sha256`을 서명 헤더에 넣는다(Amplify 응답 5.72MB 제한). 로컬은 `/api/submission-files/[id]`의 PUT·GET. 버킷 CORS는 `AppBaseUrl`만 허용
+- 받기 `/api/submission-files/[id]`: 같은 회사인지 확인한 뒤 S3면 302, 로컬이면 파일을 첨부로 보낸다. 키는 `submissions/<무작위>.<확장자>`이고 앱은 저장된 파일을 지우지 않는다
+- 올리기·초안 사본(`keepDraftCopy()`)은 추가만 하므로 버전을 보지 않고 Application 행을 `FOR UPDATE`로 잠근다. 고치기·빼기·다시 넣기는 `edit()`으로 버전을 확인한다. 형식·크기·이전 파일 묶기는 `src/lib/submissionFiles.ts`(순수)
 
 ### 6.3 리뷰 한 바퀴 (M5 보완 1단계, `REVIEW-PROCESS.md`)
 - 상태는 첫 요청부터 제출까지 `review` 하나다. 단계(리뷰어 정하기 / 새 초안 / 기다리는 중 / 고치는 중 / 제출할 수 있어요 / 리뷰어 다시 정하기)는 마지막 차수로 `src/lib/review.ts`의 `reviewPhase()`에서만 계산한다. DB에서 읽는 건 `src/server/reviewState.ts`이고 초안 화면·보드·홈·공고 상세가 같이 쓴다
@@ -290,6 +314,7 @@ SyncRun            소싱 실행 기록 (source, startedAt, fetched, created, up
   ```
 - 마감 알림: 진행 중 공고 D-7/D-3/D-1, 하루 1회
 - **M3 반영**: 진행 중 = 초안 작성 중·리뷰 중. 구간마다 한 번(`DeadlineAlert @@unique([applicationId, bucket])`), 놓친 날은 다음 구간으로. 다이제스트 대상은 홈 "이번 주에 챙길 공고"와 같은 조건이고, 접수 시작 전이면 "12.19 마감 · 12.01 접수 시작". 발송 기록은 `Notification`(성공 시에만 `dedupeKey`). 링크는 원문 공고, 없으면 앱 상세(`APP_BASE_URL`). 리뷰 알림(F6.3, `Notification.kind=review`): 요청은 차수마다 리뷰어를 모두 멘션한 메시지 한 개, 결과·거절은 담당자와 요청한 사람에게, 취소는 리뷰어에게 묶어서. 자기가 한 일은 자기에게 알리지 않고 코멘트는 알리지 않는다. 작업은 `review-round`·`review-response`(`WorkRequestEvent` id)·`review-canceled`
+- **지원 일정 (M7-3)**: 매일 09:06 `notify-tracking` → `sendTrackingAlerts()`. 남은 일정은 `scheduleItems()`, 알릴 구간은 `trackingBucket()`(참석·할 일 7/3/1, 결과 발표 0 = 당일~2일 뒤 중 한 번, -3 = 3일 지남). 보낸 기록은 `TrackingAlert @@unique([applicationId, itemKey, date, bucket])`라서 날짜가 바뀌면 다시 알리고, 보내기에 실패하면 기록하지 않아 다음 실행에서 다시 본다. 참석자(같은 회사만)를 멘션하고 없으면 담당자. `recordOnly`도 알린다(`Notification.kind=tracking`, 링크는 `/history/[id]`). 다이제스트에는 D-7까지의 일정을 멘션 없이 더한다
 
 ## 8. 디렉토리 구조 (제안)
 
