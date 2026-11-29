@@ -1,3 +1,5 @@
+import type { EventStatus } from "./events";
+
 // 진행 상태 → 표기·색. 컴포넌트는 이 맵만 쓴다 (DESIGN.md 3절, PRD 5절)
 export const APPLICATION_STATUSES = [
   "new",
@@ -8,6 +10,7 @@ export const APPLICATION_STATUSES = [
   "submitted",
   "result_pass",
   "result_fail",
+  "withdrawn",
   "excluded",
 ] as const;
 
@@ -24,5 +27,15 @@ export const STATUS_STYLE: Record<ApplicationStatus, StatusStyle> = {
   submitted: { label: "제출 완료", bg: "var(--status-submitted-bg)", fg: "var(--status-submitted-fg)", dot: "var(--status-submitted-dot)" },
   result_pass: { label: "선정", bg: "var(--status-submitted-bg)", fg: "var(--status-submitted-fg)", dot: "var(--status-submitted-dot)" },
   result_fail: { label: "미선정", bg: "var(--status-excluded-bg)", fg: "var(--status-excluded-fg)", dot: "var(--status-excluded-dot)" },
+  withdrawn: { label: "취소·포기", bg: "var(--status-excluded-bg)", fg: "var(--status-excluded-fg)", dot: "var(--status-excluded-dot)" },
   excluded: { label: "제외", bg: "var(--status-excluded-bg)", fg: "var(--status-excluded-fg)", dot: "var(--status-excluded-dot)", dimmed: true },
+};
+
+/** 행사 상태 (공고 상태 색을 다시 쓴다. DESIGN.md 5.7) */
+export const EVENT_STATUS_STYLE: Record<EventStatus, StatusStyle> = {
+  pending: { ...STATUS_STYLE.triage, label: "검토 전" },
+  going: { ...STATUS_STYLE.interested, label: "갈 예정" },
+  registered: { ...STATUS_STYLE.new, label: "신청 완료" },
+  attended: { ...STATUS_STYLE.submitted, label: "다녀옴" },
+  skipped: { ...STATUS_STYLE.excluded, label: "안 감" },
 };

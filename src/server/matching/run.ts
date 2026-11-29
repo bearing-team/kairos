@@ -3,6 +3,7 @@ import { getCompany } from "@/server/company";
 import { llmConfigured } from "@/server/llm";
 import { STATUS_STYLE } from "@/lib/status";
 import { kstDayStart } from "@/lib/kst";
+import { isTracked, TRACKED } from "@/lib/transitions";
 import { hardFilter } from "./hardFilter";
 import { scoreAnnouncement, type ScoreContext } from "./score";
 import type { Prisma } from "@/generated/prisma/client";
@@ -14,6 +15,7 @@ export type RefreshResult = { checked: number; created: number; excluded: number
  * 하드필터를 다시 돌려 Match·Application을 맞춘다 (LLM 없음, 빠름).
  * - 새 공고: Match + Application(new 또는 자동 제외) 생성
  * - 사람이 정한 상태는 건드리지 않는다. 자동 제외만 조건이 바뀌면 new로 되돌린다
+ * - 제출한 뒤의 공고와 기록용 공고(recordOnly)는 건드리지 않는다
  * - 통과했고 점수가 없거나 공고 내용이 바뀌었으면 점수 대기(pending)
  */
 export const NEWSLETTER_UNSCORED = ["뉴스", "투자", "기타"];
@@ -26,6 +28,7 @@ export async function refreshMatches(opts: { announcementIds?: string[]; now?: D
   const announcements = await prisma.announcement.findMany({
     where: {
       duplicateOfId: null,
+      recordOnly: false,
       // 접수 중인 것 + 아직 매칭이 없는 것(마감 공고도 행은 만들어 둔다 → 목록에서 "마감 공고도 보기")
       OR: [{ applyEnd: null }, { applyEnd: { gte: kstDayStart(now) } }, { matches: { none: { companyId: company.id } } }],
       ...(opts.announcementIds ? { id: { in: opts.announcementIds } } : {}),
@@ -46,6 +49,7 @@ export async function refreshMatches(opts: { announcementIds?: string[]; now?: D
     const f = hardFilter(a, company, rules, now);
     const match = a.matches[0];
     const app = a.applications[0];
+    if (app && isTracked(app.status)) continue;
     // 뉴스레터의 뉴스·투자 소식은 목록에만 보이고 점수는 매기지 않는다 (지원할 공고가 아님)
     const scorable = !(a.source === "newsletter" && a.category !== null && NEWSLETTER_UNSCORED.includes(a.category));
     const needsScore = f.passed && scorable && (!match || match.scoreStatus === "skipped" || (match.scoreStatus !== "pending" && match.scoreStatus !== "running" && match.scoredHash !== a.contentHash));
@@ -94,18 +98,28 @@ export async function setStatus(
   applicationId: string,
   from: keyof typeof STATUS_STYLE,
   to: keyof typeof STATUS_STYLE,
-  opts: { reason?: string | null; auto?: boolean; userId?: string | null } = {},
+  opts: {
+    reason?: string | null;
+    auto?: boolean;
+    userId?: string | null;
+    /** 상태와 같이 저장할 값 (제출 정보·결과) */
+    data?: Omit<Prisma.ApplicationUncheckedUpdateInput, "id" | "companyId" | "announcementId" | "status">;
+    /** 폼을 열었을 때의 trackingVersion. 다르면 실패 */
+    trackingVersion?: number;
+  } = {},
 ) {
   const now = new Date();
   await prisma.$transaction([
     prisma.application.update({
-      where: { id: applicationId, status: from }, // 동시에 바뀌었으면 실패
+      where: { id: applicationId, status: from, ...(opts.trackingVersion !== undefined ? { trackingVersion: opts.trackingVersion } : {}) }, // 동시에 바뀌었으면 실패
       data: {
         status: to,
         statusChangedAt: now,
         autoExcluded: to === "excluded" ? !!opts.auto : false,
         excludedReason: to === "excluded" ? (opts.reason ?? null) : null,
-        ...(to === "submitted" ? { submittedAt: now } : {}),
+        // 제출일은 여기서 정하지 않는다. 결과·취소를 되돌려도 그대로 남는다
+        ...(isTracked(from) || isTracked(to) ? { trackingVersion: { increment: 1 } } : {}),
+        ...opts.data,
       },
     }),
     prisma.applicationEvent.create({ data: { applicationId, from, to, reason: opts.reason ?? null, userId: opts.userId ?? null } }),
@@ -133,7 +147,13 @@ export function scorePending(opts: { limit?: number; matchIds?: string[] } = {})
 
 async function runScoring({ limit = DEFAULT_SCORE_LIMIT(), matchIds }: { limit?: number; matchIds?: string[] }): Promise<ScoreRunResult> {
   const company = await getCompany();
-  const pendingWhere: Prisma.MatchWhereInput = { companyId: company.id, scoreStatus: "pending", hardFilterPassed: true };
+  const pendingWhere: Prisma.MatchWhereInput = {
+    companyId: company.id,
+    scoreStatus: "pending",
+    hardFilterPassed: true,
+    announcement: { recordOnly: false },
+    NOT: { application: { is: { status: { in: TRACKED } } } },
+  };
   if (!llmConfigured()) return { scored: 0, failed: 0, remaining: await prisma.match.count({ where: pendingWhere }), skipped: "no-key" };
 
   // 죽은 실행이 잡고 있던 것 풀기
@@ -154,7 +174,7 @@ async function runScoring({ limit = DEFAULT_SCORE_LIMIT(), matchIds }: { limit?:
     prisma.itemCard.findMany({ where: { companyId: company.id }, orderBy: { createdAt: "asc" } }),
     prisma.application.findMany({
       where: { companyId: company.id, status: { in: ["submitted", "result_pass", "result_fail"] } },
-      orderBy: { statusChangedAt: "desc" },
+      orderBy: { submittedAt: { sort: "desc", nulls: "last" } },
       take: 10,
       select: { status: true, resultNote: true, announcement: { select: { title: true } } },
     }),
@@ -162,7 +182,7 @@ async function runScoring({ limit = DEFAULT_SCORE_LIMIT(), matchIds }: { limit?:
   const ctx: ScoreContext = {
     company,
     cards,
-    history: history.map((h) => ({ title: h.announcement.title, status: STATUS_STYLE[h.status].label, resultNote: h.resultNote })),
+    history: history.map((h) => ({ title: h.announcement.title, status: STATUS_STYLE[h.status].label, resultNote: h.status === "submitted" ? null : h.resultNote })),
     now,
   };
 

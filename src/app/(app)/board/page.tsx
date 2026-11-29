@@ -1,7 +1,9 @@
 import { Suspense } from "react";
+import Link from "next/link";
 import { connection } from "next/server";
 import { PageHeaderSkeleton } from "@/components/layout/PageHeader";
 import { BoardView } from "@/components/board/BoardView";
+import { buttonClass } from "@/components/ui/Button";
 import { requireUser } from "@/server/session";
 import { BOARD_COLUMNS, getBoard } from "@/server/board";
 import { formatKstHeaderDate, kstYmd } from "@/lib/kst";
@@ -51,6 +53,10 @@ async function Board() {
             </div>
           ))}
         </dl>
+        {/* 하단 탭바에는 지원 현황 자리가 없다 → 모바일은 여기서 들어간다 */}
+        <Link href="/history" className={buttonClass("soft", "md", "w-full md:hidden")}>
+          지원 현황 보기
+        </Link>
       </header>
       <p className="sr-only">카드를 끌어서 다른 열에 놓거나, 카드의 옮기기 버튼으로 상태를 바꿀 수 있어요.</p>
       <BoardView columns={BOARD_COLUMNS} initial={b.columns} recommendedMore={b.recommendedMore} />

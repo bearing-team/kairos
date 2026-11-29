@@ -7,14 +7,15 @@ const NEXT: Record<ApplicationStatus, ApplicationStatus[]> = {
   interested: ["drafting", "triage"], // triage = 관심 해제
   drafting: ["review", "interested", "triage"],
   review: ["submitted", "drafting"],
-  submitted: ["result_pass", "result_fail", "review"],
-  result_pass: ["submitted"],
+  submitted: ["result_pass", "result_fail", "withdrawn", "review"],
+  result_pass: ["submitted", "withdrawn"],
   result_fail: ["submitted"],
+  withdrawn: ["submitted"], // 되돌리기
   excluded: ["triage", "interested"], // 다시 검토하기 · 1차 분류 되돌리기
 };
 
-/** 제외는 어느 단계에서든 가능(사유 필수). 결과까지 나온 건은 제외하지 않는다 */
-const EXCLUDABLE = new Set<ApplicationStatus>(["new", "triage", "interested", "drafting", "review", "submitted"]);
+/** 제외는 제출 전에만 (사유 필수). 제출한 뒤에는 취소·포기(withdrawn)로 남긴다 */
+const EXCLUDABLE = new Set<ApplicationStatus>(["new", "triage", "interested", "drafting", "review"]);
 
 export function allowedNext(from: ApplicationStatus): ApplicationStatus[] {
   return [...NEXT[from], ...(EXCLUDABLE.has(from) ? (["excluded"] as const) : [])];
@@ -26,6 +27,7 @@ export function checkTransition(from: ApplicationStatus, to: ApplicationStatus, 
   if (from === to) return { ok: false, error: "이미 그 상태예요" };
   if (!allowedNext(from).includes(to)) return { ok: false, error: "이 단계에서는 그 상태로 바꿀 수 없어요" };
   if (to === "excluded" && !reason?.trim()) return { ok: false, error: "제외 사유를 적어 주세요" };
+  if (to === "withdrawn" && !reason?.trim()) return { ok: false, error: "취소·포기한 이유를 적어 주세요" };
   return { ok: true };
 }
 
@@ -38,6 +40,15 @@ export const PRIMARY_ACTION: Partial<Record<ApplicationStatus, { to: Application
   review: { to: "submitted", label: "제출 완료로 표시" },
   excluded: { to: "triage", label: "다시 검토하기" },
 };
+
+/** 제출한 뒤의 상태 = 지원 현황에 나오는 것. 규칙 검사·점수는 더 하지 않는다 */
+export const TRACKED: ApplicationStatus[] = ["submitted", "result_pass", "result_fail", "withdrawn"];
+export const isTracked = (s: ApplicationStatus) => TRACKED.includes(s);
+
+/** Kairos 밖에서 낸 지원을 기록할 때만 허용하는 변경. 일반 버튼·보드는 checkTransition만 쓴다 */
+export function checkRecordSubmission(from: ApplicationStatus): TransitionCheck {
+  return isTracked(from) ? { ok: false, error: "이미 제출로 기록한 공고예요" } : { ok: true };
+}
 
 /** "진행 중" 탭·카운트에 들어가는 상태 */
 export const IN_PROGRESS: ApplicationStatus[] = ["triage", "interested", "drafting", "review"];

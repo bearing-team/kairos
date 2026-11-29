@@ -30,7 +30,7 @@ export async function changeStatus(applicationId: string, _prev: ActionState, fd
   if (!parsed.success) return { ok: false, message: "요청이 올바르지 않아요" };
   const { to, reason, redirectTo } = parsed.data;
 
-  const r = await transition(applicationId, to, { userId: user.id, reason: reason ?? null });
+  const r = await transition(applicationId, to, { userId: user.id, companyId: user.companyId, reason: reason ?? null });
   if (!r.ok) return { ok: false, message: r.message };
   revalidatePath("/", "layout");
   if (redirectTo) redirect(redirectTo);
@@ -66,7 +66,7 @@ export async function moveCard(applicationId: string, from: string, to: string):
   const user = await requireUser();
   const parsed = z.object({ from: z.enum(APPLICATION_STATUSES), to: z.enum(APPLICATION_STATUSES) }).safeParse({ from, to });
   if (!parsed.success) return { ok: false, message: "요청이 올바르지 않아요" };
-  const r = await transition(applicationId, parsed.data.to, { userId: user.id, expectFrom: parsed.data.from });
+  const r = await transition(applicationId, parsed.data.to, { userId: user.id, companyId: user.companyId, expectFrom: parsed.data.from });
   if (!r.ok) return { ok: false, message: r.message };
   revalidatePath("/", "layout");
   return { ok: true, message: `${withRo(STATUS_STYLE[parsed.data.to].label)} 옮겼어요` };
@@ -93,7 +93,7 @@ export async function quickTriage(applicationId: string, to: string, reason?: st
     const same = (s?: string) => (s === "new" || s === "triage" ? "unsorted" : s);
     if (cur && same(cur.status) !== same(from.data)) return { ok: false, message: "그 사이 다른 사람이 상태를 바꿨어요" };
   }
-  const r = await transition(applicationId, parsed.data.to, { userId: user.id, reason: parsed.data.reason ?? null });
+  const r = await transition(applicationId, parsed.data.to, { userId: user.id, companyId: user.companyId, reason: parsed.data.reason ?? null });
   if (!r.ok) return { ok: false, message: r.message };
   revalidatePath("/", "layout");
   return { ok: true, from: r.from };

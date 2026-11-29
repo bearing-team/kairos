@@ -23,8 +23,10 @@ import type { CommentView } from "@/components/draft/CommentThread";
 import { RequestForm } from "@/components/requests/RequestForm";
 import { RequestCard } from "@/components/requests/RequestCard";
 import { toRequestView } from "@/components/requests/view";
-import { applicationRequests } from "@/server/requests";
+import { applicationRequests, companyMembers } from "@/server/requests";
 import { kstDateString } from "@/lib/kst";
+import { isTracked } from "@/lib/transitions";
+import { SubmitDialog } from "@/components/tracking/SubmitDialog";
 
 export default function DraftPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ v?: string }> }) {
   return (
@@ -45,7 +47,7 @@ async function Draft({ params, searchParams }: { params: Promise<{ id: string }>
   if (!data) notFound();
   const { app, draft, users } = data;
   if (app.companyId !== me.companyId) notFound();
-  const reqs = await applicationRequests(me, app.id);
+  const [reqs, submitMembers] = await Promise.all([applicationRequests(me, app.id), app.status === "review" ? companyMembers(me.companyId) : []]);
   const a = app.announcement;
   const llm = llmConfigured();
   const now = new Date();
@@ -125,7 +127,14 @@ async function Draft({ params, searchParams }: { params: Promise<{ id: string }>
           {draft && !working ? <StartDraftButton applicationId={app.id} label="초안 새로 만들기" className={buttonClass("soft", "md")} /> : null}
           {draft && sections.length ? <ExportMenu draftId={draft.id} checks={checks} hwp={fill} /> : null}
           {app.status === "drafting" && draft ? <StatusButton applicationId={app.id} to="review" label="리뷰 요청하기" pendingLabel="요청하는 중" className={buttonClass("primary", "md")} /> : null}
-          {app.status === "review" ? <StatusButton applicationId={app.id} to="submitted" label="제출 완료로 표시" className={buttonClass("primary", "md")} /> : null}
+          {app.status === "review" ? (
+            <SubmitDialog applicationId={app.id} members={submitMembers.map(({ id, name, email }) => ({ id, name, email }))} meId={me.id} today={kstDateString(now)} className={buttonClass("primary", "md")} />
+          ) : null}
+          {isTracked(app.status) ? (
+            <Link href={`/history/${app.id}`} className={buttonClass("primary", "md")}>
+              지원 현황 보기
+            </Link>
+          ) : null}
         </div>
       </header>
 

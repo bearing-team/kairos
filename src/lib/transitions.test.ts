@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { allowedNext, checkTransition } from "./transitions";
+import { allowedNext, checkRecordSubmission, checkTransition } from "./transitions";
 
 describe("상태 전이", () => {
   it("정상 흐름", () => {
@@ -16,6 +16,18 @@ describe("상태 전이", () => {
     expect(checkTransition("review", "excluded", "")).toEqual({ ok: false, error: "제외 사유를 적어 주세요" });
     expect(checkTransition("review", "excluded", "일정이 안 맞음").ok).toBe(true);
     expect(allowedNext("excluded")).toEqual(["triage", "interested"]);
+  });
+  it("제출한 뒤에는 제외 대신 취소·포기(사유 필수), 되돌리면 제출 완료로", () => {
+    expect(checkTransition("submitted", "excluded", "포기").ok).toBe(false);
+    expect(checkTransition("submitted", "withdrawn", " ").ok).toBe(false);
+    expect(checkTransition("submitted", "withdrawn", "일정이 겹침").ok).toBe(true);
+    expect(checkTransition("result_pass", "withdrawn", "협약 포기").ok).toBe(true);
+    expect(checkTransition("result_fail", "withdrawn", "포기").ok).toBe(false);
+    expect(allowedNext("withdrawn")).toEqual(["submitted"]);
+  });
+  it("밖에서 낸 지원 기록은 제출 전 상태에서만", () => {
+    for (const s of ["new", "triage", "interested", "drafting", "review", "excluded"] as const) expect(checkRecordSubmission(s).ok).toBe(true);
+    for (const s of ["submitted", "result_pass", "result_fail", "withdrawn"] as const) expect(checkRecordSubmission(s).ok).toBe(false);
   });
   it("1차 분류: 새 공고·검토 전 → 관심 / 제외, 관심 해제는 검토 전으로", () => {
     for (const from of ["new", "triage"] as const) {
