@@ -1,10 +1,10 @@
 import { Fragment, type ReactNode } from "react";
 
-/** Slack mrkdwn 일부(<url|text>, *굵게*, &amp; 등)를 화면용으로 그린다. 미리보기 전용 */
-export function SlackPreview({ text }: { text: string }) {
+/** Slack mrkdwn 일부(<url|text>, <@멤버 ID>, *굵게*, &amp; 등)를 화면용으로 그린다. 미리보기 전용. mentions = 멤버 ID → 이름 */
+export function SlackPreview({ text, mentions = {} }: { text: string; mentions?: Record<string, string> }) {
   const unescape = (s: string) => s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
   const renderLine = (line: string): ReactNode[] =>
-    line.split(/(<[^>|]+\|[^>]+>|\*[^*]+\*)/g).map((part, i) => {
+    line.split(/(<[^>|]+\|[^>]+>|<@[A-Z0-9]+>|\*[^*]+\*)/g).map((part, i) => {
       const l = part.match(/^<([^>|]+)\|([^>]+)>$/);
       if (l)
         return (
@@ -12,6 +12,8 @@ export function SlackPreview({ text }: { text: string }) {
             {unescape(l[2])}
           </a>
         );
+      const m = part.match(/^<@([A-Z0-9]+)>$/);
+      if (m) return <b key={i}>@{mentions[m[1]] ?? "구성원"}</b>;
       const b = part.match(/^\*([^*]+)\*$/);
       if (b) return <b key={i}>{unescape(b[1])}</b>;
       return <Fragment key={i}>{unescape(part)}</Fragment>;

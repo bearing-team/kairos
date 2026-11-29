@@ -102,6 +102,7 @@ SubmissionFile     제출한 파일과 초안 사본
   applicationId, origin(submitted|draft_copy), stepId?, requiredDocId?, draftId?,
   replacesId?(이전 파일), fileName, fileKey(무작위), size, sha256, uploadedById?,
   uploadedAt?(없으면 올리는 중), removedAt?(목록에서 뺌, 파일은 남음)
+TrackingAlert      지원 일정 알림을 보낸 기록 (applicationId + itemKey + date + bucket이 유일)
 TrackingLog        일정·제출 정보·파일 변경과 메모 (상태 변경은 ApplicationEvent)
 
 Draft              초안 (Application당 여러 버전)
@@ -299,6 +300,7 @@ SyncRun            소싱 실행 기록 (source, startedAt, fetched, created, up
   ```
 - 마감 알림: 진행 중 공고 D-7/D-3/D-1, 하루 1회
 - **M3 반영**: 진행 중 = 초안 작성 중·리뷰 중. 구간마다 한 번(`DeadlineAlert @@unique([applicationId, bucket])`), 놓친 날은 다음 구간으로. 다이제스트 대상은 홈 "이번 주에 챙길 공고"와 같은 조건이고, 접수 시작 전이면 "12.19 마감 · 12.01 접수 시작". 발송 기록은 `Notification`(성공 시에만 `dedupeKey`). 링크는 원문 공고, 없으면 앱 상세(`APP_BASE_URL`). 리뷰 요청 알림(F6.3)은 M5에서: 리뷰 중으로 바뀔 때 1회, 리뷰어·섹션 수·확인 필요 개수와 초안 화면 링크 (`Notification.kind=review`)
+- **지원 일정 (M7-3)**: 매일 09:06 `notify-tracking` → `sendTrackingAlerts()`. 남은 일정은 `scheduleItems()`, 알릴 구간은 `trackingBucket()`(참석·할 일 7/3/1, 결과 발표 0 = 당일~2일 뒤 중 한 번, -3 = 3일 지남). 보낸 기록은 `TrackingAlert @@unique([applicationId, itemKey, date, bucket])`라서 날짜가 바뀌면 다시 알리고, 보내기에 실패하면 기록하지 않아 다음 실행에서 다시 본다. 참석자(같은 회사만)를 멘션하고 없으면 담당자. `recordOnly`도 알린다(`Notification.kind=tracking`, 링크는 `/history/[id]`). 다이제스트에는 D-7까지의 일정을 멘션 없이 더한다
 
 ## 8. 디렉토리 구조 (제안)
 

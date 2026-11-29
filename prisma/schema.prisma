@@ -340,6 +340,7 @@ model Application {
   statusChangedAt DateTime           @default(now())
   events          ApplicationEvent[]
   deadlineAlerts  DeadlineAlert[]
+  trackingAlerts  TrackingAlert[]
   drafts          Draft[]
   requiredDocs    RequiredDoc[]
   workRequests    WorkRequest[]
@@ -375,6 +376,7 @@ enum NotificationKind {
   deadline // 마감 알림 (D-7/D-3/D-1)
   review // 리뷰 요청 (M5)
   request // 구성원 요청 (작성·보강·리뷰)
+  tracking // 제출한 지원의 일정·결과 발표
 }
 
 /// Slack으로 보낸 메시지 기록. dedupeKey는 일정 발송이 성공했을 때만 채워 같은 주·같은 날 중복 발송을 막는다
@@ -389,6 +391,7 @@ model Notification {
   manual    Boolean          @default(false)
   userId    String?
   alerts    DeadlineAlert[]
+  trackingAlerts TrackingAlert[]
   createdAt DateTime         @default(now())
 
   @@index([kind, createdAt])
@@ -405,6 +408,21 @@ model DeadlineAlert {
   createdAt      DateTime     @default(now())
 
   @@unique([applicationId, bucket])
+}
+
+/// 지원 일정 알림을 보낸 기록. 날짜가 바뀌면 새 일정으로 보고 다시 알린다
+model TrackingAlert {
+  id             String       @id @default(cuid())
+  applicationId  String
+  application    Application  @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  itemKey        String // ScheduleItem.key ("<단계 id>:event" | "<단계 id>:result" | "final")
+  date           String // 일정 날짜 KST "2026-12-08"
+  bucket         Int // 참석·할 일 7 | 3 | 1, 결과 발표 0(당일) | -3(3일 지남)
+  notificationId String
+  notification   Notification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+  createdAt      DateTime     @default(now())
+
+  @@unique([applicationId, itemKey, date, bucket])
 }
 
 // ── M4 초안 ─────────────────────────────

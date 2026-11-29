@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { deadlineAlertText, deadlineBucket, deadlineText, digestText, type NotifyItem } from "./messages";
+import type { ScheduleItem } from "@/lib/tracking";
+import { deadlineAlertText, deadlineBucket, deadlineText, digestText, inDigest, trackingAlertText, trackingBucket, type NotifyItem } from "./messages";
 import { link, webhookUrl } from "./slack";
 
 const kst = (ymd: string) => new Date(`${ymd}T00:00:00+09:00`);
@@ -54,6 +55,48 @@ describe("마감 알림 구간", () => {
   it("문구", () => {
     const t = deadlineAlertText([item({ applyEnd: kst("2026-11-26"), status: "review" })], NOW, "https://app.test");
     expect(t).toBe("*마감이 다가오는 공고 1개*\n• <https://example.go.kr/1|공고> — *D-3* · 리뷰 중 · <https://app.test/announcements/ann|열기>");
+  });
+});
+
+describe("지원 일정", () => {
+  const event = (o: Partial<ScheduleItem> = {}): ScheduleItem => ({
+    key: "s1:event", type: "date", label: "발표평가", date: kst("2026-11-26"), time: "14:00", text: null,
+    place: "부산 <1층>", attendeeIds: [], daysLeft: 3, urgent: true, ...o,
+  });
+  const result = (daysLeft: number) => event({ key: "final", type: daysLeft < 0 ? "result" : "date", label: "최종 결과 발표", time: null, place: null, daysLeft });
+
+  it("참석·할 일은 7/3/1 구간, 지났거나 날짜가 없으면 알리지 않는다", () => {
+    expect([8, 7, 4, 3, 1, 0].map((daysLeft) => trackingBucket(event({ daysLeft })))).toEqual([null, 7, 7, 3, 1, 1]);
+    expect(trackingBucket(event({ type: "confirm", daysLeft: -1 }))).toBeNull();
+    expect(trackingBucket(event({ type: "text", date: null, daysLeft: null }))).toBeNull();
+    expect(trackingBucket(event({ key: "failed", type: "result", date: null, daysLeft: null }))).toBeNull();
+  });
+  it("결과 발표는 당일(못 보냈으면 2일 뒤까지)과 3일 뒤", () => {
+    expect([7, 1, 0, -1, -2, -3, -30].map((d) => trackingBucket(result(d)))).toEqual([null, null, 0, 0, 0, -3, -3]);
+  });
+  it("알림 문구: 일정은 날짜·장소·사람, 지난 결과는 적어 달라고", () => {
+    const alerts = [
+      { applicationId: "a1", title: "B사업", item: event(), people: ["<@U12345>", "*민지*"] },
+      { applicationId: "a2", title: "A사업", item: result(-3), people: [] },
+    ];
+    expect(trackingAlertText(alerts, "https://app.test")).toBe(
+      [
+        "*챙길 지원 일정 2건*",
+        "• <https://app.test/history/a1|B사업> 발표평가 — 11.26 14:00 · *D-3* · 부산 &lt;1층&gt; · <@U12345> *민지*",
+        "• <https://app.test/history/a2|A사업> — 최종 결과 발표일이 3일 지났어요. 결과를 적어 주세요",
+      ].join("\n"),
+    );
+  });
+  it("다이제스트: 공고가 없어도 D-7까지의 일정을 보여 준다", () => {
+    expect([event({ daysLeft: 0 }), event({ daysLeft: 7 }), event({ daysLeft: 8 }), result(-1)].map(inDigest)).toEqual([true, true, false, false]);
+    expect(digestText([], NOW, "https://app.test", [{ applicationId: "a1", title: "B사업", item: event({ place: null }) }])).toBe(
+      [
+        "*이번 주에 챙길 공고가 없어요*",
+        "*이번 주 지원 일정 1건*",
+        "• <https://app.test/history/a1|B사업> 발표평가 — 11.26 14:00 · D-3",
+        "전체 보기: <https://app.test|app.test>",
+      ].join("\n"),
+    );
   });
 });
 

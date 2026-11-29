@@ -2,14 +2,17 @@
 
 import { revalidatePath } from "next/cache";
 import { requireUser } from "@/server/session";
-import { describeSend, sendDeadlineAlerts, sendDigest } from "@/server/notify/run";
+import { describeSend, sendDeadlineAlerts, sendDigest, sendTrackingAlerts } from "@/server/notify/run";
 
+const SEND = { digest: sendDigest, deadline: sendDeadlineAlerts, tracking: sendTrackingAlerts };
+export type NotifyKind = keyof typeof SEND;
 export type NotifyState = { ok: boolean; message: string } | null;
 
 /** 알림 탭의 "지금 보내기" (수동 발송) */
-export async function sendNotificationNow(kind: "digest" | "deadline", _prev: NotifyState): Promise<NotifyState> {
+export async function sendNotificationNow(kind: NotifyKind, _prev: NotifyState): Promise<NotifyState> {
   const user = await requireUser();
-  const r = kind === "digest" ? await sendDigest({ manual: true, userId: user.id }) : await sendDeadlineAlerts({ manual: true, userId: user.id });
+  if (!Object.hasOwn(SEND, kind)) return { ok: false, message: "알림 종류를 확인해 주세요" };
+  const r = await SEND[kind]({ manual: true, userId: user.id });
   revalidatePath("/company");
   return { ok: r.sent || r.reason === "nothing", message: describeSend(r) };
 }

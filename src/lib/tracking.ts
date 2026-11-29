@@ -53,6 +53,8 @@ export type ScheduleItem = {
 };
 
 const RANK: Record<ScheduleType, number> = { result: 0, confirm: 1, date: 2, text: 3, unknown: 4 };
+/** 우리가 가거나 처리하는 일정인지 (아니면 결과 발표) */
+export const isOurEvent = (i: Pick<ScheduleItem, "key">) => i.key.endsWith(":event");
 export const needsAttention = (i: ScheduleItem) => i.type === "result" || i.type === "confirm";
 
 const dayNumber = (d: Date) => {
