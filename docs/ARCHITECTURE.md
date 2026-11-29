@@ -120,7 +120,12 @@ RequiredDoc        제출 서류 체크리스트
   applicationId, name, libraryDocId?, status(ready|missing|na)
 
 User               구성원 (companyId, passwordHash, slackUserId) · Session (쿠키 토큰 sha256)
-WorkRequest        구성원 요청 (작성·보강·리뷰·기타, Application + 선택 섹션, open/done/declined/canceled)
+WorkRequest        구성원 요청 (작성·보강·기타 + 리뷰, Application + 선택 섹션, open/done/declined/canceled)
+  리뷰면 roundId, verdict?(approved|changes), reviewedContent?(결과를 보낼 때 본 내용)
+  @@unique([roundId, toId])
+ReviewRound        리뷰 차수 (applicationId, number, draftId, requestedById?, message?, dueAt?)
+  @@unique([applicationId, number])
+WorkRequestEvent   요청에 일어난 일 (지금은 리뷰 요청만: 보냄·결과·거절·취소)
 Event              행사 (공고와 별도, 회사 단위)
   companyId, title, organizer?, startDate?, endDate?, dateText?, venue?, region?,
   target?, summary?, url?, sourceText?, checks[], dedupeKey, status, attendeeIds[], memo?, version
@@ -271,9 +276,9 @@ SyncRun            소싱 실행 기록 (source, startedAt, fetched, created, up
 ### 6.1 보드·리뷰·내보내기 (M5)
 - **상태 바꾸기는 한 곳**: `src/server/applications.ts`의 `transition()` — 전이 검사(`lib/transitions.ts`) → `setStatus()` → 부수 효과. 상태 버튼(`changeStatus`), 보드 드래그(`moveCard`, `expectFrom`으로 동시 변경 방지), "초안 만들기"가 모두 이걸 쓴다
   - `drafting`으로: 담당자가 비어 있으면 바꾼 사람, 초안이 없으면 `ensureDraft()` + `after(runDraft)`
-  - `drafting → review`: `after(sendReviewRequest)` (Slack, 아래)
+  - `drafting → review`는 여기서 거절한다. `requestReview()`로만 된다(6.3)
 - 보드 `/board` (`server/board.ts`, `components/board/BoardView.tsx`): 추천됨(신규·검토) / 초안 작성 / 리뷰 / 제출 완료. HTML5 드래그 → 낙관적 이동, 서버가 거절하면 원위치 + 토스트. 드래그 못 하는 사람용으로 카드마다 "옮기기" 메뉴. 놓을 수 없는 열은 드래그 중 표시 안 함
-- 리뷰 코멘트 `ReviewComment`(섹션 단위, 해결/다시 열기, 본인 것만 삭제). 리뷰어는 `Application.reviewers`, 초안 화면 오른쪽에서 지정
+- 리뷰 코멘트 `ReviewComment`(섹션 단위, 해결/다시 열기, 본인 것만 삭제). 양식 칸에도 단다. 양식 전체가 `<form>`이라 코멘트 입력은 `<form>` 없이 액션을 부른다. `Application.reviewers`는 마지막 차수의 리뷰어이고 따로 바꾸지 않는다
 - 버전: 섹션마다 생성 시점 본문을 `DraftSection.aiContent`로 남겨 "AI 초안과 비교"(줄 단위 LCS, `lib/diff.ts`). 초안 전체 버전은 M4의 `Draft.version`(다시 만들면 새 버전)
 - 내보내기 (`server/export/`): DOCX(`docx` 패키지, 맑은 고딕, `【확인 필요】`는 노란 형광, "- " 줄은 글머리), MD, PDF는 인쇄용 페이지 `/print/drafts/[id]` → 브라우저 "PDF로 저장"(서버에 Chromium 두지 않음). 확인 필요가 남아 있으면 메뉴에서 알려 준다
 
@@ -288,6 +293,15 @@ SyncRun            소싱 실행 기록 (source, startedAt, fetched, created, up
 - 받기 `/api/submission-files/[id]`: 같은 회사인지 확인한 뒤 S3면 302, 로컬이면 파일을 첨부로 보낸다. 키는 `submissions/<무작위>.<확장자>`이고 앱은 저장된 파일을 지우지 않는다
 - 올리기·초안 사본(`keepDraftCopy()`)은 추가만 하므로 버전을 보지 않고 Application 행을 `FOR UPDATE`로 잠근다. 고치기·빼기·다시 넣기는 `edit()`으로 버전을 확인한다. 형식·크기·이전 파일 묶기는 `src/lib/submissionFiles.ts`(순수)
 
+### 6.3 리뷰 한 바퀴 (M5 보완 1단계, `REVIEW-PROCESS.md`)
+- 상태는 첫 요청부터 제출까지 `review` 하나다. 단계(리뷰어 정하기 / 새 초안 / 기다리는 중 / 고치는 중 / 제출할 수 있어요 / 리뷰어 다시 정하기)는 마지막 차수로 `src/lib/review.ts`의 `reviewPhase()`에서만 계산한다. DB에서 읽는 건 `src/server/reviewState.ts`이고 초안 화면·보드·홈·공고 상세가 같이 쓴다
+- 요청, 리뷰어 더하기·빼기, 결과, 거절, 담당자는 `src/server/reviews.ts`에서만 바꾼다. 첫 요청은 차수·요청·담당자·상태·기록을 한 트랜잭션에 저장한다. 분류 전이나 관심에서 요청하면 기존 초안을 그대로 쓴다
+- **잠금 순서는 지원 → 초안**(`lockApplication()` → `lockDraft()`). 본문을 바꾸는 저장(사람·AI)과 결과 저장이 같은 초안 행을 잠근다. 화면에서 본 내용의 해시(`contentHash()`)가 지금과 다르면 결과를 저장하지 않는다. 결과 창은 열었을 때의 해시를 쓰므로 바뀐 내용을 보고 다시 열어야 한다
+- 답하지 않은 리뷰는 `review`를 벗어날 때 `setStatus()`가, 새 초안을 만들 때 `createDraft()`가 취소한다. Slack은 트랜잭션이 끝난 뒤 보낸다
+- 제출: 단계가 "제출할 수 있어요"가 아니면 사유가 필수다. `submitFacts()`가 차수·승인·바뀐 곳·열린 코멘트·빈 칸 등을 세어 `ApplicationEvent.reason`에 남긴다. `drafting → submitted`도 사유가 있으면 된다
+- 양식은 이 화면에서 고친 칸만 저장한다(숨은 칸 `o:<섹션 id>` = 화면을 열었을 때의 값). 저장하지 않은 내용이 있으면 리뷰를 요청할 수 없다(`components/review/Unsaved.tsx`)
+- 차수가 없는 예전 리뷰 요청은 단계에 넣지 않고 지금처럼 완료·거절로 끝낸다
+
 ## 7. 알림
 - Slack Incoming Webhook (env `SLACK_WEBHOOK_URL`)
 - 주간 다이제스트 포맷 (팀 요청: 링크·공고·마감만):
@@ -299,7 +313,7 @@ SyncRun            소싱 실행 기록 (source, startedAt, fetched, created, up
   전체 보기: <앱 홈 URL>
   ```
 - 마감 알림: 진행 중 공고 D-7/D-3/D-1, 하루 1회
-- **M3 반영**: 진행 중 = 초안 작성 중·리뷰 중. 구간마다 한 번(`DeadlineAlert @@unique([applicationId, bucket])`), 놓친 날은 다음 구간으로. 다이제스트 대상은 홈 "이번 주에 챙길 공고"와 같은 조건이고, 접수 시작 전이면 "12.19 마감 · 12.01 접수 시작". 발송 기록은 `Notification`(성공 시에만 `dedupeKey`). 링크는 원문 공고, 없으면 앱 상세(`APP_BASE_URL`). 리뷰 요청 알림(F6.3)은 M5에서: 리뷰 중으로 바뀔 때 1회, 리뷰어·섹션 수·확인 필요 개수와 초안 화면 링크 (`Notification.kind=review`)
+- **M3 반영**: 진행 중 = 초안 작성 중·리뷰 중. 구간마다 한 번(`DeadlineAlert @@unique([applicationId, bucket])`), 놓친 날은 다음 구간으로. 다이제스트 대상은 홈 "이번 주에 챙길 공고"와 같은 조건이고, 접수 시작 전이면 "12.19 마감 · 12.01 접수 시작". 발송 기록은 `Notification`(성공 시에만 `dedupeKey`). 링크는 원문 공고, 없으면 앱 상세(`APP_BASE_URL`). 리뷰 알림(F6.3, `Notification.kind=review`): 요청은 차수마다 리뷰어를 모두 멘션한 메시지 한 개, 결과·거절은 담당자와 요청한 사람에게, 취소는 리뷰어에게 묶어서. 자기가 한 일은 자기에게 알리지 않고 코멘트는 알리지 않는다. 작업은 `review-round`·`review-response`(`WorkRequestEvent` id)·`review-canceled`
 - **지원 일정 (M7-3)**: 매일 09:06 `notify-tracking` → `sendTrackingAlerts()`. 남은 일정은 `scheduleItems()`, 알릴 구간은 `trackingBucket()`(참석·할 일 7/3/1, 결과 발표 0 = 당일~2일 뒤 중 한 번, -3 = 3일 지남). 보낸 기록은 `TrackingAlert @@unique([applicationId, itemKey, date, bucket])`라서 날짜가 바뀌면 다시 알리고, 보내기에 실패하면 기록하지 않아 다음 실행에서 다시 본다. 참석자(같은 회사만)를 멘션하고 없으면 담당자. `recordOnly`도 알린다(`Notification.kind=tracking`, 링크는 `/history/[id]`). 다이제스트에는 D-7까지의 일정을 멘션 없이 더한다
 
 ## 8. 디렉토리 구조 (제안)
@@ -362,7 +376,7 @@ APP_BASE_URL=
 | **M2** | 하드필터 + LLM 점수, 홈 B안 완성(히어로·보조 카드·리스트·필터 탭), 공고 상세, 상태 변경 | 홈이 `design/reference/main-b.html`과 시각적으로 일치. 제외 사유가 보인다 |
 | **M3** | Slack 주간 다이제스트, 마감 알림 | 월요일 09:00 다이제스트가 팀 채널에 온다(수동 트리거로 확인) |
 | **M4** | 첨부 다운로드, 양식 파싱(성공률 측정 후 doc-worker 결정), 섹션별 초안, 확인 필요 표시, 제출 서류 체크리스트 | 실제 공고 1건으로 초안이 섹션별로 생성되고 `【확인 필요】`가 하이라이트된다 |
-| **M5** | 보드(C안 참고), 초안 에디터, 리뷰 코멘트·리뷰어·버전, 내보내기(DOCX/PDF) | 팀원이 리뷰 코멘트를 달고 해결 처리, DOCX로 내보낼 수 있다 |
+| **M5** | 보드(C안 참고), 초안 에디터, 리뷰 코멘트·리뷰어·버전, 내보내기(DOCX/PDF) | 팀원이 리뷰 코멘트를 달고 해결 처리, DOCX로 내보낼 수 있다. 보완 ① 요청 → 수정 요청 → 2차 승인 → 제출까지 이어진다 (`REVIEW-PROCESS.md`, ②③은 아직) |
 | **M6** | 행사. ① 주소·안내문으로 추가, 목록·상세, 상태·참석자·참가 방식 ② 추천, Slack 보고·알림 ③ 기업마당 행사정보 API·부산창업포털 수집, 뉴스레터 행사 옮기기 | ① LIPS 안내문과 컴업 주소로 행사 2건을 저장하고, 안내에 없는 신청 마감은 확인 필요로 보인다 |
 | **M7** | 지원 현황. ① 현황과 일정 ② 제출 서류 ③ 알림 ④ 입력 줄이기 (`APPLICATION-TRACKING.md`). M6의 남은 단계보다 ①을 먼저 만든다 | ① 실제 지원 2건의 단계와 다음 일정이 맞게 보이고, 결과를 되돌려도 제출일이 그대로이며, 과거 등록이 점수 대기가 되지 않는다 |
 

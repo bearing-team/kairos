@@ -27,6 +27,9 @@ import { requireUser } from "@/server/session";
 import { getAnnouncementDetail } from "@/server/matches";
 import { llmConfigured } from "@/server/llm";
 import { draftProgress } from "@/server/drafts";
+import { reviewStates, reviewTurn } from "@/server/reviewState";
+import { ReviewRequestButton } from "@/components/review/ReviewRequestDialog";
+import type { ReviewPhase } from "@/lib/review";
 import { prisma } from "@/server/db";
 import { RequiredDocs } from "@/components/draft/RequiredDocs";
 
@@ -60,6 +63,8 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
     ? await Promise.all([draftProgress([app.id]).then((m) => m.get(app.id) ?? null), prisma.requiredDoc.findMany({ where: { applicationId: app.id }, orderBy: [{ order: "asc" }, { createdAt: "asc" }] })])
     : [null, []];
   const members = app?.status === "review" ? (await companyMembers(me.companyId)).map(({ id: memberId, name, email }) => ({ id: memberId, name, email })) : [];
+  const reviewState = app?.status === "review" ? (await reviewStates([app.id])).get(app.id) : undefined;
+  const review = reviewState ? { phase: reviewState.phase, line: reviewTurn(reviewState).line } : null;
   const t = timeline(a.applyStart, a.applyEnd, now);
   const reasons = Array.isArray(match?.reasons) ? (match.reasons as string[]) : [];
   const risks = [...(Array.isArray(match?.risks) ? (match.risks as string[]) : []), ...(match?.filterNotes ?? [])];
@@ -242,12 +247,13 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
                 <div className="flex flex-col gap-1">
                   <span className="text-[15px] font-bold">사업계획서 초안</span>
                   <span className="text-[13px] text-ink-2">
-                    {progress.status === "preparing" ? "양식을 읽는 중이에요" : progress.status === "failed" ? "만들지 못했어요" : `${progress.done}/${progress.total} 섹션 완료`}
+                    {progress.status === "preparing" ? "양식을 읽는 중이에요" : progress.status === "failed" ? "만들지 못했어요" : `${progress.done}/${progress.total} 채움${progress.empty ? ` · 비어 있음 ${progress.empty}` : ""}`}
                     {progress.checks ? <span className="ml-2 rounded-full bg-check-bg px-2 py-0.5 text-[12px] font-semibold text-check-fg">확인 필요 {progress.checks}곳</span> : null}
                   </span>
                 </div>
               ) : null}
-              {progress ? (
+              {/* 승인 전 리뷰 중이면 아래 "리뷰 보기"가 같은 곳으로 간다 */}
+              {progress && !(review && review.phase !== "ready") ? (
                 <Link href={`/applications/${app.id}/draft`} className={buttonClass(app.status === "drafting" ? "primary" : "soft", "md", "w-full")}>
                   {app.status === "drafting" ? "초안 이어 쓰기" : "초안 보기"}
                 </Link>
@@ -256,7 +262,7 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
             </section>
           ) : null}
 
-          {app ? <Actions app={app} hasDraft={!!progress} unsorted={unsorted} submit={{ members, meId: me.id, today: kstDateString(now) }} /> : <p className="m-0 text-[13px] text-ink-3">아직 매칭 전이에요. 공고 관리하기에서 지금 가져오기를 누르면 규칙 검사를 해요.</p>}
+          {app ? <Actions app={app} hasDraft={!!progress} review={review} unsorted={unsorted} submit={{ members, meId: me.id, today: kstDateString(now) }} /> : <p className="m-0 text-[13px] text-ink-3">아직 매칭 전이에요. 공고 관리하기에서 지금 가져오기를 누르면 규칙 검사를 해요.</p>}
 
           {app?.events.length ? (
             <section aria-labelledby="history" className="flex flex-col gap-2 border-t border-line pt-4">
@@ -291,13 +297,24 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
   );
 }
 
-function Actions({ app, hasDraft, unsorted, submit }: { app: { id: string; status: keyof typeof STATUS_STYLE }; hasDraft: boolean; unsorted: boolean; submit: { members: Member[]; meId: string; today: string } }) {
+function Actions({
+  app,
+  hasDraft,
+  review,
+  unsorted,
+  submit,
+}: {
+  app: { id: string; status: keyof typeof STATUS_STYLE };
+  hasDraft: boolean;
+  review: { phase: ReviewPhase; line: string } | null;
+  unsorted: boolean; submit: { members: Member[]; meId: string; today: string };
+}) {
   const primary = PRIMARY_ACTION[app.status];
   const next = allowedNext(app.status);
   // 분류 전이면 관심 / 관심 없음은 아래 분류 바에서 한다
   const canExclude = next.includes("excluded") && !unsorted;
-  // 제출한 뒤의 결과·취소·되돌리기는 지원 현황에서 한다
-  const others = isTracked(app.status) ? [] : next.filter((s) => s !== "excluded" && s !== primary?.to && !(unsorted && s === "interested"));
+  // 리뷰 요청과 제출은 확인할 것이 있어 각각의 창에서만 한다. 제출한 뒤의 결과·취소·되돌리기는 지원 현황에서 한다
+  const others = isTracked(app.status) ? [] : next.filter((s) => s !== "excluded" && s !== "review" && s !== "submitted" && s !== primary?.to && !(unsorted && s === "interested"));
 
   return (
     <div className="flex flex-col gap-3 border-t border-line pt-5">
@@ -306,7 +323,24 @@ function Actions({ app, hasDraft, unsorted, submit }: { app: { id: string; statu
           지원 현황 보기
         </Link>
       ) : app.status === "review" ? (
-        <SubmitDialog applicationId={app.id} {...submit} className={buttonClass("primary", "lg", "w-full")} />
+        <>
+          {review ? <p className="m-0 text-[14px] font-semibold text-ink">{review.line}</p> : null}
+          {review?.phase === "ready" ? (
+            <SubmitDialog applicationId={app.id} {...submit} className={buttonClass("primary", "lg", "w-full")} />
+          ) : (
+            <Link href={`/applications/${app.id}/draft`} className={buttonClass("primary", "lg", "w-full")}>
+              리뷰 보기
+            </Link>
+          )}
+        </>
+      ) : app.status === "drafting" ? (
+        hasDraft ? (
+          <ReviewRequestButton applicationId={app.id} label="리뷰 요청하기" className={buttonClass("soft", "lg", "w-full")} />
+        ) : (
+          <Link href={`/applications/${app.id}/draft`} className={buttonClass("primary", "lg", "w-full")}>
+            초안 만들기
+          </Link>
+        )
       ) : primary ? (
         <StatusButton
           applicationId={app.id}
@@ -314,7 +348,7 @@ function Actions({ app, hasDraft, unsorted, submit }: { app: { id: string; statu
           label={primary.label}
           pendingLabel={primary.to === "drafting" ? "시작하는 중" : "바꾸는 중"}
           redirectTo={primary.to === "drafting" ? `/applications/${app.id}/draft` : undefined}
-          className={buttonClass(hasDraft && primary.to === "review" ? "soft" : "primary", "lg", "w-full")}
+          className={buttonClass("primary", "lg", "w-full")}
         />
       ) : null}
       {canExclude ? <ExcludeDialog applicationId={app.id} className={buttonClass("soft", "md", "w-full")} /> : null}

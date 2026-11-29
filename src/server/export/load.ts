@@ -3,9 +3,9 @@ import { prisma } from "@/server/db";
 import { kstDateString } from "@/lib/kst";
 import type { ExportDoc } from "./format";
 
-export async function loadExportDoc(draftId: string): Promise<(ExportDoc & { applicationId: string }) | null> {
-  const d = await prisma.draft.findUnique({
-    where: { id: draftId },
+export async function loadExportDoc(draftId: string, companyId: string): Promise<(ExportDoc & { applicationId: string }) | null> {
+  const d = await prisma.draft.findFirst({
+    where: { id: draftId, application: { companyId } },
     select: {
       version: true,
       applicationId: true,

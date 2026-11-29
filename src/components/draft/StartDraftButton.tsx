@@ -1,7 +1,9 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { startDraft, generateMissing, type DraftActionState } from "@/app/(app)/applications/draft-actions";
+import { OpenFormDialog } from "@/components/tracking/FormDialog";
+import { UnsavedNotice } from "@/components/review/Unsaved";
 
 export function StartDraftButton({ applicationId, label, className }: { applicationId: string; label: string; className: string }) {
   const [state, action, pending] = useActionState<DraftActionState, FormData>(startDraft.bind(null, applicationId), null);
@@ -32,5 +34,29 @@ export function GenerateMissingButton({ draftId, label, className }: { draftId: 
         </p>
       ) : null}
     </form>
+  );
+}
+
+/** 리뷰 중에 새로 만들면 리뷰를 다시 받아야 하므로 먼저 확인한다 */
+export function RestartDraftButton({ applicationId, pending, className }: { applicationId: string; pending: number; className: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(true)} className={className}>
+        초안 새로 만들기
+      </button>
+      {open ? (
+        <OpenFormDialog
+          title="초안을 새로 만들까요?"
+          description={`${pending ? `답하지 않은 리뷰 ${pending}개가 취소되고, ` : ""}새 초안은 다시 리뷰를 받아야 해요. 지금 초안과 코멘트는 이전 버전에 남아요.`}
+          action={async () => (await startDraft(applicationId, null)) ?? { ok: true }}
+          submitLabel="새로 만들기"
+          pendingLabel="시작하는 중"
+          onClose={() => setOpen(false)}
+        >
+          {() => <UnsavedNotice />}
+        </OpenFormDialog>
+      ) : null}
+    </>
   );
 }

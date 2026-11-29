@@ -103,18 +103,27 @@ pnpm forms:measure    # fixtures/forms/ 양식 샘플 파싱 측정 (샘플은 �
 - LLM 없이 화면 확인: 가짜 Anthropic 서버를 띄우고 `.env`에 `ANTHROPIC_BASE_URL=http://127.0.0.1:<port>` + 아무 키. 끝나면 되돌린다
 
 ## 보드·리뷰·내보내기 (M5)
-- 상태 변경은 전부 `src/server/applications.ts`의 `transition()`으로 (초안 자동 생성·리뷰 요청 Slack 같은 부수 효과가 여기 한 곳에)
+- 상태 변경은 전부 `src/server/applications.ts`의 `transition()`으로 (초안 자동 생성 같은 부수 효과가 여기 한 곳에). 단, 초안 작성 중 → 리뷰 중은 `src/server/reviews.ts`의 `requestReview()`로만 된다
 - 보드 `/board`: `src/server/board.ts` + `components/board/BoardView.tsx`(드래그 + "옮기기" 메뉴, 서버 거절 시 원위치). 자동화 도구의 마우스 드래그로는 HTML5 DnD가 안 되니 확인은 JS로 `DragEvent`+`DataTransfer`를 보낸다
-- 코멘트 `ReviewComment`(섹션 단위), 리뷰어 `Application.reviewers`, AI 원본 `DraftSection.aiContent` → "AI 초안과 비교"(`src/lib/diff.ts`)
+- 코멘트 `ReviewComment`(섹션·칸 단위), `Application.reviewers`는 마지막 차수의 리뷰어(따로 바꾸지 않음), AI 원본 `DraftSection.aiContent` → "AI 초안과 비교"(`src/lib/diff.ts`)
 - 내보내기 `src/server/export/`: DOCX(`docx`)·MD는 `/api/drafts/[id]/export?format=`, PDF는 `/print/drafts/[id]`에서 브라우저 인쇄
 - `<details>` 팝오버는 `src/components/ui/useDismiss.ts`로 바깥 클릭·Esc 닫기
 - "로/으로"는 `withRo()` (`src/lib/format.ts`)
 - Tailwind 브레이크포인트는 **rem으로만** (`--breakpoint-xl: 75rem`, 임의 값도 `min-[87.5rem]:`). px로 쓰면 sm/md(rem)보다 앞에 정렬돼 덮어써진다
 
+## 리뷰 (M5 보완, 지금은 1단계까지)
+- 기획과 남은 단계는 `docs/REVIEW-PROCESS.md`, 구조는 ARCHITECTURE 6.3. 상태는 제출 전까지 `review` 하나고, 누구 차례인지는 마지막 차수(`ReviewRound`)로 `src/lib/review.ts`에서만 계산한다(DB에서 읽는 건 `src/server/reviewState.ts`)
+- 요청·리뷰어·결과·거절·담당자는 `src/server/reviews.ts`에서만 바꾼다. 리뷰어별 요청은 `WorkRequest(roundId)`, 기록은 `WorkRequestEvent`
+- **잠금 순서는 지원 → 초안.** 본문을 바꾸는 코드를 새로 쓰면 `reviewState.ts`의 `lockDraft()`로 초안 행을 잠근 트랜잭션에서 저장한다(보지 않은 내용이 승인되지 않게). 결과는 화면에서 본 내용의 해시가 지금과 같아야 저장된다
+- 답하지 않은 리뷰는 `setStatus()`(리뷰 중을 벗어날 때)와 `createDraft()`가 취소한다
+- "제출할 수 있어요"가 아닐 때 제출하려면 사유가 필수다. 제출할 때의 사실은 `submitFacts()`가 기록에 남긴다
+- 초안·섹션·코멘트·제출 서류를 읽거나 바꾸는 코드에는 `companyId` 확인을 넣는다. 양식은 이 화면에서 고친 칸만 저장한다
+- 화면은 `components/review/`. 초안 내용을 고치는 입력을 새로 만들면 `useMarkUnsaved()`로 알린다(저장 전에는 리뷰 요청을 막음)
+
 ## 구성원·요청
 - 구성원 = 같은 `companyId`의 가입한 사용자(`passwordHash` 있음). 회사 프로필 → "구성원" 탭(목록, 내 이름·Slack 멤버 ID, 로그아웃)
-- 요청 `WorkRequest`(작성·보강·리뷰·기타, 지원 단위 + 섹션 선택, 기한은 KST 그날 끝): `src/server/requests.ts`에서만 만들고 바꾼다(받는 사람·지원·섹션이 내 회사 것인지 확인). 리뷰 요청은 리뷰어로도 지정
-- 화면: 초안 화면 오른쪽 "요청" 패널(`RequestForm`·`RequestCard`), 사이드바 "요청" `/requests`(받은/보낸 × 진행 중/끝남, 배지 = 나에게 온 진행 중). 받은 사람은 완료·거절(사유 필수), 보낸 사람은 취소, 끝난 건 둘 다 다시 열기
+- 도움 요청 `WorkRequest`(작성·보강·기타, 지원 단위 + 섹션 선택, 기한은 KST 그날 끝): `src/server/requests.ts`에서만 만들고 바꾼다(받는 사람·지원·섹션이 내 회사 것인지 확인). 차수가 있는 리뷰는 여기서 바꾸지 않는다(`reviews.ts`). 차수가 없는 예전 리뷰 요청만 예전처럼 끝낼 수 있다
+- 화면: 초안 화면 오른쪽 "도움 요청" 패널(`RequestForm`·`RequestCard`), 사이드바 "요청" `/requests`(받은/보낸 × 진행 중/끝남, 배지 = 나에게 온 진행 중). 받은 사람은 완료·거절(사유 필수), 보낸 사람은 취소, 끝난 건 둘 다 다시 열기
 - 알림은 `runInBackground({ kind: "work-request" })` → `sendWorkRequest()`(팀 채널 웹훅, Slack 멤버 ID가 있으면 `<@U…>` 멘션). 표기는 `src/lib/requests.ts`
 
 ## 행사 (M6, 지금은 1단계까지)

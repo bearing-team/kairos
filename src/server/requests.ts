@@ -3,7 +3,7 @@ import { prisma } from "@/server/db";
 import { runInBackground } from "@/server/jobs/background";
 import { kstDayStart } from "@/lib/kst";
 import type { CurrentUser } from "@/server/session";
-import type { RequestKind } from "@/lib/requests";
+import type { HelpKind } from "@/lib/requests";
 import type { Prisma } from "@/generated/prisma/client";
 
 export type RequestResult = { ok: true; id?: string } | { ok: false; message: string };
@@ -29,7 +29,7 @@ export async function createRequest(
   input: {
     applicationId: string;
     toId: string;
-    kind: RequestKind;
+    kind: HelpKind;
     sectionId: string | null;
     message: string;
     due: string | null;
@@ -39,7 +39,7 @@ export async function createRequest(
   const [app, to] = await Promise.all([
     prisma.application.findUnique({
       where: { id: input.applicationId },
-      select: { id: true, companyId: true, reviewerIds: true },
+      select: { id: true, companyId: true },
     }),
     prisma.user.findUnique({
       where: { id: input.toId },
@@ -82,24 +82,23 @@ export async function createRequest(
     },
     select: { id: true },
   });
-  // 리뷰 요청이면 리뷰어로도 지정 (보드·홈의 리뷰어 표시와 맞춘다)
-  if (input.kind === "review" && !app.reviewerIds.includes(input.toId)) {
-    await prisma.application.update({
-      where: { id: app.id },
-      data: { reviewerIds: [...app.reviewerIds, input.toId] },
-    });
-  }
   await runInBackground({ kind: "work-request", requestId: created.id });
   return { ok: true, id: created.id };
+}
+
+/** 차수가 있는 리뷰 요청인지 (예전 리뷰 요청은 아님) */
+export async function isReviewRequest(me: CurrentUser, id: string) {
+  return (await prisma.workRequest.count({ where: { id, companyId: me.companyId, roundId: { not: null } } })) > 0;
 }
 
 /** 받은 사람: 완료·거절 / 보낸 사람: 취소 / 끝난 요청 다시 열기는 보낸 사람·받은 사람 모두 */
 export async function updateRequest(me: CurrentUser, id: string, action: "done" | "declined" | "canceled" | "reopen", reply: string | null): Promise<RequestResult> {
   const r = await prisma.workRequest.findUnique({
     where: { id },
-    select: { companyId: true, fromId: true, toId: true, status: true },
+    select: { companyId: true, fromId: true, toId: true, status: true, roundId: true },
   });
   if (!r || r.companyId !== me.companyId) return { ok: false, message: "요청을 찾지 못했어요" };
+  if (r.roundId) return { ok: false, message: "리뷰는 초안 화면에서 답하거나 취소해 주세요" };
   if (action === "reopen") {
     if (r.status === "open") return { ok: true };
     if (me.id !== r.fromId && me.id !== r.toId)
@@ -140,6 +139,8 @@ const requestSelect = {
   createdAt: true,
   applicationId: true,
   sectionTitle: true,
+  round: { select: { number: true } },
+  verdict: true,
   section: { select: { order: true, draft: { select: { version: true } } } },
   from: { select: { id: true, name: true, email: true } },
   to: { select: { id: true, name: true, email: true } },
@@ -192,11 +193,11 @@ export function openReceivedCount(me: CurrentUser) {
   });
 }
 
-/** 초안 화면: 이 지원에 걸린 요청 (진행 중 먼저, 최근 끝난 것 몇 개) */
+/** 초안 화면: 이 지원에 걸린 도움 요청 (진행 중 먼저, 최근 끝난 것 몇 개). 차수가 있는 리뷰는 리뷰 패널에서 본다 */
 export async function applicationRequests(me: CurrentUser, applicationId: string) {
   const [open, closed] = await Promise.all([
     prisma.workRequest.findMany({
-      where: { companyId: me.companyId, applicationId, status: "open" },
+      where: { companyId: me.companyId, applicationId, status: "open", roundId: null },
       orderBy: { createdAt: "desc" },
       select: requestSelect,
     }),
@@ -204,6 +205,7 @@ export async function applicationRequests(me: CurrentUser, applicationId: string
       where: {
         companyId: me.companyId,
         applicationId,
+        roundId: null,
         status: { not: "open" },
       },
       orderBy: { updatedAt: "desc" },

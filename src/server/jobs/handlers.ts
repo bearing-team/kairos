@@ -5,15 +5,17 @@ import { llmConfigured } from "@/server/llm";
 import { refreshMatches, scorePending } from "@/server/matching/run";
 import { checkBoard } from "@/server/sources/boards";
 import { generateSections, runDraft } from "@/server/drafting/run";
-import { sendReviewRequest, sendWorkRequest } from "@/server/notify/run";
+import { sendReviewCanceled, sendReviewResponse, sendReviewRound, sendWorkRequest } from "@/server/notify/run";
 
 export type BackgroundJob =
   | { kind: "draft-run"; draftId: string }
   | { kind: "draft-sections"; draftId: string; sectionIds?: string[]; instruction?: string }
   | { kind: "score-pending" }
   | { kind: "board-check"; boardId: string }
+  | { kind: "review-round"; roundId: string; toIds: string[] }
+  | { kind: "review-response"; eventId: string }
+  | { kind: "review-canceled"; requestIds: string[]; byId: string | null }
   | { kind: "event-source-check"; sourceId: string }
-  | { kind: "review-request"; applicationId: string; userId: string }
   | { kind: "work-request"; requestId: string };
 
 export async function runJob(job: BackgroundJob): Promise<void> {
@@ -39,8 +41,14 @@ export async function runJob(job: BackgroundJob): Promise<void> {
       // claimEventSource는 요청한 쪽에서 이미 했다
       await checkEventSource(job.sourceId, { claimed: true });
       return;
-    case "review-request":
-      await sendReviewRequest(job.applicationId, job.userId);
+    case "review-round":
+      await sendReviewRound(job.roundId, job.toIds);
+      return;
+    case "review-response":
+      await sendReviewResponse(job.eventId);
+      return;
+    case "review-canceled":
+      await sendReviewCanceled(job.requestIds, job.byId);
       return;
     case "work-request":
       await sendWorkRequest(job.requestId);

@@ -27,6 +27,8 @@ model User {
   sessions          Session[]
   requestsSent      WorkRequest[]      @relation("RequestFrom")
   requestsReceived  WorkRequest[]      @relation("RequestTo")
+  requestEvents     WorkRequestEvent[]
+  reviewRounds      ReviewRound[]
   applicationEvents ApplicationEvent[]
   eventLogs         EventLog[]
   trackingLogs      TrackingLog[]
@@ -221,16 +223,16 @@ model Attachment {
 }
 
 model SyncRun {
-  id         String             @id @default(cuid())
-  source     AnnouncementSource
-  startedAt  DateTime           @default(now())
-  finishedAt DateTime?
-  fetched    Int                @default(0)
-  created    Int                @default(0)
-  updated    Int                @default(0)
-  error      String?
+  id            String             @id @default(cuid())
+  source        AnnouncementSource
+  startedAt     DateTime           @default(now())
+  finishedAt    DateTime?
+  fetched       Int                @default(0)
+  created       Int                @default(0)
+  updated       Int                @default(0)
+  error         String?
   boardSourceId String? // source=board일 때 어느 게시판
-  boardSource   BoardSource? @relation(fields: [boardSourceId], references: [id], onDelete: Cascade)
+  boardSource   BoardSource?       @relation(fields: [boardSourceId], references: [id], onDelete: Cascade)
 
   @@index([source, startedAt])
   @@index([boardSourceId, startedAt])
@@ -324,6 +326,7 @@ model Application {
   autoExcluded    Boolean            @default(false) // 하드필터가 제외함 (사람 판단은 false) → 조건이 바뀌면 자동 복귀
   excludedReason  String?
   ownerId         String?
+  /// 마지막 리뷰 차수의 리뷰어 (src/server/reviews.ts에서만 바꾼다)
   reviewerIds     String[]
   submittedAt     DateTime? // 사람이 확인한 제출일 KST 자정 (예전 기록은 버튼을 누른 시각)
   submittedById   String? // 제출한 구성원
@@ -344,6 +347,7 @@ model Application {
   drafts          Draft[]
   requiredDocs    RequiredDoc[]
   workRequests    WorkRequest[]
+  reviewRounds    ReviewRound[]
   steps           ApplicationStep[]
   trackingLogs    TrackingLog[]
   files           SubmissionFile[]
@@ -436,28 +440,29 @@ enum DraftStatus {
 
 /// Application당 여러 버전. 새로 만들면 version+1
 model Draft {
-  id                 String         @id @default(cuid())
-  applicationId      String
-  application        Application    @relation(fields: [applicationId], references: [id], onDelete: Cascade)
-  version            Int
-  status             DraftStatus    @default(preparing)
+  id               String         @id @default(cuid())
+  applicationId    String
+  application      Application    @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  version          Int
+  status           DraftStatus    @default(preparing)
   /// form(양식에서 섹션 추출) | default:startup | default:voucher | default:rnd
-  templateSource     String?
-  formAttachmentId   String?
-  formAttachment     Attachment?    @relation(fields: [formAttachmentId], references: [id], onDelete: SetNull)
+  templateSource   String?
+  formAttachmentId String?
+  formAttachment   Attachment?    @relation(fields: [formAttachmentId], references: [id], onDelete: SetNull)
   /// 공고·양식에서 뽑은 평가 기준 (섹션 초안 입력)
-  criteria           String[]
+  criteria         String[]
   /// 준비 과정 메모 ("양식을 못 읽어 기본 템플릿으로" 등)
-  notes              String[]
-  error              String?
-  model              String?
-  promptVersion      String?
-  createdById        String?
-  createdBy          User?          @relation(fields: [createdById], references: [id], onDelete: SetNull)
-  sections           DraftSection[]
-  copies             SubmissionFile[]
-  createdAt          DateTime       @default(now())
-  updatedAt          DateTime       @updatedAt
+  notes            String[]
+  error            String?
+  model            String?
+  promptVersion    String?
+  createdById      String?
+  createdBy        User?          @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  sections         DraftSection[]
+  reviewRounds     ReviewRound[]
+  copies           SubmissionFile[]
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
 
   @@unique([applicationId, version])
 }
@@ -470,15 +475,15 @@ enum SectionStatus {
 }
 
 model DraftSection {
-  id            String        @id @default(cuid())
+  id            String          @id @default(cuid())
   draftId       String
-  draft         Draft         @relation(fields: [draftId], references: [id], onDelete: Cascade)
+  draft         Draft           @relation(fields: [draftId], references: [id], onDelete: Cascade)
   order         Int
   key           String
   title         String
   guidance      String? // 작성 요령 (양식의 안내문)
   limitChars    Int?
-  content       String        @default("")
+  content       String          @default("")
   /// 마지막으로 AI가 쓴 본문 (사람이 고친 뒤 "AI 초안과 비교"용)
   aiContent     String?
   comments      ReviewComment[]
@@ -488,12 +493,12 @@ model DraftSection {
   /// 양식 채우기 초안(templateSource=fill)의 칸: { kind: text|choice, mode, prefix, hint, options, multi } (src/server/docs/hwpForm.ts FormField)
   field         Json?
   generatedBy   String? // ai | human
-  status        SectionStatus @default(empty)
+  status        SectionStatus   @default(empty)
   error         String?
   model         String?
   promptVersion String?
-  createdAt     DateTime      @default(now())
-  updatedAt     DateTime      @updatedAt
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
 
   @@unique([draftId, order])
 }
@@ -557,33 +562,90 @@ enum WorkRequestStatus {
   canceled
 }
 
+enum ReviewVerdict {
+  approved // 승인: 제출해도 된다
+  changes // 수정 요청: 고친 뒤 다시 본다
+}
+
+/// 리뷰 차수. 요청할 때마다 하나씩 늘고, 리뷰어마다 WorkRequest(roundId)가 생긴다.
+/// 지금 단계는 마지막 차수로만 계산한다 (src/lib/review.ts). 바꾸는 건 src/server/reviews.ts에서만
+model ReviewRound {
+  id            String        @id @default(cuid())
+  applicationId String
+  application   Application   @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  number        Int
+  /// 리뷰하는 초안 버전. 최신 버전이 아니면 다시 리뷰를 받아야 한다
+  draftId       String
+  draft         Draft         @relation(fields: [draftId], references: [id], onDelete: Cascade)
+  requestedById String?
+  requestedBy   User?         @relation(fields: [requestedById], references: [id], onDelete: SetNull)
+  message       String?
+  dueAt         DateTime? // KST 그날 끝까지
+  requests      WorkRequest[]
+  createdAt     DateTime      @default(now())
+
+  @@unique([applicationId, number])
+}
+
 /// 같은 회사 구성원에게 보내는 요청. 지원(Application) 단위, 섹션은 골랐을 때만 (src/server/requests.ts)
 model WorkRequest {
-  id            String            @id @default(cuid())
-  companyId     String
-  company       Company           @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  applicationId String
-  application   Application       @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  id              String             @id @default(cuid())
+  companyId       String
+  company         Company            @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  applicationId   String
+  application     Application        @relation(fields: [applicationId], references: [id], onDelete: Cascade)
   /// 초안 버전의 섹션. 새 버전을 만들어도 sectionTitle로 어느 섹션인지 남는다
-  sectionId     String?
-  section       DraftSection?     @relation(fields: [sectionId], references: [id], onDelete: SetNull)
-  sectionTitle  String?
-  kind          WorkRequestKind
-  status        WorkRequestStatus @default(open)
-  fromId        String
-  from          User              @relation("RequestFrom", fields: [fromId], references: [id], onDelete: Cascade)
-  toId          String
-  to            User              @relation("RequestTo", fields: [toId], references: [id], onDelete: Cascade)
-  message       String
-  dueAt         DateTime? // KST 그날 끝까지
-  reply         String? // 완료·거절할 때 남긴 말
-  respondedAt   DateTime?
-  createdAt     DateTime          @default(now())
-  updatedAt     DateTime          @updatedAt
+  sectionId       String?
+  section         DraftSection?      @relation(fields: [sectionId], references: [id], onDelete: SetNull)
+  sectionTitle    String?
+  kind            WorkRequestKind
+  status          WorkRequestStatus  @default(open)
+  fromId          String
+  from            User               @relation("RequestFrom", fields: [fromId], references: [id], onDelete: Cascade)
+  toId            String
+  to              User               @relation("RequestTo", fields: [toId], references: [id], onDelete: Cascade)
+  message         String
+  dueAt           DateTime? // KST 그날 끝까지
+  reply           String? // 완료·거절할 때 남긴 말. 리뷰면 총평
+  /// 리뷰 요청이면 차수. 도움 요청과 예전 리뷰 요청은 비어 있다
+  roundId         String?
+  round           ReviewRound?       @relation(fields: [roundId], references: [id], onDelete: Cascade)
+  verdict         ReviewVerdict?
+  /// 리뷰 결과를 보낼 때 본 내용: [{ sectionId, content }]. 그 뒤 바뀐 곳을 찾는 데 쓴다
+  reviewedContent Json?
+  events          WorkRequestEvent[]
+  respondedAt     DateTime?
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
 
+  @@unique([roundId, toId])
   @@index([toId, status])
   @@index([fromId, status])
   @@index([applicationId])
+}
+
+enum WorkRequestAction {
+  sent
+  done
+  declined
+  canceled
+  reopened
+  approved
+  changes
+}
+
+/// 요청에 일어난 일 (지금은 리뷰 요청만 남긴다). 결과를 바꾸거나 다시 열어도 이전 기록이 남는다
+model WorkRequestEvent {
+  id        String            @id @default(cuid())
+  requestId String
+  request   WorkRequest       @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  userId    String?
+  user      User?             @relation(fields: [userId], references: [id], onDelete: SetNull)
+  action    WorkRequestAction
+  note      String?
+  createdAt DateTime          @default(now())
+
+  @@index([requestId, createdAt])
 }
 
 // 화면에서 넣은 연결 키 (Anthropic·Slack·기업마당·공공데이터포털). AUTH_SECRET으로 AES-256-GCM 암호화.

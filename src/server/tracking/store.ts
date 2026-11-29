@@ -9,6 +9,7 @@ import { checkRecordSubmission, isTracked, TRACKED } from "@/lib/transitions";
 import { transition, type ResultInput, type SubmissionInput } from "@/server/applications";
 import { prisma } from "@/server/db";
 import { setStatus } from "@/server/matching/run";
+import { notifyCanceled } from "@/server/reviews";
 import type { CurrentUser } from "@/server/session";
 import { normalizeTitle } from "@/server/sources/text";
 
@@ -128,11 +129,15 @@ const isKnown = (e: unknown, code: string) => e instanceof Prisma.PrismaClientKn
 
 // ── 제출 기록 ─────────────────────────────
 
-/** 리뷰 중 → 제출 완료 */
-export async function submitApplication(me: CurrentUser, id: string, submission: SubmissionInput): Promise<TrackingResult> {
+/** 리뷰 중(또는 초안 작성 중, 사유 필수) → 제출 완료. 승인이 끝나지 않았으면 사유가 필요하다 */
+export async function submitApplication(me: CurrentUser, id: string, submission: SubmissionInput, reason: string | null): Promise<TrackingResult> {
   const bad = await checkSubmission(me, submission);
   if (bad) return bad;
-  const r = await transition(id, "submitted", { userId: me.id, companyId: me.companyId, expectFrom: "review", submission });
+  const app = await prisma.application.findFirst({ where: { id, companyId: me.companyId }, select: { status: true } });
+  if (!app) return NOT_FOUND;
+  // 결과가 나온 지원을 이 창으로 되돌리지 않게 제출 전 상태에서만
+  if (isTracked(app.status)) return { ok: false, message: "이미 제출로 기록한 공고예요" };
+  const r = await transition(id, "submitted", { userId: me.id, companyId: me.companyId, expectFrom: app.status, submission, reason });
   return r.ok ? { ok: true, id } : r;
 }
 
@@ -147,7 +152,8 @@ export async function recordExisting(me: CurrentUser, id: string, submission: Su
   const check = checkRecordSubmission(app.status);
   if (!check.ok) return { ok: false, message: check.error, existingId: id };
   try {
-    await setStatus(id, app.status, "submitted", { reason: OUTSIDE, userId: me.id, data: submission });
+    const { canceledReviews } = await setStatus(id, app.status, "submitted", { reason: OUTSIDE, userId: me.id, data: submission });
+    await notifyCanceled(canceledReviews, me.id);
   } catch (e) {
     if (isKnown(e, "P2025")) return CONFLICT;
     throw e;

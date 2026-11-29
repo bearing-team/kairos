@@ -7,6 +7,7 @@ import { regenerateSection, saveSection, type DraftActionState } from "@/app/(ap
 import { buttonClass } from "@/components/ui/Button";
 import { charCount } from "@/lib/needsCheck";
 import { lineDiff } from "@/lib/diff";
+import { useMarkUnsaved } from "@/components/review/Unsaved";
 import { CheckText } from "./CheckText";
 import { CommentThread, type CommentView } from "./CommentThread";
 
@@ -55,6 +56,7 @@ export function SectionCard({ s, llm, comments, meId }: { s: SectionView; llm: b
   const [rewriteMsg, setRewriteMsg] = useState<string | null>(null);
   const busy = s.status === "generating" || pending;
   const menu = useDismiss();
+  useMarkUnsaved(s.id, editing && text !== s.content);
 
   const rewrite = (mode: (typeof REWRITE)[number]["mode"]) =>
     start(async () => {
@@ -198,7 +200,7 @@ export function SectionCard({ s, llm, comments, meId }: { s: SectionView; llm: b
           </div>
         )}
       </div>
-      <CommentThread sectionId={s.id} comments={comments} meId={meId} />
+      <CommentThread sectionId={s.id} title={s.title} comments={comments} meId={meId} />
     </section>
   );
 }

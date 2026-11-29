@@ -6,6 +6,7 @@ import { kstDayStart } from "@/lib/kst";
 import { isTracked, TRACKED } from "@/lib/transitions";
 import { hardFilter } from "./hardFilter";
 import { scoreAnnouncement, type ScoreContext } from "./score";
+import { cancelOpenReviews } from "@/server/reviewState";
 import type { Prisma } from "@/generated/prisma/client";
 
 
@@ -93,7 +94,10 @@ export async function refreshMatches(opts: { announcementIds?: string[]; now?: D
   return res;
 }
 
-/** 시스템이 바꾸는 상태 (하드필터). 사람의 변경은 actions에서 checkTransition 후 같은 함수를 쓴다 */
+/**
+ * 시스템이 바꾸는 상태 (하드필터). 사람의 변경은 actions에서 checkTransition 후 같은 함수를 쓴다.
+ * 리뷰 중에서 벗어나면(되돌리기·제외·제출) 답하지 않은 리뷰 요청도 같이 취소한다. 알림은 부른 쪽에서
+ */
 export async function setStatus(
   applicationId: string,
   from: keyof typeof STATUS_STYLE,
@@ -106,11 +110,14 @@ export async function setStatus(
     data?: Omit<Prisma.ApplicationUncheckedUpdateInput, "id" | "companyId" | "announcementId" | "status">;
     /** 폼을 열었을 때의 trackingVersion. 다르면 실패 */
     trackingVersion?: number;
+    /** 이미 연 트랜잭션이 있으면 그 안에서 */
+    tx?: Prisma.TransactionClient;
   } = {},
-) {
+): Promise<{ canceledReviews: string[] }> {
   const now = new Date();
-  await prisma.$transaction([
-    prisma.application.update({
+  const run = async (tx: Prisma.TransactionClient) => {
+    // 이 update가 지원 행을 잠근다
+    await tx.application.update({
       where: { id: applicationId, status: from, ...(opts.trackingVersion !== undefined ? { trackingVersion: opts.trackingVersion } : {}) }, // 동시에 바뀌었으면 실패
       data: {
         status: to,
@@ -121,9 +128,11 @@ export async function setStatus(
         ...(isTracked(from) || isTracked(to) ? { trackingVersion: { increment: 1 } } : {}),
         ...opts.data,
       },
-    }),
-    prisma.applicationEvent.create({ data: { applicationId, from, to, reason: opts.reason ?? null, userId: opts.userId ?? null } }),
-  ]);
+    });
+    await tx.applicationEvent.create({ data: { applicationId, from, to, reason: opts.reason ?? null, userId: opts.userId ?? null } });
+    return { canceledReviews: from === "review" ? await cancelOpenReviews(tx, applicationId, opts.userId ?? null, `${STATUS_STYLE[to].label} 상태로 바꿔 취소`) : [] };
+  };
+  return opts.tx ? run(opts.tx) : prisma.$transaction(run);
 }
 
 // ── LLM 점수 ─────────────────────────────────────────

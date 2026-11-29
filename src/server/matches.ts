@@ -1,5 +1,6 @@
 import { prisma } from "@/server/db";
 import { getCompany } from "@/server/company";
+import { reviewStates, reviewTurn } from "@/server/reviewState";
 import { kstDayStart } from "@/lib/kst";
 import { FOCUS_STATUSES, HERO_STATUSES, IN_PROGRESS, TRACKED } from "@/lib/transitions";
 import type { ApplicationStatus, Prisma } from "@/generated/prisma/client";
@@ -18,7 +19,6 @@ export const rowSelect = {
   excludedReason: true,
   autoExcluded: true,
   createdAt: true,
-  reviewerIds: true,
   match: { select: { score: true, scoreStatus: true, eligibility: true, reasons: true, excludeReason: true } },
   announcement: {
     select: {
@@ -100,10 +100,10 @@ export async function getHomeData(tab: HomeTab, now = new Date()) {
     excluded: n(TAB_STATUSES.excluded),
   };
 
-  const reviewerIds = [...new Set(urgent?.reviewerIds ?? [])];
-  const reviewers = reviewerIds.length ? await prisma.user.findMany({ where: { id: { in: reviewerIds } }, select: { id: true, name: true, email: true } }) : [];
+  const state = urgent?.status === "review" ? (await reviewStates([urgent.id])).get(urgent.id) : undefined;
+  const urgentTurn = state ? reviewTurn(state) : null;
 
-  return { todayNew, focusCount, hero, urgent, fresh, list, tabCounts, reviewers, listLimit: HOME_LIST_LIMIT };
+  return { todayNew, focusCount, hero, urgent, fresh, list, tabCounts, urgentTurn, listLimit: HOME_LIST_LIMIT };
 }
 
 /** 사이드바 "관심 공고" 배지 = 마감 안 된 관심 공고 수 */

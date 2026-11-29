@@ -160,7 +160,7 @@ export async function keepDraftCopy(me: CurrentUser, applicationId: string, draf
     }
   }
   if (!out) {
-    const doc = await loadExportDoc(draftId);
+    const doc = await loadExportDoc(draftId, me.companyId);
     if (!doc) return { ok: false, message: "초안을 찾지 못했어요" };
     out = { buf: await toDocx(doc), fileName: exportFileName(doc, "docx") };
   }

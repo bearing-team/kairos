@@ -113,25 +113,45 @@ export function trackingAlertText(alerts: (TrackingItem & { people: string[] })[
   return [`*챙길 지원 일정 ${alerts.length}건*`, ...lines].join("\n");
 }
 
-/** 리뷰 요청 (F6.3): "<링크|공고명> 초안 리뷰를 부탁해요" + 리뷰어·마감·확인 필요 */
-export function reviewRequestText(r: {
+// ── 리뷰 ───────────────────────────────────────────
+
+const quote = (text: string | null) => (text?.trim() ? text.trim().split("\n").slice(0, 6).map((l) => `> ${esc(l)}`) : []);
+
+/** 리뷰 요청 (F6.3): 리뷰어를 모두 멘션한 메시지 한 개. to는 mention() 결과 */
+export function reviewRoundText(
+  r: { to: string[]; from: string; title: string; url: string | null; round: number; message: string | null; dueAt: Date | null; applyStart: Date | null; applyEnd: Date | null; empty: number; checks: number },
+  now: Date,
+) {
+  const facts = [r.dueAt ? `기한: ${md(r.dueAt)}까지` : "", `공고 ${deadlineText(r, now)}`, r.empty ? `빈 칸 ${r.empty}` : "", r.checks ? `확인 필요 ${r.checks}곳` : ""];
+  return [`${r.to.join(", ")} 님, ${esc(r.from)}님이 ${link(r.url, r.title)} ${r.round}차 리뷰를 요청했어요`, ...quote(r.message), facts.filter(Boolean).join(" · ")].join("\n");
+}
+
+const RESPONSE = { approved: "승인했어요", changes: "수정을 요청했어요", declined: "리뷰하기 어렵다고 했어요" };
+
+/** 리뷰 결과·거절. next는 모두 답했을 때의 다음 할 일 */
+export function reviewResponseText(r: {
+  to: string[];
+  reviewer: string;
+  action: keyof typeof RESPONSE;
   title: string;
-  draftUrl: string | null;
-  requester: string;
-  reviewers: string[];
-  applyStart: Date | null;
-  applyEnd: Date | null;
-  sections: number;
-  checks: number;
+  url: string | null;
+  round: number;
   note: string | null;
-}, now: Date) {
-  const lines = [
-    `${r.requester}님이 초안 리뷰를 요청했어요`,
-    `• ${link(r.draftUrl, r.title)} — ${deadlineText(r, now)}`,
-    `리뷰어: ${r.reviewers.length ? r.reviewers.join(", ") : "아직 없음"} · 섹션 ${r.sections}개${r.checks ? ` · 확인 필요 ${r.checks}곳` : ""}`,
-  ];
-  if (r.note) lines.push(`메모: ${r.note.replace(/[<>&]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;" })[c]!)}`);
-  return lines.join("\n");
+  comments: number;
+  pending: string[];
+  next: string | null;
+}) {
+  const who = r.to.length ? `${r.to.join(", ")} 님, ` : "";
+  const tail = [
+    r.action !== "declined" && r.comments ? `열린 코멘트 ${r.comments}개` : "",
+    r.pending.length ? `아직 답하지 않은 리뷰어: ${r.pending.map(esc).join(", ")}` : (r.next ?? ""),
+  ].filter(Boolean);
+  return [`${who}${esc(r.reviewer)}님이 ${link(r.url, r.title)} ${r.round}차 리뷰에서 ${RESPONSE[r.action]}`, ...quote(r.note), ...(tail.length ? [tail.join(" · ")] : [])].join("\n");
+}
+
+/** 답하지 않은 리뷰 취소. 한 번에 여러 명이면 묶어서 */
+export function reviewCanceledText(r: { to: string[]; title: string; url: string | null; note: string | null }) {
+  return `${r.to.join(", ")} 님, ${link(r.url, r.title)} 리뷰는 이제 안 하셔도 돼요${r.note ? ` (${esc(r.note)})` : ""}`;
 }
 
 /** Slack 멘션: 멤버 ID(U…/W…)가 있으면 <@ID>, 없으면 이름 */

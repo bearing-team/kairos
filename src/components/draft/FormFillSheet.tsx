@@ -1,25 +1,29 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { Fragment, useActionState, useState } from "react";
 import { Check, Download, LoaderCircle } from "lucide-react";
 import { saveFormFields, type DraftActionState } from "@/app/(app)/applications/draft-actions";
 import { buttonClass } from "@/components/ui/Button";
 import { submitWith } from "@/components/form/useFormAction";
+import { useMarkUnsaved } from "@/components/review/Unsaved";
+import { CommentThread, type CommentView } from "./CommentThread";
 
 export type FillField = {
   id: string;
+  order: number;
   title: string;
   content: string;
   needsCheck: string[];
   status: string;
   error: string | null;
   field: { kind: "text" | "choice"; mode: "replace" | "append"; prefix: string | null; hint: string | null; options: string[]; multi: boolean } | null;
+  comments: CommentView[];
 };
 
 const EXAMPLE = /^\(?\s*(예시|예)\s*[)\]:]\s*/;
 
 /** 양식 채우기 초안: 원본 양식의 표 모양대로 칸을 보여 주고 고치게 한다. 저장한 값으로 HWP를 받는다 */
-export function FormFillSheet({ draftId, title, fileName, fields, working }: { draftId: string; title: string | null; fileName: string | null; fields: FillField[]; working: boolean }) {
+export function FormFillSheet({ draftId, title, fileName, fields, working, meId }: { draftId: string; title: string | null; fileName: string | null; fields: FillField[]; working: boolean; meId: string }) {
   const [state, action, pending] = useActionState<DraftActionState, FormData>(saveFormFields.bind(null, draftId), null);
   const [dirty, setDirty] = useState(false);
   const [savedAt, setSavedAt] = useState<DraftActionState>(null);
@@ -27,6 +31,7 @@ export function FormFillSheet({ draftId, title, fileName, fields, working }: { d
     setSavedAt(state);
     if (state?.ok) setDirty(false);
   }
+  useMarkUnsaved(draftId, dirty);
   const empty = fields.filter((f) => !f.content).length;
 
   return (
@@ -38,7 +43,7 @@ export function FormFillSheet({ draftId, title, fileName, fields, working }: { d
 
       <div className="overflow-hidden rounded-lg border border-line-strong">
         {fields.map((f) => (
-          <Row key={f.id} f={f} />
+          <Row key={f.id} f={f} meId={meId} />
         ))}
       </div>
 
@@ -68,7 +73,7 @@ export function FormFillSheet({ draftId, title, fileName, fields, working }: { d
   );
 }
 
-function Row({ f }: { f: FillField }) {
+function Row({ f, meId }: { f: FillField; meId: string }) {
   const meta = f.field;
   const name = `f:${f.id}`;
   const generating = f.status === "generating";
@@ -76,51 +81,59 @@ function Row({ f }: { f: FillField }) {
   const placeholder = meta?.hint ? meta.hint.replace(EXAMPLE, "예: ").replace(/\n/g, " ") : meta?.prefix ? meta.prefix.replace(/[()]/g, "") : "";
 
   return (
-    <div className="grid grid-cols-1 border-b border-line-strong last:border-b-0 md:grid-cols-[180px_minmax(0,1fr)]">
+    <div id={`sec-${f.order}`} className="grid scroll-mt-8 grid-cols-1 border-b border-line-strong last:border-b-0 md:grid-cols-[180px_minmax(0,1fr)]">
       <div className="flex items-center bg-surface-sunken px-4 py-3 text-[14px] leading-[1.45] font-semibold text-ink md:justify-center md:text-center">
         <span>
           {f.title}
           {meta?.multi ? <span className="block text-[12px] font-medium text-ink-3">여러 개 고를 수 있어요</span> : null}
         </span>
       </div>
-      <div className="flex min-w-0 flex-col gap-2 px-4 py-3">
-        {generating ? (
-          <span className="flex h-10 items-center gap-2 text-[13px] text-accent">
-            <LoaderCircle size={14} strokeWidth={2.2} aria-hidden="true" className="animate-spin" />
-            AI가 채우는 중이에요
-          </span>
-        ) : meta?.kind === "choice" ? (
-          <fieldset className="m-0 flex flex-wrap gap-2 border-0 p-0">
-            <legend className="sr-only">{f.title}</legend>
-            {meta.options.map((o) => (
-              <Choice key={o} name={name} value={o} multi={meta.multi} defaultChecked={f.content.split(", ").includes(o)} />
-            ))}
-          </fieldset>
-        ) : long ? (
-          <textarea
-            name={name}
-            defaultValue={f.content}
-            rows={4}
-            placeholder={placeholder}
-            aria-label={f.title}
-            className="w-full resize-y rounded-lg border border-line bg-surface px-3 py-2.5 text-[14px] leading-[1.7] text-ink placeholder:text-ink-disabled focus:border-accent focus:outline-none"
-          />
-        ) : (
-          <div className="flex items-center gap-2">
-            {meta?.prefix ? <span className="flex-none text-[13px] text-ink-3">{meta.prefix}</span> : null}
-            <input
-              name={name}
-              defaultValue={f.content}
-              placeholder={placeholder}
-              aria-label={f.title}
-              className="h-10 w-full min-w-0 rounded-lg border border-line bg-surface px-3 text-[14px] text-ink placeholder:text-ink-disabled focus:border-accent focus:outline-none"
-            />
-          </div>
-        )}
-        {f.status === "failed" ? <span className="text-[12px] text-urgent-text">{f.error ?? "채우지 못했어요"}</span> : null}
-        {!generating && f.needsCheck.length ? (
-          <span className="w-fit rounded-md bg-check-bg px-2 py-0.5 text-[12px] leading-[1.6] font-semibold text-check-fg">확인 필요 · {f.needsCheck.join(" · ")}</span>
-        ) : null}
+      <div className="flex min-w-0 flex-wrap items-start gap-2 px-4 py-3">
+        <div className="flex min-w-0 flex-1 flex-col gap-2">
+          {/* 처음 값. 이 화면에서 고친 칸만 저장해서 다른 사람이 그 사이 저장한 칸을 덮어쓰지 않는다 */}
+          <input type="hidden" name={`o:${f.id}`} value={f.content} />
+          {/* 다른 사람이 저장한 값이 보이게 입력 칸만 새로 그린다 (쓰던 코멘트는 그대로) */}
+          <Fragment key={f.content}>
+            {generating ? (
+              <span className="flex h-10 items-center gap-2 text-[13px] text-accent">
+                <LoaderCircle size={14} strokeWidth={2.2} aria-hidden="true" className="animate-spin" />
+                AI가 채우는 중이에요
+              </span>
+            ) : meta?.kind === "choice" ? (
+              <fieldset className="m-0 flex flex-wrap gap-2 border-0 p-0">
+                <legend className="sr-only">{f.title}</legend>
+                {meta.options.map((o) => (
+                  <Choice key={o} name={name} value={o} multi={meta.multi} defaultChecked={f.content.split(", ").includes(o)} />
+                ))}
+              </fieldset>
+            ) : long ? (
+              <textarea
+                name={name}
+                defaultValue={f.content}
+                rows={4}
+                placeholder={placeholder}
+                aria-label={f.title}
+                className="w-full resize-y rounded-lg border border-line bg-surface px-3 py-2.5 text-[14px] leading-[1.7] text-ink placeholder:text-ink-disabled focus:border-accent focus:outline-none"
+              />
+            ) : (
+              <div className="flex items-center gap-2">
+                {meta?.prefix ? <span className="flex-none text-[13px] text-ink-3">{meta.prefix}</span> : null}
+                <input
+                  name={name}
+                  defaultValue={f.content}
+                  placeholder={placeholder}
+                  aria-label={f.title}
+                  className="h-10 w-full min-w-0 rounded-lg border border-line bg-surface px-3 text-[14px] text-ink placeholder:text-ink-disabled focus:border-accent focus:outline-none"
+                />
+              </div>
+            )}
+          </Fragment>
+          {f.status === "failed" ? <span className="text-[12px] text-urgent-text">{f.error ?? "채우지 못했어요"}</span> : null}
+          {!generating && f.needsCheck.length ? (
+            <span className="w-fit rounded-md bg-check-bg px-2 py-0.5 text-[12px] leading-[1.6] font-semibold text-check-fg">확인 필요 · {f.needsCheck.join(" · ")}</span>
+          ) : null}
+        </div>
+        <CommentThread sectionId={f.id} title={f.title} comments={f.comments} meId={meId} field />
       </div>
     </div>
   );

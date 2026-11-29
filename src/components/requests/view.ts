@@ -2,6 +2,7 @@
 import { formatKstRelative } from "@/lib/format";
 import { kstYmd } from "@/lib/kst";
 import { requestHref, type RequestKind, type RequestStatus } from "@/lib/requests";
+import type { ReviewVerdict } from "@/lib/review";
 import type { RequestRow } from "@/server/requests";
 
 export type RequestView = {
@@ -13,6 +14,9 @@ export type RequestView = {
   title: string;
   href: string;
   sectionTitle: string | null;
+  /** 리뷰 요청창으로 보낸 리뷰면 몇 차인지. 예전 리뷰 요청은 null */
+  round: number | null;
+  verdict: ReviewVerdict | null;
   from: { id: string; name: string | null; email: string | null };
   to: { id: string; name: string | null; email: string | null };
   created: string;
@@ -50,6 +54,8 @@ export function toRequestView(r: RequestRow, meId: string, now: Date): RequestVi
     title: r.application.announcement.title,
     href: requestHref(r.applicationId, r.section),
     sectionTitle: r.sectionTitle,
+    round: r.round?.number ?? null,
+    verdict: r.verdict,
     from: r.from,
     to: r.to,
     created: formatKstRelative(r.createdAt, now),

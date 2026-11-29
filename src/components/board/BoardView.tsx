@@ -5,6 +5,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowRightLeft, MessageSquare } from "lucide-react";
 import { moveCard } from "@/app/(app)/applications/actions";
+import { ReviewRequestDialog } from "@/components/review/ReviewRequestDialog";
+import { SubmitReasonDialog } from "@/components/review/SubmitCheck";
+import { submitNeedsReason } from "@/lib/review";
 import { Avatar } from "@/components/ui/Avatar";
 import { allowedNext } from "@/lib/transitions";
 import { withRo } from "@/lib/format";
@@ -23,6 +26,7 @@ export function BoardView({ columns, initial, recommendedMore }: { columns: read
   const [cards, setCards] = useState(initial);
   const [dragging, setDragging] = useState<{ card: BoardCard; from: BoardColumnKey } | null>(null);
   const [over, setOver] = useState<BoardColumnKey | null>(null);
+  const [dialog, setDialog] = useState<{ kind: "review" | "submit"; card: BoardCard } | null>(null);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [, start] = useTransition();
   const router = useRouter();
@@ -41,11 +45,16 @@ export function BoardView({ columns, initial, recommendedMore }: { columns: read
     setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), link ? 8000 : 4000);
   };
 
+  const submitted = (card: BoardCard) => toast("오늘 제출한 것으로 저장했어요", true, { href: `/history/${card.id}`, label: "제출 정보 채우기" });
+
   const move = (card: BoardCard, from: BoardColumnKey, to: Column) => {
     if (!canDrop(card, to)) {
       if (card.status !== to.dropStatus) toast(`여기로는 옮길 수 없어요 (${to.label})`, false);
       return;
     }
+    // 더 물어볼 것이 있으면 창을 먼저 연다. 저장하기 전에는 카드를 옮기지 않으므로 닫으면 그 자리에 있다
+    if (card.status === "drafting" && to.dropStatus === "review") return setDialog({ kind: "review", card });
+    if (to.dropStatus === "submitted" && submitNeedsReason(card.status, card.review?.phase ?? "unassigned")) return setDialog({ kind: "submit", card });
     const before = cards;
     // 먼저 옮겨 보여 주고, 서버가 거절하면 되돌린다
     setCards((c) => ({ ...c, [from]: c[from].filter((x) => x.id !== card.id), [to.key]: [{ ...card, status: to.dropStatus }, ...c[to.key]] }));
@@ -55,7 +64,7 @@ export function BoardView({ columns, initial, recommendedMore }: { columns: read
         setCards(before);
         toast(r?.message ?? "옮기지 못했어요", false);
       } else {
-        if (to.dropStatus === "submitted") toast("오늘 제출한 것으로 저장했어요", true, { href: `/history/${card.id}`, label: "제출 정보 채우기" });
+        if (to.dropStatus === "submitted") submitted(card);
         else toast(to.dropStatus === "drafting" ? "초안 작성으로 옮겼어요. 초안을 만들기 시작해요" : r.message, true);
         router.refresh();
       }
@@ -126,6 +135,12 @@ export function BoardView({ columns, initial, recommendedMore }: { columns: read
           );
         })}
       </section>
+      {dialog?.kind === "review" ? (
+        <ReviewRequestDialog applicationId={dialog.card.id} onDone={() => toast("리뷰를 요청했어요", true)} onClose={() => setDialog(null)} />
+      ) : null}
+      {dialog?.kind === "submit" ? (
+        <SubmitReasonDialog applicationId={dialog.card.id} from={dialog.card.status} onDone={() => submitted(dialog.card)} onClose={() => setDialog(null)} />
+      ) : null}
       <div aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-24 z-50 flex flex-col items-center gap-2 px-4 md:bottom-8">
         {toasts.map((t) => (
           <div key={t.id} role={t.ok ? "status" : "alert"} className={`pointer-events-auto rounded-full px-5 py-3 text-[14px] font-semibold shadow-card ${t.ok ? "bg-ink-button text-white" : "bg-[var(--status-review-bg)] text-urgent-text"}`}>
@@ -186,6 +201,7 @@ function Card({
       <span className="text-[12px] text-ink-3">
         {[c.organization, c.progress ? `초안 ${c.progress.done}/${c.progress.total}` : null, c.outcome].filter(Boolean).join(" · ")}
       </span>
+      {c.review ? <span className="text-[13px] leading-[1.5] font-semibold text-ink-2">{c.review.line}</span> : null}
       <div className="flex flex-col gap-1.5">
         <div aria-hidden="true" className="h-1 rounded-full bg-track">
           <div className="h-1 rounded-full" style={{ width: `${bar * 100}%`, background: barColor }} />
@@ -200,6 +216,7 @@ function Card({
                 <span className="sr-only">개 코멘트 열림</span>
               </span>
             ) : null}
+            {c.previousComments ? <span className="text-[12px] text-ink-3">이전 버전 코멘트 {c.previousComments}</span> : null}
             {targets.length ? (
               <details ref={menu} className="relative">
                 <summary

@@ -12,6 +12,11 @@ describe("상태 전이", () => {
     expect(checkTransition("result_pass", "excluded").ok).toBe(false);
     expect(checkTransition("drafting", "drafting").ok).toBe(false);
   });
+  it("리뷰 없이 제출은 사유 필수", () => {
+    expect(checkTransition("drafting", "submitted", " ").ok).toBe(false);
+    expect(checkTransition("drafting", "submitted", "마감이 급해요").ok).toBe(true);
+    expect(checkTransition("interested", "submitted", "마감이 급해요").ok).toBe(false);
+  });
   it("제외는 사유 필수, 어느 진행 단계에서든", () => {
     expect(checkTransition("review", "excluded", "")).toEqual({ ok: false, error: "제외 사유를 적어 주세요" });
     expect(checkTransition("review", "excluded", "일정이 안 맞음").ok).toBe(true);

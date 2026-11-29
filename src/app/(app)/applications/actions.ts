@@ -40,7 +40,7 @@ export async function changeStatus(applicationId: string, _prev: ActionState, fd
 /** 상세를 처음 연 사람이 있으면 새 공고 → 검토 전 (PRD 상태 정의) */
 export async function markSeen(applicationId: string): Promise<void> {
   const user = await requireUser();
-  const app = await prisma.application.findUnique({ where: { id: applicationId }, select: { status: true } });
+  const app = await prisma.application.findFirst({ where: { id: applicationId, companyId: user.companyId }, select: { status: true } });
   if (app?.status !== "new") return;
   try {
     await setStatus(applicationId, "new", "triage", { userId: user.id });
@@ -52,7 +52,8 @@ export async function markSeen(applicationId: string): Promise<void> {
 
 /** 점수 다시 매기기 (한 건, 바로) */
 export async function rescore(matchId: string, _prev: ActionState): Promise<ActionState> {
-  await requireUser();
+  const user = await requireUser();
+  if (!(await prisma.match.count({ where: { id: matchId, companyId: user.companyId } }))) return { ok: false, message: "공고를 찾지 못했어요" };
   if (!llmConfigured()) return { ok: false, message: "ANTHROPIC_API_KEY가 없어 점수를 매길 수 없어요" };
   const r = await scorePending({ matchIds: [matchId] });
   revalidatePath("/", "layout");
@@ -62,11 +63,11 @@ export async function rescore(matchId: string, _prev: ActionState): Promise<Acti
 }
 
 /** 보드 드래그로 옮기기. expectFrom이 다르면(그 사이 바뀜) 실패 → 원위치 */
-export async function moveCard(applicationId: string, from: string, to: string): Promise<ActionState> {
+export async function moveCard(applicationId: string, from: string, to: string, reason?: string): Promise<ActionState> {
   const user = await requireUser();
   const parsed = z.object({ from: z.enum(APPLICATION_STATUSES), to: z.enum(APPLICATION_STATUSES) }).safeParse({ from, to });
   if (!parsed.success) return { ok: false, message: "요청이 올바르지 않아요" };
-  const r = await transition(applicationId, parsed.data.to, { userId: user.id, companyId: user.companyId, expectFrom: parsed.data.from });
+  const r = await transition(applicationId, parsed.data.to, { userId: user.id, companyId: user.companyId, expectFrom: parsed.data.from, reason: reason?.trim().slice(0, 300) || null });
   if (!r.ok) return { ok: false, message: r.message };
   revalidatePath("/", "layout");
   return { ok: true, message: `${withRo(STATUS_STYLE[parsed.data.to].label)} 옮겼어요` };

@@ -12,6 +12,8 @@ import { readHwpForm, type FormField, type HwpForm } from "@/server/docs/hwpForm
 import { detectFormat } from "@/server/docs";
 import { rankForms, syncAttachments } from "./attachments";
 import { getFile } from "./storage";
+import { cancelOpenReviews, lockApplication, lockDraft } from "@/server/reviewState";
+import type { Prisma } from "@/generated/prisma/client";
 import { pickTemplate, TEMPLATE_LABEL, TEMPLATES } from "./templates";
 
 const STALE_MS = 15 * 60 * 1000;
@@ -25,25 +27,31 @@ function apiError(e: unknown): string {
 }
 
 /** 진행 중인(오래되지 않은) 초안이 있으면 그걸 돌려준다 → 버튼을 여러 번 눌러도 하나만 */
-export async function activeDraft(applicationId: string) {
-  const d = await prisma.draft.findFirst({ where: { applicationId }, orderBy: { version: "desc" }, select: { id: true, status: true, updatedAt: true } });
+export async function activeDraft(applicationId: string, db: Prisma.TransactionClient = prisma) {
+  const d = await db.draft.findFirst({ where: { applicationId }, orderBy: { version: "desc" }, select: { id: true, status: true, updatedAt: true } });
   if (d && (d.status === "preparing" || d.status === "generating") && Date.now() - d.updatedAt.getTime() < STALE_MS) return d;
   return null;
 }
 
-/** 새 버전 초안 자리를 만든다 (실제 작업은 runDraft) */
-export async function createDraft(applicationId: string, userId: string | null): Promise<{ id: string; created: boolean }> {
-  const busy = await activeDraft(applicationId);
-  if (busy) return { id: busy.id, created: false };
-  const last = await prisma.draft.findFirst({ where: { applicationId }, orderBy: { version: "desc" }, select: { version: true } });
-  try {
-    const d = await prisma.draft.create({ data: { applicationId, version: (last?.version ?? 0) + 1, createdById: userId } });
-    return { id: d.id, created: true };
-  } catch {
-    // 동시에 누가 만들었으면 (unique 충돌) 그걸 쓴다
-    const d = await prisma.draft.findFirstOrThrow({ where: { applicationId }, orderBy: { version: "desc" }, select: { id: true } });
-    return { id: d.id, created: false };
-  }
+/** 새 버전 초안 자리를 만든다 (실제 작업은 runDraft). 이전 버전의 답하지 않은 리뷰는 취소한다 (알림은 부른 쪽에서) */
+export function createDraft(applicationId: string, userId: string | null): Promise<{ id: string; created: boolean; canceledReviews: string[] }> {
+  // 지원 행을 잠가서 동시에 눌러도 하나만 만들고, 리뷰 요청·결과와도 겹치지 않는다
+  return prisma.$transaction(async (tx) => {
+    await lockApplication(tx, applicationId);
+    const busy = await activeDraft(applicationId, tx);
+    if (busy) return { id: busy.id, created: false, canceledReviews: [] };
+    const last = await tx.draft.findFirst({ where: { applicationId }, orderBy: { version: "desc" }, select: { version: true } });
+    const d = await tx.draft.create({ data: { applicationId, version: (last?.version ?? 0) + 1, createdById: userId } });
+    return { id: d.id, created: true, canceledReviews: await cancelOpenReviews(tx, applicationId, userId, "새 초안을 만들어 취소") };
+  });
+}
+
+/** AI가 쓴 내용 저장. 리뷰 결과를 저장하는 중이면 끝난 뒤에 쓴다 */
+function saveWritten(draftId: string, sectionId: string, data: Prisma.DraftSectionUncheckedUpdateInput) {
+  return prisma.$transaction(async (tx) => {
+    await lockDraft(tx, draftId);
+    await tx.draftSection.update({ where: { id: sectionId }, data });
+  });
 }
 
 async function extractSections(input: Parameters<typeof formSectionsUserMessage>[0]): Promise<FormSections> {
@@ -237,10 +245,7 @@ export async function generateSections(draftId: string, opts: { sectionIds?: str
           break;
         }
         const content = out!.content.trim();
-        await prisma.draftSection.update({
-          where: { id: s.id },
-          data: { content, aiContent: content, needsCheck: mergeChecks(content, out!.needsCheck), status: "done", generatedBy: "ai", model, promptVersion: DRAFT_SECTION_PROMPT_VERSION, error: null },
-        });
+        await saveWritten(draftId, s.id, { content, aiContent: content, needsCheck: mergeChecks(content, out!.needsCheck), status: "done", generatedBy: "ai", model, promptVersion: DRAFT_SECTION_PROMPT_VERSION, error: null });
         done++;
       } catch (e) {
         failed++;
@@ -348,10 +353,7 @@ async function fillFields(draftId: string, opts: { sectionIds?: string[]; instru
       }
       const content = meta?.kind === "choice" ? out.selected.filter((o) => meta.options.includes(o)).slice(0, meta.multi ? undefined : 1).join(", ") : out.value.trim();
       const checks = [out.needsCheck.trim(), !content ? "비어 있어요" : ""].filter(Boolean);
-      await prisma.draftSection.update({
-        where: { id: t.id },
-        data: { content, aiContent: content, needsCheck: [...new Set(checks)].slice(0, 1), status: "done", generatedBy: "ai", model, promptVersion: FORM_FILL_PROMPT_VERSION, error: null },
-      });
+      await saveWritten(draftId, t.id, { content, aiContent: content, needsCheck: [...new Set(checks)].slice(0, 1), status: "done", generatedBy: "ai", model, promptVersion: FORM_FILL_PROMPT_VERSION, error: null });
       done++;
     }
   } catch (e) {

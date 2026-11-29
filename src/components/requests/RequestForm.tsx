@@ -5,7 +5,7 @@ import { Send } from "lucide-react";
 import { sendRequest, type RequestActionState } from "@/app/(app)/requests/actions";
 import { submitWith } from "@/components/form/useFormAction";
 import { buttonClass } from "@/components/ui/Button";
-import { REQUEST_KIND, REQUEST_KINDS, type RequestKind } from "@/lib/requests";
+import { HELP_KINDS, REQUEST_KIND, type HelpKind } from "@/lib/requests";
 
 type Member = { id: string; name: string | null; email: string | null };
 
@@ -14,7 +14,7 @@ const control = "w-full rounded-md border border-line-strong bg-surface px-3 tex
 /** 같은 회사 구성원에게 요청 보내기 (초안 화면 옆 패널). 처음엔 버튼만, 누르면 펼친다 */
 export function RequestForm({ applicationId, members, sections, today }: { applicationId: string; members: Member[]; sections: { id: string; title: string }[]; today: string }) {
   const [open, setOpen] = useState(false);
-  const [kind, setKind] = useState<RequestKind>("supplement");
+  const [kind, setKind] = useState<HelpKind>("supplement");
   // 보낸 뒤에는 접는다 (폼이 사라지니 입력도 비워진다). 오류일 때는 입력을 남긴다
   const [state, action, pending] = useActionState<RequestActionState, FormData>(async (prev, fd) => {
     const r = await sendRequest(applicationId, prev, fd);
@@ -24,7 +24,7 @@ export function RequestForm({ applicationId, members, sections, today }: { appli
   const e = state?.errors ?? {};
 
   if (!members.length) {
-    return <p className="m-0 text-[13px] leading-[1.6] text-ink-3">같은 회사 구성원이 가입하면 작성·보강·리뷰를 요청할 수 있어요.</p>;
+    return <p className="m-0 text-[13px] leading-[1.6] text-ink-3">같은 회사 구성원이 가입하면 작성·보강을 요청할 수 있어요.</p>;
   }
 
   if (!open) {
@@ -32,7 +32,7 @@ export function RequestForm({ applicationId, members, sections, today }: { appli
       <div className="flex flex-col gap-2">
         <button type="button" onClick={() => setOpen(true)} className={buttonClass("soft", "sm", "w-full")}>
           <Send size={14} strokeWidth={2.2} aria-hidden="true" />
-          구성원에게 요청하기
+          도움 요청하기
         </button>
         {state?.ok ? (
           <p role="status" className="m-0 text-[12px] text-[var(--status-submitted-fg)]">
@@ -47,7 +47,7 @@ export function RequestForm({ applicationId, members, sections, today }: { appli
     <form action={action} onSubmit={submitWith(action)} className="flex flex-col gap-3 rounded-lg border border-line p-3">
       <fieldset className="m-0 flex flex-wrap gap-1.5 border-0 p-0">
         <legend className="mb-1.5 text-[12px] font-semibold text-ink-2">무엇을 부탁할까요</legend>
-        {REQUEST_KINDS.map((k) => (
+        {HELP_KINDS.map((k) => (
           <label
             key={k}
             className={`cursor-pointer rounded-full px-3 py-1.5 text-[12px] font-semibold ${kind === k ? "bg-accent text-white" : "bg-surface-subtle text-ink-2 hover:bg-surface-sunken"}`}
@@ -101,9 +101,7 @@ export function RequestForm({ applicationId, members, sections, today }: { appli
               ? "예: 시장 규모에 최근 3년 수치와 출처를 넣어 주세요"
               : kind === "write"
                 ? "예: 팀 구성 섹션을 써 주세요. 경력은 링크드인 기준으로"
-                : kind === "review"
-                  ? "예: 제출 전에 사업화 전략 위주로 봐 주세요"
-                  : "예: 사업자등록증 사본을 첨부해 주세요"
+                : "예: 사업자등록증 사본을 첨부해 주세요"
           }
           className={`${control} py-2 leading-[1.6]`}
         />
