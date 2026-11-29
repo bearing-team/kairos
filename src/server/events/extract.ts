@@ -8,10 +8,12 @@ import { getLlm, llmConfigured, MODELS } from "@/server/llm";
 import { EVENT_EXTRACT_SYSTEM, EventExtractSchema, eventExtractUserMessage, type EventExtract, type EventExtractInput } from "@/server/prompts/event-extract.v1";
 import { parseKstDate } from "@/server/sources/dates";
 import { fetchHtml } from "@/server/sources/fetchPage";
+import { assertRobotsAllowed } from "@/server/sources/robots";
 import { isGoogleForm, readEventPage, type EventPage } from "./eventPage";
 
 export type EventFields = Omit<EventExtract, "isEvent">;
-export type EventExtractResult = { url: string | null; sourceText: string | null; fields: EventFields; notes: string[] };
+export type EventExtractResult = { url: string | null; sourceText: string | null; fields: EventFields; notes: string[]; isEvent: boolean | null };
+// isEvent: 행사 안내로 보이는지. LLM이 돌지 않았거나 실패하면 null
 
 const EMPTY: EventFields = { title: null, organizer: null, startDate: null, endDate: null, dateText: null, venue: null, region: null, target: null, summary: null, options: [], checks: [] };
 
@@ -74,15 +76,15 @@ export function reconcile(llm: EventExtract | null, input: EventExtractInput): E
   return f;
 }
 
-function llmError(e: unknown) {
+export function llmError(e: unknown) {
   if (e instanceof Anthropic.RateLimitError) return "요청이 많아 자동 정리를 못 했어요";
   if (e instanceof Anthropic.AuthenticationError) return "ANTHROPIC_API_KEY가 올바르지 않아요";
   if (e instanceof Anthropic.APIError) return `자동 정리 중 오류가 났어요${e.status ? ` (${e.status})` : ""}`;
   return "자동 정리 중 오류가 났어요";
 }
 
-/** url은 cleanEventUrl()을 거친 값. 주소와 안내문 중 하나는 있어야 한다 */
-export async function extractEvent(url: string | null, notice: string | null): Promise<EventExtractResult> {
+/** url은 cleanEventUrl()을 거친 값. 주소와 안내문 중 하나는 있어야 한다. auto = 목록에서 이어서 여는 경우 (robots.txt를 따른다) */
+export async function extractEvent(url: string | null, notice: string | null, { auto = false } = {}): Promise<EventExtractResult> {
   const notes: string[] = [];
   let page: EventPage | null = null;
   if (url && isGoogleForm(url)) {
@@ -90,7 +92,9 @@ export async function extractEvent(url: string | null, notice: string | null): P
     notes.push("구글폼은 열지 않고 주소만 남겼어요.");
   } else if (url) {
     try {
+      if (auto) await assertRobotsAllowed(url);
       const res = await fetchHtml(url);
+      if (auto && res.url !== url) await assertRobotsAllowed(res.url);
       page = readEventPage(res.html, res.url);
     } catch (e) {
       if (!notice) throw new Error(`${e instanceof Error ? e.message : "페이지를 열지 못했어요"}. 안내문을 붙여 넣어도 추가할 수 있어요`);
@@ -124,6 +128,8 @@ export async function extractEvent(url: string | null, notice: string | null): P
       notes.push(`${llmError(e)}. 빈 칸을 직접 채워 주세요.`);
     }
   }
-  if (llm && !llm.isEvent && !page?.structured.length) notes.push("행사 안내가 아닌 것 같아요. 내용을 확인해 주세요.");
-  return { url, sourceText: notice, fields: reconcile(llm, input), notes };
+  const isEvent = llm ? llm.isEvent || !!page?.structured.length : null;
+  if (page && page.structured.length > 1) notes.push("행사가 여러 개 있는 페이지예요. '행사 모음'에 넣으면 골라서 한꺼번에 가져올 수 있어요.");
+  else if (isEvent === false) notes.push("행사 안내가 아닌 것 같아요. 행사 목록이라면 '행사 모음'에 넣어 주세요.");
+  return { url, sourceText: notice, fields: reconcile(llm, input), notes, isEvent };
 }

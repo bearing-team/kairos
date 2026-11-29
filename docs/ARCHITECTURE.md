@@ -188,6 +188,22 @@ SyncRun            소싱 실행 기록 (source, startedAt, fetched, created, up
 - 행사 정보를 고칠 때는 폼을 열었을 때의 `version`이 그대로여야 저장된다(오래된 화면·동시 수정이 참가 방식을 지우지 않게). Next가 화면 상태를 보존하므로 고치기 폼은 `version`을 key로 쓴다
 - 상태 규칙은 `src/lib/events.ts`, 변경은 `src/server/events/store.ts`에서만 하고 `EventLog`를 남긴다
 
+#### 행사 모음에서 가져오기
+- 화면 `/events/new?type=list`: 목록 주소 → `findEvents()`(`src/server/events/eventList.ts`) → 후보를 사람이 고름 → `importListedEvent()`가 한 건씩 상세를 읽어(`extractEvent(…, { auto: true })`) 검토 전으로 저장. 요청이 길어지지 않게 화면이 차례로 부르므로, 화면을 벗어나면 읽던 것까지만 저장된다
+- 후보 줄: JSON-LD 행사 중 주소가 있는 것(루마) + 링크와 그 카드의 글자(코엑스·부산창업포털, 글자가 없으면 이미지 alt). 최대 400줄. 페이지 넘김은 따라가지 않는다
+- LLM(`event-list.v1`)은 **번호로만** 고른다(최대 40개, 웨딩·육아 같은 소비자 행사는 뺌). 코드에서 다시 검사한다: 제목은 그 줄에 있어야 하고 날짜는 연·월·일이 그 줄에 있어야 쓴다. JSON-LD 값이 있으면 그 값. 끝난 행사는 뺀다. LLM을 못 쓰면 JSON-LD 행사만 보여 준다
+- 목록에서 이어서 여는 페이지는 robots.txt를 따른다(`src/server/sources/robots.ts`, 리다이렉트된 주소도, 10분 캐시). 4xx는 허용, 5xx·연결 실패는 열지 않음. 사람이 한 건씩 넣은 주소는 검사하지 않는다
+- 저장할 때는 LLM 정리가 된 것만(실패하면 저장하지 않고 다시 고를 수 있게), 끝난 행사·행사가 아닌 글은 저장하지 않는다. 이미 있는지는 끝나지 않은 행사의 주소 → `dedupeKey` 순서로 본다
+- 2026-11-29 확인: 루마 서울·코엑스 전체 일정·부산창업포털 첫 화면은 찾기와 저장까지 됨. 쇼알라는 후보 찾기만, 스타트업얼라이언스는 목록을 읽었지만 모두 끝난 행사였음. 이벤터스 검색은 스크립트로 불러와 안 됨. 온오프믹스는 robots.txt로 막혀 있음
+
+#### 행사 소스 매일 확인
+- 모델 `EventSource`(회사마다 주소 하나씩, `knownLinks`·`failedLinks`·`checkingAt`·마지막 결과), `Event.sourceId`(소스를 지우면 null). 화면 `/events/sources`
+- `checkEventSource()`(`src/server/events/sources.ts`): 목록 → `knownLinks`에 없는 줄만 LLM → `planCheck()` → 한 번에 10개까지 `importEvent()`로 저장(나머지는 다음 확인). 사람이 고른 가져오기와 같은 함수라 검사도 같다
+- 같은 행사인지는 주소가 아니라 `ListItem.key`로 본다. 코엑스처럼 상세 주소에 목록의 검색 날짜가 붙으면 주소가 매일 바뀌므로, 같은 폴더의 서로 다른 행사 5개 이상이 똑같이 가진 쿼리는 뺀다(`itemKeys()`)
+- 판단이 끝난 것만 `knownLinks`에 넣는다(고르지 않음·끝남·행사 아님·저장함·이미 있음). LLM이 한도(40개)까지 골랐으면 마지막으로 고른 줄 뒤는 남긴다. 목록에서 LLM이 실패하면 아무것도 넣지 않고, 상세에서 실패하면 그 행사를 실패로 세고 멈춘다. 상세를 3번 못 읽으면 건너뛰고, 실패한 행사는 새 행사보다 뒤에 연다
+- 처음 확인에서 행사를 하나도 못 고르면 실패로 남긴다(스크립트로 불러오는 사이트를 알 수 있게). 매년 같은 주소를 다시 쓰는 행사는 이듬해 새 행사로 잡히지 않는다
+- 매일 08:20 `sync-events` 큐, 등록 직후와 "지금 확인"은 `runInBackground({ kind: "event-source-check" })`, 직접 실행은 `pnpm sync events`. 워커가 켜져 있어야 매일 돈다
+
 ### 4.4 공통 처리
 - 수집 → `Announcement` upsert(`source+externalId`) → `dedupeKey = normalize(title) + organization + applyEnd`로 소스 간 병합 → 신규·변경분만 `match:score` 큐에 넣기
 - 원본 응답은 `raw`에 저장하고, 개발 중 샘플은 `fixtures/bizinfo/*.json`, `fixtures/kstartup/*.json`로 커밋해서 파서 테스트에 쓴다

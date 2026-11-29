@@ -5,6 +5,7 @@ import PgBoss from "pg-boss";
 import { QUEUES, SCHEDULES, TZ } from "@/server/jobs/queues";
 import { SOURCE_LABEL, syncSource, type ApiSource } from "@/server/sources/sync";
 import { describeMatch, matchAfterSync } from "@/server/matching/pipeline";
+import { checkAllEventSources, describeEventCheck } from "@/server/events/sources";
 import { checkAllBoards } from "@/server/sources/boards";
 import { describeSend, sendDeadlineAlerts, sendDigest } from "@/server/notify/run";
 import { describeJob, runJob, type BackgroundJob } from "@/server/jobs/handlers";
@@ -38,6 +39,9 @@ async function main() {
     const rs = await checkAllBoards();
     for (const r of rs) console.log(`[board] ${r.name}: ${r.ok ? r.note : r.skipped ? `건너뜀 — ${r.note}` : `실패 — ${r.error}`}`);
     if (rs.some((r) => r.created)) console.log(`[match] ${describeMatch(await matchAfterSync())}`);
+  });
+  await work(QUEUES.syncEvents, async () => {
+    for (const r of await checkAllEventSources()) console.log(`[event] ${describeEventCheck(r)}`);
   });
   // 점수 대기분을 조금씩 소화 (한 번에 SCORE_MAX_PER_RUN개)
   await work(QUEUES.scorePending, async () => {

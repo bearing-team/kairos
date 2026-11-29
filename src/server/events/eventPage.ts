@@ -15,6 +15,7 @@ export type StructuredEvent = {
   venue: string | null;
   region: string | null;
   summary: string | null;
+  url: string | null; // 행사 페이지 주소 (목록 페이지에서 상세로 갈 때)
 };
 
 export type EventPage = { title: string | null; text: string; links: { text: string; href: string }[]; structured: StructuredEvent[] };
@@ -86,7 +87,17 @@ function findEvents(node: unknown, out: Obj[], depth = 0) {
   else for (const k of ["@graph", "mainEntity", "itemListElement", "item"]) findEvents(node[k], out, depth + 1);
 }
 
-export function readStructuredEvents(html: string): StructuredEvent[] {
+/** JSON-LD의 주소 → http(s) 절대 주소. 추적 값은 뺀다 */
+function eventUrl(v: unknown, pageUrl: string): string | null {
+  if (typeof v !== "string" || !v.trim()) return null;
+  try {
+    return cleanEventUrl(new URL(v, pageUrl).toString());
+  } catch {
+    return null;
+  }
+}
+
+export function readStructuredEvents(html: string, pageUrl: string, max = 20): StructuredEvent[] {
   const { document } = parseHTML(html);
   const found: Obj[] = [];
   for (const el of document.querySelectorAll('script[type="application/ld+json"]')) {
@@ -96,7 +107,7 @@ export function readStructuredEvents(html: string): StructuredEvent[] {
       // 깨진 JSON-LD는 건너뛴다 (본문으로 계속)
     }
   }
-  return found.slice(0, 20).map((e) => {
+  return found.slice(0, max).map((e) => {
     const startDate = isoToKstDay(e.startDate);
     const endDate = isoToKstDay(e.endDate);
     return {
@@ -106,6 +117,7 @@ export function readStructuredEvents(html: string): StructuredEvent[] {
       endDate: startDate && endDate && endDate > startDate ? endDate : null,
       ...place(e.location),
       summary: str(e.description),
+      url: eventUrl(e.url, pageUrl) ?? eventUrl(e["@id"], pageUrl),
     };
   });
 }
@@ -113,7 +125,7 @@ export function readStructuredEvents(html: string): StructuredEvent[] {
 const APPLY = /신청|접수|등록|참가|예매|티켓|regist|apply|ticket|forms\.gle|docs\.google\.com\/forms/i;
 
 export function readEventPage(html: string, url: string): EventPage {
-  const structured = readStructuredEvents(html);
+  const structured = readStructuredEvents(html, url);
   const { document } = parseHTML(html);
   const description = cleanText(
     document.querySelector('meta[name="description"]')?.getAttribute("content") ?? document.querySelector('meta[property="og:description"]')?.getAttribute("content"),

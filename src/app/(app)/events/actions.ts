@@ -5,8 +5,10 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { EVENT_OPTION_KINDS, isEventStatus } from "@/lib/events";
 import { cleanEventUrl } from "@/server/events/eventPage";
+import { findEvents, type EventCandidate } from "@/server/events/eventList";
 import { extractEvent, type EventExtractResult } from "@/server/events/extract";
-import { createEvent, setEventAttendees, setEventMemo, setEventOptionSelected, setEventStatus, updateEvent, type EventResult } from "@/server/events/store";
+import { importEvent } from "@/server/events/importEvent";
+import { createEvent, savedEventUrls, setEventAttendees, setEventMemo, setEventOptionSelected, setEventStatus, updateEvent, type EventResult } from "@/server/events/store";
 import { requireUser } from "@/server/session";
 import { parseKstDate } from "@/server/sources/dates";
 
@@ -35,6 +37,62 @@ export async function readEvent(_prev: ReadEventState, fd: FormData): Promise<Re
     return { ok: true, key: crypto.randomUUID(), result: await extractEvent(url, notice || null) };
   } catch (e) {
     return { ok: false, message: e instanceof Error ? e.message : "행사를 읽지 못했어요" };
+  }
+}
+
+// ── 행사 모음에서 가져오기 ─────────────────────────────
+
+export type ListedEvent = EventCandidate & { existingId: string | null };
+export type FindEventsState = { ok: true; key: string; url: string; title: string | null; events: ListedEvent[]; notes: string[] } | { ok: false; message: string } | null;
+
+/** 행사 목록 주소 → 후보. 저장하지 않는다 */
+export async function findListedEvents(_prev: FindEventsState, fd: FormData): Promise<FindEventsState> {
+  const me = await requireUser();
+  let url: string;
+  try {
+    url = cleanEventUrl(String(fd.get("listUrl") ?? ""));
+  } catch {
+    return { ok: false, message: "올바른 주소를 넣어 주세요 (https://로 시작)" };
+  }
+  try {
+    const now = new Date();
+    const r = await findEvents(url, now);
+    if (!r.candidates.length) {
+      return {
+        ok: false,
+        message: r.ended
+          ? `이 페이지에서 찾은 행사 ${r.ended}개는 모두 끝났어요`
+          : "가져올 행사를 찾지 못했어요. 목록을 스크립트로 불러오는 사이트(이벤터스 등)는 읽을 수 없어요. 행사 페이지 주소를 '행사 하나'에 넣어 주세요",
+      };
+    }
+    const saved = await savedEventUrls(me, r.candidates.map((c) => c.url), now);
+    return { ok: true, key: crypto.randomUUID(), url, title: r.title, notes: r.notes, events: r.candidates.map((c) => ({ ...c, existingId: saved[c.url] ?? null })) };
+  } catch (e) {
+    return { ok: false, message: e instanceof Error ? e.message : "행사 목록을 읽지 못했어요" };
+  }
+}
+
+export type ImportEventResult = { kind: "saved" | "existing"; id: string } | { kind: "failed"; message: string };
+
+/** 고른 행사 하나를 상세 페이지에서 읽어 "검토 전"으로 저장. 화면이 한 건씩 차례로 부른다 (요청 하나가 길어지지 않게) */
+export async function importListedEvent(rawUrl: string): Promise<ImportEventResult> {
+  const me = await requireUser();
+  let url: string;
+  try {
+    url = cleanEventUrl(String(rawUrl));
+  } catch {
+    return { kind: "failed", message: "올바른 주소가 아니에요" };
+  }
+  try {
+    const r = await importEvent(me, url);
+    if ("id" in r) {
+      if (r.kind === "saved") revalidatePath("/", "layout");
+      return { kind: r.kind, id: r.id };
+    }
+    return { kind: "failed", message: r.message };
+  } catch (e) {
+    console.error("[event-import]", e);
+    return { kind: "failed", message: "저장하지 못했어요. 다시 해 주세요" };
   }
 }
 

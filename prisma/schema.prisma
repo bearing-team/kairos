@@ -87,6 +87,7 @@ model Company {
   members        User[]
   workRequests   WorkRequest[]
   events         Event[]
+  eventSources   EventSource[]
   createdAt      DateTime        @default(now())
   updatedAt      DateTime        @updatedAt
 }
@@ -625,7 +626,9 @@ model Event {
   attendeeIds String[] // 갈 구성원 User.id
   memo        String? // 준비할 것, 다녀온 뒤 기록
   version     Int           @default(1) // 행사 정보를 고칠 때마다 +1 (오래된 폼이 덮어쓰지 않게)
-  createdById String?
+  createdById String? // 매일 확인으로 들어온 행사는 null
+  sourceId    String?
+  source      EventSource?  @relation(fields: [sourceId], references: [id], onDelete: SetNull)
   options     EventOption[]
   logs        EventLog[]
   createdAt   DateTime      @default(now())
@@ -633,6 +636,27 @@ model Event {
 
   @@unique([companyId, dedupeKey])
   @@index([companyId, status, startDate])
+}
+
+/// 매일 확인하는 행사 모음 페이지
+model EventSource {
+  id            String    @id @default(cuid())
+  companyId     String
+  company       Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  name          String
+  url           String // 추적 값을 뺀 목록 주소
+  enabled       Boolean   @default(true)
+  knownLinks    String[] // 판단을 끝낸 행사 (ListItem.key). 처음 보는 것만 LLM에 보낸다
+  failedLinks   String[] // 상세를 열지 못한 행사 (실패할 때마다 하나씩, 3번이면 knownLinks로)
+  checkingAt    DateTime? // 확인 중이면 시작 시각 (오래되면 멈춘 것으로 본다)
+  lastCheckedAt DateTime?
+  lastError     String?
+  lastNote      String? // 마지막 확인 결과 한 줄 ("새 행사 2개")
+  events        Event[]
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@unique([companyId, url])
 }
 
 enum EventOptionKind {

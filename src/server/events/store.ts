@@ -1,4 +1,4 @@
-import "server-only";
+// server-only를 붙이지 않는다: 매일 확인(sources.ts)을 워커에서도 쓴다
 import { Prisma } from "@/generated/prisma/client";
 import { checkEventTransition, eventDedupeKey, type EventOptionKind, type EventStatus } from "@/lib/events";
 import { kstDateString, kstDayStart } from "@/lib/kst";
@@ -64,13 +64,17 @@ export function getEvent(me: CurrentUser, id: string) {
     where: { id, companyId: me.companyId },
     include: {
       options: { orderBy: { order: "asc" } },
+      source: { select: { name: true } },
       logs: { orderBy: { createdAt: "desc" }, take: 20, include: { user: { select: { name: true, email: true } } } },
     },
   });
 }
 
+/** 행사를 넣는 쪽. 매일 확인은 사람이 없어 id가 null이고 sourceId가 있다 */
+export type EventCreator = { companyId: string; id: string | null; sourceId?: string };
+
 /** 같은 제목·시작일의 행사가 이미 있으면 저장하지 않고 그 행사를 알려 준다 */
-async function duplicate(me: CurrentUser, dedupeKey: string): Promise<EventResult> {
+async function duplicate(me: { companyId: string }, dedupeKey: string): Promise<EventResult> {
   const found = await prisma.event.findUnique({ where: { companyId_dedupeKey: { companyId: me.companyId, dedupeKey } }, select: { id: true } });
   return { ok: false, message: "같은 이름과 날짜의 행사가 이미 있어요", existingId: found?.id };
 }
@@ -78,7 +82,7 @@ async function duplicate(me: CurrentUser, dedupeKey: string): Promise<EventResul
 const keyOf = (input: EventInput) => eventDedupeKey(input.title, input.startDate ? kstDateString(input.startDate) : null);
 const isDuplicate = (e: unknown) => e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002";
 
-export async function createEvent(me: CurrentUser, input: EventInput, options: EventOptionInput[], sourceText: string | null): Promise<EventResult> {
+export async function createEvent(me: EventCreator, input: EventInput, options: EventOptionInput[], sourceText: string | null): Promise<EventResult> {
   const dedupeKey = keyOf(input);
   try {
     const created = await prisma.event.create({
@@ -88,6 +92,7 @@ export async function createEvent(me: CurrentUser, input: EventInput, options: E
         dedupeKey,
         sourceText,
         createdById: me.id,
+        sourceId: me.sourceId,
         options: { create: options.map(({ id: _id, ...o }, order) => ({ ...o, order })) },
         logs: { create: { to: "pending", userId: me.id } },
       },
@@ -161,3 +166,18 @@ export async function setEventMemo(me: CurrentUser, id: string, memo: string | n
   const n = await prisma.event.updateMany({ where: { id, companyId: me.companyId }, data: { memo } });
   return n.count ? { ok: true, id } : NOT_FOUND;
 }
+
+/** 주소로 이미 저장한 행사 (끝난 행사는 빼고: 매년 같은 주소를 쓰는 행사가 있다). 주소 → 행사 id */
+export async function savedEventUrls(me: { companyId: string }, urls: string[], now: Date): Promise<Record<string, string>> {
+  const rows = await prisma.event.findMany({ where: { ...tabWhere(me.companyId, "all", now), url: { in: urls } }, select: { id: true, url: true } });
+  return Object.fromEntries(rows.flatMap((r) => (r.url ? [[r.url, r.id]] : [])));
+}
+
+export function listEventSources(me: CurrentUser) {
+  return prisma.eventSource.findMany({
+    where: { companyId: me.companyId },
+    orderBy: { createdAt: "asc" },
+    select: { id: true, name: true, url: true, enabled: true, checkingAt: true, lastCheckedAt: true, lastError: true, lastNote: true, _count: { select: { events: true } } },
+  });
+}
+export type EventSourceRow = Awaited<ReturnType<typeof listEventSources>>[number];

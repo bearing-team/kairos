@@ -1,5 +1,6 @@
 // 응답 뒤에 도는 작업들. 로컬은 웹 프로세스의 after()로, 배포(Amplify)는 pg-boss 큐 → 워커(Fargate)가 같은 함수를 부른다
 // 워커·tsx에서도 쓰므로 server-only·next/* 를 가져오지 않는다
+import { checkEventSource } from "@/server/events/sources";
 import { llmConfigured } from "@/server/llm";
 import { refreshMatches, scorePending } from "@/server/matching/run";
 import { checkBoard } from "@/server/sources/boards";
@@ -11,6 +12,7 @@ export type BackgroundJob =
   | { kind: "draft-sections"; draftId: string; sectionIds?: string[]; instruction?: string }
   | { kind: "score-pending" }
   | { kind: "board-check"; boardId: string }
+  | { kind: "event-source-check"; sourceId: string }
   | { kind: "review-request"; applicationId: string; userId: string }
   | { kind: "work-request"; requestId: string };
 
@@ -33,6 +35,10 @@ export async function runJob(job: BackgroundJob): Promise<void> {
       }
       return;
     }
+    case "event-source-check":
+      // claimEventSource는 요청한 쪽에서 이미 했다
+      await checkEventSource(job.sourceId, { claimed: true });
+      return;
     case "review-request":
       await sendReviewRequest(job.applicationId, job.userId);
       return;
@@ -42,4 +48,4 @@ export async function runJob(job: BackgroundJob): Promise<void> {
   }
 }
 
-export const describeJob = (job: BackgroundJob) => ("draftId" in job ? `${job.kind} ${job.draftId}` : "boardId" in job ? `${job.kind} ${job.boardId}` : job.kind);
+export const describeJob = (job: BackgroundJob) => ("draftId" in job ? `${job.kind} ${job.draftId}` : "boardId" in job ? `${job.kind} ${job.boardId}` : "sourceId" in job ? `${job.kind} ${job.sourceId}` : job.kind);
