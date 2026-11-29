@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { NAV_ITEMS, isActive } from "./nav-items";
 
-/** <768: 사이드바 대신 하단 탭바 (홈/공고/보드/프로필) */
+/** <768: 사이드바 대신 하단 탭바 (홈/공고/행사/보드/요청/프로필) */
 export function MobileTabBar() {
   return <MobileTabBarList pathname={usePathname()} />;
 }

@@ -51,3 +51,14 @@ export function periodLabel(applyStart: Date | null, applyEnd: Date | null): str
   if (!applyStart && !applyEnd) return null;
   return `${applyStart ? f(applyStart) : ""} – ${applyEnd ? f(applyEnd) : ""}`.trim();
 }
+
+/** 행사 날짜 → "D-17", "오늘", "진행 중", "끝남". 날짜를 모르면 "일정 확인 필요" */
+export function eventDdayLabel(start: Date | null, end: Date | null, now: Date): string {
+  if (!start) return "일정 확인 필요";
+  const today = dayNumber(now);
+  const s = dayNumber(start);
+  const e = end ? dayNumber(end) : s;
+  if (today < s) return `D-${s - today}`;
+  if (today > e) return "끝남";
+  return s === e ? "오늘" : "진행 중";
+}

@@ -109,6 +109,12 @@ RequiredDoc        제출 서류 체크리스트
 
 User               구성원 (companyId, passwordHash, slackUserId) · Session (쿠키 토큰 sha256)
 WorkRequest        구성원 요청 (작성·보강·리뷰·기타, Application + 선택 섹션, open/done/declined/canceled)
+Event              행사 (공고와 별도, 회사 단위)
+  companyId, title, organizer?, startDate?, endDate?, dateText?, venue?, region?,
+  target?, summary?, url?, sourceText?, checks[], dedupeKey, status, attendeeIds[], memo?, version
+  @@unique([companyId, dedupeKey])
+EventOption        참가 방식 (kind, label, applyEnd?, applyText?, applyUrl?, note?, selected)
+EventLog           행사 상태 변경 기록 (from?, to, reason?, userId?)
 SyncRun            소싱 실행 기록 (source, startedAt, fetched, created, updated, error?)
 ```
 
@@ -160,6 +166,16 @@ SyncRun            소싱 실행 기록 (source, startedAt, fetched, created, up
 - 중복: 링크가 기업마당(`pblancId`)·K-Startup(`pbancSn`) 상세면 `externalId=<소스>:<ID>`. 그 공고가 이미 있으면 새로 안 만들고 "이미 있음". 나중에 API로 들어오면 `upsertAnnouncements`가 같은 ID·같은 주소·같은 dedupeKey의 뉴스레터 공고를 `duplicateOfId`로 묶는다. 뉴스레터 공고는 대표가 되지 않는다
 - 모델 `NewsletterIssue`(key=`featpaper:<코드>` unique, items=줄+저장 결과). 같은 링크를 다시 넣으면 갱신. 호 기록을 지워도 공고는 남는다
 - 테스트 원본은 `fixtures/newsletters/`(공유 페이지·링크 JSON·PDF에서 뽑은 줄 JSON. PDF 자체는 6.8MB라 커밋 안 함)
+
+### 4.3.3 행사 추가 (M6-1)
+- 화면 `/events/new`: 행사 주소와 안내문 중 하나 이상 → `src/server/events/extract.ts` → 사람이 확인·수정 → 저장. 저장 전에는 DB에 쓰지 않는다
+- 주소: `eventPage.ts`가 `fetchHtml()`로 받은 원본에서 JSON-LD(schema.org `Event`, `@graph` 포함)를 먼저 읽고, 본문·설명 메타·신청 링크를 모은다. 컴업처럼 본문을 스크립트로 그리는 페이지도 날짜·장소는 읽힌다. 광고 추적 값(`utm_*`, `gclid` 등)은 저장 전에 뺀다
+- 구글폼(`forms.gle`, `docs.google.com/forms`)은 열지 않는다. 신청 링크로만 둔다
+- LLM(`event-extract.v1`)은 입력에 있는 사실만 구조화한다. 코드에서 다시 검사한다: 없는 날짜는 null, **입력에 없는 주소는 버림**, JSON-LD 행사가 하나면 날짜는 그 값을 쓰고 안내문과 다르면 확인 필요에 남긴다
+- 키가 없거나 LLM이 실패해도 JSON-LD 값과 원문을 채운 폼이 나온다
+- 같은 행사 = 제목(기호·띄어쓰기 무시) + 시작일(`dedupeKey`). 주소로는 묶지 않는다(매년 같은 주소를 쓰는 행사가 있음)
+- 행사 정보를 고칠 때는 폼을 열었을 때의 `version`이 그대로여야 저장된다(오래된 화면·동시 수정이 참가 방식을 지우지 않게). Next가 화면 상태를 보존하므로 고치기 폼은 `version`을 key로 쓴다
+- 상태 규칙은 `src/lib/events.ts`, 변경은 `src/server/events/store.ts`에서만 하고 `EventLog`를 남긴다
 
 ### 4.4 공통 처리
 - 수집 → `Announcement` upsert(`source+externalId`) → `dedupeKey = normalize(title) + organization + applyEnd`로 소스 간 병합 → 신규·변경분만 `match:score` 큐에 넣기
@@ -307,6 +323,7 @@ APP_BASE_URL=
 | **M3** | Slack 주간 다이제스트, 마감 알림 | 월요일 09:00 다이제스트가 팀 채널에 온다(수동 트리거로 확인) |
 | **M4** | 첨부 다운로드, 양식 파싱(성공률 측정 후 doc-worker 결정), 섹션별 초안, 확인 필요 표시, 제출 서류 체크리스트 | 실제 공고 1건으로 초안이 섹션별로 생성되고 `【확인 필요】`가 하이라이트된다 |
 | **M5** | 보드(C안 참고), 초안 에디터, 리뷰 코멘트·리뷰어·버전, 내보내기(DOCX/PDF) | 팀원이 리뷰 코멘트를 달고 해결 처리, DOCX로 내보낼 수 있다 |
+| **M6** | 행사. ① 주소·안내문으로 추가, 목록·상세, 상태·참석자·참가 방식 ② 추천, Slack 보고·알림 ③ 기업마당 행사정보 API·부산창업포털 수집, 뉴스레터 행사 옮기기 | ① LIPS 안내문과 컴업 주소로 행사 2건을 저장하고, 안내에 없는 신청 마감은 확인 필요로 보인다 |
 
 ## 11. 테스트
 - 단위: 소스 파서(fixtures), 정규화·중복 제거, D-day 계산(KST 기준!), 하드필터, 상태 전이

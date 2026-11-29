@@ -116,6 +116,13 @@ pnpm forms:measure    # fixtures/forms/ 양식 샘플 파싱 측정 (샘플은 �
 - 화면: 초안 화면 오른쪽 "요청" 패널(`RequestForm`·`RequestCard`), 사이드바 "요청" `/requests`(받은/보낸 × 진행 중/끝남, 배지 = 나에게 온 진행 중). 받은 사람은 완료·거절(사유 필수), 보낸 사람은 취소, 끝난 건 둘 다 다시 열기
 - 알림은 `runInBackground({ kind: "work-request" })` → `sendWorkRequest()`(팀 채널 웹훅, Slack 멤버 ID가 있으면 `<@U…>` 멘션). 표기는 `src/lib/requests.ts`
 
+## 행사 (M6, 지금은 1단계까지)
+- 공고와 별도 모델 `Event`·`EventOption`(참가 방식마다 신청 마감·링크)·`EventLog`. 화면 `/events`(검토 전·갈 행사·전체·지난 행사), `/events/new`, `/events/[id]`, `/events/[id]/edit`
+- 추가: 주소·안내문 → `src/server/events/eventPage.ts`(JSON-LD `Event` 먼저, 본문·신청 링크) → `extract.ts`(`event-extract.v1` → `reconcile()`이 날짜·주소를 입력과 다시 맞춤) → 사람이 확인하고 저장. 구글폼은 열지 않고 링크로만, 안내에 없는 마감은 비워 둔다(상세의 "확인 필요"). 테스트 원본은 `fixtures/events/`
+- 저장·상태·참석자는 `src/server/events/store.ts`에서만(모두 `companyId`로 제한), 상태 규칙·신청 마감 계산은 `src/lib/events.ts`
+- 고치기는 `Event.version`이 폼을 열었을 때와 같아야 저장된다. 화면 상태가 보존돼(cacheComponents의 Activity) 다시 연 폼에 예전 값이 남을 수 있으니, 서버 값으로 시작하는 폼은 내용이 바뀌면 달라지는 `key`를 주고, 바로 저장하는 체크박스는 `useOptimistic`으로 서버 값을 따른다(`components/ui/MemberPicker.tsx`)
+- `eventPage.ts`·`extract.ts`는 3단계에서 워커도 쓰므로 `server-only`를 붙이지 않는다
+
 ## 응답 뒤 작업
 - 초안·점수·게시판 확인·리뷰 요청 Slack은 `src/server/jobs/background.ts`의 `runInBackground(job)`으로만 (`after()` 직접 쓰지 않기). 작업 내용은 `jobs/handlers.ts`의 `runJob()` 한 곳
 - 기본(로컬)은 `after()`로 웹에서 바로. `BACKGROUND_JOBS=queue`면 pg-boss `background` 큐 → 워커가 처리 (Amplify는 서버리스라 응답 뒤 작업이 보장되지 않음). 로컬에서 큐 모드를 보려면 `pnpm worker`를 같이 띄운다

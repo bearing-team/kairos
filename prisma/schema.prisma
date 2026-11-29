@@ -28,6 +28,7 @@ model User {
   requestsSent      WorkRequest[]      @relation("RequestFrom")
   requestsReceived  WorkRequest[]      @relation("RequestTo")
   applicationEvents ApplicationEvent[]
+  eventLogs         EventLog[]
   drafts            Draft[]
   comments          ReviewComment[]    @relation("CommentAuthor")
   resolvedComments  ReviewComment[]    @relation("CommentResolver")
@@ -83,6 +84,7 @@ model Company {
   applications   Application[]
   members        User[]
   workRequests   WorkRequest[]
+  events         Event[]
   createdAt      DateTime        @default(now())
   updatedAt      DateTime        @updatedAt
 }
@@ -570,4 +572,88 @@ model NewsletterIssue {
   fetchedAt     DateTime       @default(now())
   createdAt     DateTime       @default(now())
   updatedAt     DateTime       @updatedAt
+}
+
+// ── M6 행사 ─────────────────────────────
+
+enum EventStatus {
+  pending // 검토 전
+  going // 갈 예정
+  registered // 신청 완료
+  attended // 다녀옴
+  skipped // 안 감
+}
+
+/// 행사 (공고와 별도). 상태는 src/server/events/store.ts에서만 바꾼다
+model Event {
+  id          String        @id @default(cuid())
+  companyId   String
+  company     Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  title       String
+  organizer   String?
+  startDate   DateTime? // 행사 시작일 KST 자정
+  endDate     DateTime? // 행사 마지막 날 KST 자정 (하루면 null)
+  dateText    String? // 일시 원문 ("12.16(수) 13:00-18:00")
+  venue       String?
+  region      String? // 시/도 (예: "부산")
+  target      String? // 참가 대상
+  summary     String?
+  url         String? // 행사 페이지 (추적 값 뺀 주소)
+  sourceText  String? // 붙여 넣은 안내문 원문
+  checks      String[] // 사람이 확인할 점
+  dedupeKey   String // 제목 정규화 + 시작일
+  status      EventStatus   @default(pending)
+  attendeeIds String[] // 갈 구성원 User.id
+  memo        String? // 준비할 것, 다녀온 뒤 기록
+  version     Int           @default(1) // 행사 정보를 고칠 때마다 +1 (오래된 폼이 덮어쓰지 않게)
+  createdById String?
+  options     EventOption[]
+  logs        EventLog[]
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  @@unique([companyId, dedupeKey])
+  @@index([companyId, status, startDate])
+}
+
+enum EventOptionKind {
+  visit // 참관
+  booth // 부스·전시
+  meeting // 상담·미팅
+  pitch // 발표·IR
+  other
+}
+
+/// 참가 방식. 방식마다 신청 마감과 링크가 다를 수 있다
+model EventOption {
+  id        String          @id @default(cuid())
+  eventId   String
+  event     Event           @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  order     Int
+  kind      EventOptionKind @default(other)
+  label     String
+  applyEnd  DateTime? // 신청 마감일 KST 자정 (안내에 없으면 null)
+  applyText String? // 마감 원문 ("선착순" 등)
+  applyUrl  String?
+  note      String?
+  selected  Boolean         @default(false) // 우리가 신청할 방식
+  createdAt DateTime        @default(now())
+  updatedAt DateTime        @updatedAt
+
+  @@index([eventId, order])
+}
+
+/// 행사 상태 변경 기록
+model EventLog {
+  id        String       @id @default(cuid())
+  eventId   String
+  event     Event        @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  from      EventStatus?
+  to        EventStatus
+  reason    String?
+  userId    String?
+  user      User?        @relation(fields: [userId], references: [id], onDelete: SetNull)
+  createdAt DateTime     @default(now())
+
+  @@index([eventId, createdAt])
 }
