@@ -29,6 +29,7 @@ model User {
   requestsReceived  WorkRequest[]      @relation("RequestTo")
   applicationEvents ApplicationEvent[]
   eventLogs         EventLog[]
+  trackingLogs      TrackingLog[]
   drafts            Draft[]
   comments          ReviewComment[]    @relation("CommentAuthor")
   resolvedComments  ReviewComment[]    @relation("CommentResolver")
@@ -156,6 +157,7 @@ model Announcement {
   hashtags          String[]
   applyUrl          String? // 신청 페이지
   raw               Json // 원본 응답 항목
+  recordOnly        Boolean            @default(false) // Kairos 밖에서 낸 지원을 적으려고 만든 행. 공고 목록·규칙 검사·점수에서 뺀다
   contentHash       String // 정규화 필드 해시 → 변경 감지 (M2 재점수 대상)
   dedupeKey         String // normalize(title)|organization|applyEnd
   duplicateOfId     String? // 다른 소스의 같은 공고면 대표 공고 id
@@ -303,6 +305,7 @@ enum ApplicationStatus {
   submitted
   result_pass
   result_fail
+  withdrawn // 제출한 뒤 취소·포기 (사유 필수)
   excluded
 }
 
@@ -320,14 +323,26 @@ model Application {
   excludedReason  String?
   ownerId         String?
   reviewerIds     String[]
-  submittedAt     DateTime?
-  resultNote      String?
+  submittedAt     DateTime? // 사람이 확인한 제출일 KST 자정 (예전 기록은 버튼을 누른 시각)
+  submittedById   String? // 제출한 구성원
+  submitMethod    String? // 예: K-Startup, 이메일
+  receiptNo       String?
+  agencyContact   String? // 기관 문의처
+  finalResultDate DateTime? // 최종 결과 발표 예정일 KST 자정
+  finalResultText String? // 날짜가 정해지지 않았을 때 문구 ("12월 중")
+  resultAt        DateTime? // 실제 결과일 KST 자정
+  awardText       String? // 선정 내용
+  resultNote      String? // 심사 피드백 (점수 매길 때 읽는다)
+  lessonNote      String? // 우리 회고
+  trackingVersion Int                @default(1) // 제출 정보·단계·결과를 고칠 때마다 +1 (오래된 폼이 덮어쓰지 않게)
   statusChangedAt DateTime           @default(now())
   events          ApplicationEvent[]
   deadlineAlerts  DeadlineAlert[]
   drafts          Draft[]
   requiredDocs    RequiredDoc[]
   workRequests    WorkRequest[]
+  steps           ApplicationStep[]
+  trackingLogs    TrackingLog[]
   createdAt       DateTime           @default(now())
   updatedAt       DateTime           @updatedAt
 
@@ -656,4 +671,64 @@ model EventLog {
   createdAt DateTime     @default(now())
 
   @@index([eventId, createdAt])
+}
+
+// ── M7 지원 현황 ─────────────────────────────
+
+enum StepKind {
+  document // 서류평가
+  presentation // 발표평가
+  site // 현장평가
+  agreement // 협약
+  other // 기타 (보완 서류 등)
+}
+
+enum StepState {
+  pending
+  passed // 평가 단계만
+  failed // 평가 단계만
+  done // 협약·기타만
+  canceled
+}
+
+/// 제출 뒤의 단계. 최종 결과는 단계가 아니라 Application.status다. src/server/tracking/store.ts에서만 바꾼다
+model ApplicationStep {
+  id            String      @id @default(cuid())
+  applicationId String
+  application   Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  order         Int
+  kind          StepKind
+  label         String
+  eventDate     DateTime? // 참석·할 일 날짜 KST 자정
+  eventTime     String? // "14:00"
+  eventText     String? // 날짜가 정해지지 않았을 때 문구
+  place         String?
+  url           String?
+  resultDate    DateTime? // 이 단계의 결과 발표일 KST 자정 (평가 단계만)
+  resultText    String?
+  state         StepState   @default(pending)
+  attendeeIds   String[]
+  memo          String?
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  @@index([applicationId, order])
+}
+
+enum TrackingLogKind {
+  change // 일정·제출 정보 변경 (상태 변경은 ApplicationEvent)
+  memo // 사람이 남긴 메모
+}
+
+model TrackingLog {
+  id            String          @id @default(cuid())
+  applicationId String
+  application   Application     @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  kind          TrackingLogKind
+  text          String
+  userId        String?
+  user          User?           @relation(fields: [userId], references: [id], onDelete: SetNull)
+  createdAt     DateTime        @default(now())
+
+  @@index([applicationId, createdAt])
 }

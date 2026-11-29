@@ -17,7 +17,11 @@ import { unsortedQueue } from "@/server/announcements";
 import { timeline } from "@/lib/dday";
 import { SOURCE_LABEL } from "@/lib/sources";
 import { STATUS_STYLE } from "@/lib/status";
-import { allowedNext, PRIMARY_ACTION } from "@/lib/transitions";
+import { kstDateString } from "@/lib/kst";
+import { allowedNext, isTracked, PRIMARY_ACTION } from "@/lib/transitions";
+import { SubmitDialog } from "@/components/tracking/SubmitDialog";
+import type { Member } from "@/components/tracking/SubmissionFields";
+import { companyMembers } from "@/server/requests";
 import { formatKstRelative } from "@/lib/format";
 import { requireUser } from "@/server/session";
 import { getAnnouncementDetail } from "@/server/matches";
@@ -39,7 +43,7 @@ const ATTACHMENT_KIND = { notice: "공고문", form: "양식", other: "첨부" }
 
 async function Detail({ params }: { params: Promise<{ id: string }> }) {
   await connection();
-  await requireUser();
+  const me = await requireUser();
   const { id } = await params;
   const d = await getAnnouncementDetail(id);
   if (!d) notFound();
@@ -55,6 +59,7 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
   const [progress, docs] = app
     ? await Promise.all([draftProgress([app.id]).then((m) => m.get(app.id) ?? null), prisma.requiredDoc.findMany({ where: { applicationId: app.id }, orderBy: [{ order: "asc" }, { createdAt: "asc" }] })])
     : [null, []];
+  const members = app?.status === "review" ? (await companyMembers(me.companyId)).map(({ id: memberId, name, email }) => ({ id: memberId, name, email })) : [];
   const t = timeline(a.applyStart, a.applyEnd, now);
   const reasons = Array.isArray(match?.reasons) ? (match.reasons as string[]) : [];
   const risks = [...(Array.isArray(match?.risks) ? (match.risks as string[]) : []), ...(match?.filterNotes ?? [])];
@@ -171,7 +176,7 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
                 {llmConfigured() ? <RescoreButton matchId={match.id} /> : null}
               </div>
             </div>
-          ) : match && !match.hardFilterPassed ? null : (
+          ) : (match && !match.hardFilterPassed) || a.recordOnly ? null : (
             <div className="flex flex-col gap-2 rounded-lg bg-surface-subtle p-4">
               <span className="text-[14px] font-semibold">
                 {match?.scoreStatus === "failed" ? "점수를 매기지 못했어요" : match?.scoreStatus === "running" ? "점수를 매기는 중이에요" : "아직 점수가 없어요"}
@@ -251,7 +256,7 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
             </section>
           ) : null}
 
-          {app ? <Actions app={app} hasDraft={!!progress} unsorted={unsorted} /> : <p className="m-0 text-[13px] text-ink-3">아직 매칭 전이에요. 공고 관리하기에서 지금 가져오기를 누르면 규칙 검사를 해요.</p>}
+          {app ? <Actions app={app} hasDraft={!!progress} unsorted={unsorted} submit={{ members, meId: me.id, today: kstDateString(now) }} /> : <p className="m-0 text-[13px] text-ink-3">아직 매칭 전이에요. 공고 관리하기에서 지금 가져오기를 누르면 규칙 검사를 해요.</p>}
 
           {app?.events.length ? (
             <section aria-labelledby="history" className="flex flex-col gap-2 border-t border-line pt-4">
@@ -286,20 +291,22 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
   );
 }
 
-function Actions({ app, hasDraft, unsorted }: { app: { id: string; status: keyof typeof STATUS_STYLE }; hasDraft: boolean; unsorted: boolean }) {
+function Actions({ app, hasDraft, unsorted, submit }: { app: { id: string; status: keyof typeof STATUS_STYLE }; hasDraft: boolean; unsorted: boolean; submit: { members: Member[]; meId: string; today: string } }) {
   const primary = PRIMARY_ACTION[app.status];
   const next = allowedNext(app.status);
   // 분류 전이면 관심 / 관심 없음은 아래 분류 바에서 한다
   const canExclude = next.includes("excluded") && !unsorted;
-  const others = next.filter((s) => s !== "excluded" && s !== primary?.to && !(unsorted && s === "interested"));
+  // 제출한 뒤의 결과·취소·되돌리기는 지원 현황에서 한다
+  const others = isTracked(app.status) ? [] : next.filter((s) => s !== "excluded" && s !== primary?.to && !(unsorted && s === "interested"));
 
   return (
     <div className="flex flex-col gap-3 border-t border-line pt-5">
-      {app.status === "submitted" ? (
-        <div className="flex gap-2">
-          <StatusButton applicationId={app.id} to="result_pass" label="선정됐어요" className={buttonClass("primary", "md", "w-full")} formClassName="flex-1" />
-          <StatusButton applicationId={app.id} to="result_fail" label="미선정" className={buttonClass("soft", "md", "w-full")} formClassName="flex-1" />
-        </div>
+      {isTracked(app.status) ? (
+        <Link href={`/history/${app.id}`} className={buttonClass("primary", "lg", "w-full")}>
+          지원 현황 보기
+        </Link>
+      ) : app.status === "review" ? (
+        <SubmitDialog applicationId={app.id} {...submit} className={buttonClass("primary", "lg", "w-full")} />
       ) : primary ? (
         <StatusButton
           applicationId={app.id}
@@ -314,15 +321,13 @@ function Actions({ app, hasDraft, unsorted }: { app: { id: string; status: keyof
       {primary?.to === "drafting" ? (
         <p className="m-0 text-[12px] leading-[1.5] text-ink-3">초안 만들기를 누르면 첨부 양식을 내려받아 섹션별 초안을 써요. 프로필에 없는 숫자·실적은 【확인 필요】로 남겨요.</p>
       ) : null}
-      {others.filter((s) => app.status !== "submitted" || !s.startsWith("result")).length ? (
+      {others.length ? (
         <details className="text-[13px]">
           <summary className="cursor-pointer font-semibold text-ink-2">다른 상태로 바꾸기</summary>
           <div className="mt-3 flex flex-wrap gap-2">
-            {others
-              .filter((s) => app.status !== "submitted" || !s.startsWith("result"))
-              .map((s) => (
-                <StatusButton key={s} applicationId={app.id} to={s} label={STATUS_STYLE[s].label} className="h-9 rounded-full bg-surface-subtle px-4 text-[13px] font-semibold text-ink-2 hover:bg-surface-sunken" />
-              ))}
+            {others.map((s) => (
+              <StatusButton key={s} applicationId={app.id} to={s} label={STATUS_STYLE[s].label} className="h-9 rounded-full bg-surface-subtle px-4 text-[13px] font-semibold text-ink-2 hover:bg-surface-sunken" />
+            ))}
           </div>
         </details>
       ) : null}

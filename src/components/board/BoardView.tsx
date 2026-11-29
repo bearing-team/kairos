@@ -13,9 +13,10 @@ import type { ApplicationStatus } from "@/lib/status";
 import type { BoardCard, BoardColumnKey } from "@/server/board";
 
 type Column = { key: BoardColumnKey; label: string; dropStatus: ApplicationStatus; dot: string };
-type Toast = { id: number; text: string; ok: boolean };
+type Toast = { id: number; text: string; ok: boolean; link?: { href: string; label: string } };
 
-const canDrop = (c: BoardCard, col: Column) => c.status !== col.dropStatus && allowedNext(c.status).includes(col.dropStatus);
+// 결과가 나온 카드를 같은 열에 다시 놓아도 결과를 되돌리지 않는다 (되돌리기는 지원 현황에서)
+const canDrop = (c: BoardCard, col: Column) => !(c.outcome !== null && col.dropStatus === "submitted") && c.status !== col.dropStatus && allowedNext(c.status).includes(col.dropStatus);
 
 /** 칸반 (DESIGN.md 5.4). 드래그 또는 카드의 "옮기기"로 상태 변경 → 서버 검증, 실패면 원위치 + 토스트 */
 export function BoardView({ columns, initial, recommendedMore }: { columns: readonly Column[]; initial: Record<BoardColumnKey, BoardCard[]>; recommendedMore: number }) {
@@ -34,10 +35,10 @@ export function BoardView({ columns, initial, recommendedMore }: { columns: read
     setCards(initial);
   }
 
-  const toast = (text: string, ok: boolean) => {
+  const toast = (text: string, ok: boolean, link?: Toast["link"]) => {
     const id = ++seq.current;
-    setToasts((t) => [...t, { id, text, ok }]);
-    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 4000);
+    setToasts((t) => [...t, { id, text, ok, link }]);
+    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), link ? 8000 : 4000);
   };
 
   const move = (card: BoardCard, from: BoardColumnKey, to: Column) => {
@@ -54,7 +55,8 @@ export function BoardView({ columns, initial, recommendedMore }: { columns: read
         setCards(before);
         toast(r?.message ?? "옮기지 못했어요", false);
       } else {
-        toast(to.dropStatus === "drafting" ? "초안 작성으로 옮겼어요. 초안을 만들기 시작해요" : r.message, true);
+        if (to.dropStatus === "submitted") toast("오늘 제출한 것으로 저장했어요", true, { href: `/history/${card.id}`, label: "제출 정보 채우기" });
+        else toast(to.dropStatus === "drafting" ? "초안 작성으로 옮겼어요. 초안을 만들기 시작해요" : r.message, true);
         router.refresh();
       }
     });
@@ -128,6 +130,11 @@ export function BoardView({ columns, initial, recommendedMore }: { columns: read
         {toasts.map((t) => (
           <div key={t.id} role={t.ok ? "status" : "alert"} className={`pointer-events-auto rounded-full px-5 py-3 text-[14px] font-semibold shadow-card ${t.ok ? "bg-ink-button text-white" : "bg-[var(--status-review-bg)] text-urgent-text"}`}>
             {t.text}
+            {t.link ? (
+              <Link href={t.link.href} className="ml-3 underline underline-offset-4">
+                {t.link.label}
+              </Link>
+            ) : null}
           </div>
         ))}
       </div>
@@ -152,7 +159,7 @@ function Card({
 }) {
   const targets = columns.filter((col) => canDrop(c, col));
   const menu = useDismiss();
-  const href = c.status === "drafting" || c.status === "review" ? `/applications/${c.id}/draft` : `/announcements/${c.announcementId}`;
+  const href = c.status === "drafting" || c.status === "review" ? `/applications/${c.id}/draft` : c.outcome !== null ? `/history/${c.id}` : `/announcements/${c.announcementId}`;
   const urgent = c.t.phase === "open" && c.t.urgent;
   const done = c.outcome !== null;
   // 바: 접수 전 0, 진행 중 접수 기간 경과(7일 이내 주황), 제출 후 초록 100%

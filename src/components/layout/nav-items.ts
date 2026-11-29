@@ -18,7 +18,7 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/events", label: "행사", shortLabel: "행사", icon: CalendarDays, inTabBar: true },
   { href: "/board", label: "초안·리뷰", shortLabel: "보드", icon: FileText, inTabBar: true },
   { href: "/requests", label: "요청", shortLabel: "요청", icon: Inbox, inTabBar: true },
-  { href: "/history", label: "지원 이력", shortLabel: "이력", icon: Clock3, inTabBar: false },
+  { href: "/history", label: "지원 현황", shortLabel: "현황", icon: Clock3, inTabBar: false },
   { href: "/company", label: "회사 프로필", shortLabel: "프로필", icon: BriefcaseBusiness, inTabBar: true },
 ];
 

@@ -21,7 +21,7 @@ export async function startDraft(applicationId: string, _prev: DraftActionState)
   if (app.status === "excluded") return { ok: false, message: "제외한 공고예요. 다시 검토하기를 먼저 눌러 주세요" };
   if (app.status === "new" || app.status === "triage" || app.status === "interested") {
     // 상태를 옮기면 초안이 없을 때 transition이 바로 만든다
-    const r = await transition(applicationId, "drafting", { userId: user.id });
+    const r = await transition(applicationId, "drafting", { userId: user.id, companyId: user.companyId });
     if (!r.ok) return { ok: false, message: r.message };
     if (await activeDraft(applicationId)) {
       revalidatePath("/", "layout");

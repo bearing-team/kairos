@@ -70,8 +70,8 @@ export async function getBoard(now = new Date()) {
     prisma.application.findMany({ where: { ...base, status: "drafting" }, orderBy: { announcement: { applyEnd: { sort: "asc", nulls: "last" } } }, select }),
     prisma.application.findMany({ where: { ...base, status: "review" }, orderBy: { announcement: { applyEnd: { sort: "asc", nulls: "last" } } }, select }),
     prisma.application.findMany({
-      where: { ...base, status: { in: ["submitted", "result_pass", "result_fail"] }, statusChangedAt: { gte: new Date(now.getTime() - SUBMITTED_DAYS * 86_400_000) } },
-      orderBy: { statusChangedAt: "desc" },
+      where: { ...base, status: { in: ["submitted", "result_pass", "result_fail"] }, submittedAt: { gte: new Date(now.getTime() - SUBMITTED_DAYS * 86_400_000) } },
+      orderBy: { submittedAt: "desc" },
       select,
     }),
     prisma.user.findMany({ select: { id: true, name: true, email: true } }),

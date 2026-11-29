@@ -33,7 +33,7 @@ export type NewsletterIssueRow = { id: string; title: string; url: string; fetch
 /** 공고 소스 화면: 기본 API 소스 + 등록한 게시판 (공고 수, 마지막 확인) */
 export async function getSourceList(now = new Date()) {
   const [counts, runs, boards, issues] = await Promise.all([
-    prisma.announcement.groupBy({ by: ["source"], _count: { _all: true } }),
+    prisma.announcement.groupBy({ by: ["source"], where: { recordOnly: false }, _count: { _all: true } }),
     prisma.syncRun.findMany({ where: { source: { in: [...API_SOURCES] }, finishedAt: { not: null } }, orderBy: { startedAt: "desc" }, take: 20 }),
     prisma.boardSource.findMany({ orderBy: { createdAt: "asc" }, include: { _count: { select: { announcements: true } } } }),
     prisma.newsletterIssue.findMany({ orderBy: { fetchedAt: "desc" }, take: 20 }),

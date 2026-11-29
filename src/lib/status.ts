@@ -10,6 +10,7 @@ export const APPLICATION_STATUSES = [
   "submitted",
   "result_pass",
   "result_fail",
+  "withdrawn",
   "excluded",
 ] as const;
 
@@ -26,6 +27,7 @@ export const STATUS_STYLE: Record<ApplicationStatus, StatusStyle> = {
   submitted: { label: "제출 완료", bg: "var(--status-submitted-bg)", fg: "var(--status-submitted-fg)", dot: "var(--status-submitted-dot)" },
   result_pass: { label: "선정", bg: "var(--status-submitted-bg)", fg: "var(--status-submitted-fg)", dot: "var(--status-submitted-dot)" },
   result_fail: { label: "미선정", bg: "var(--status-excluded-bg)", fg: "var(--status-excluded-fg)", dot: "var(--status-excluded-dot)" },
+  withdrawn: { label: "취소·포기", bg: "var(--status-excluded-bg)", fg: "var(--status-excluded-fg)", dot: "var(--status-excluded-dot)" },
   excluded: { label: "제외", bg: "var(--status-excluded-bg)", fg: "var(--status-excluded-fg)", dot: "var(--status-excluded-dot)", dimmed: true },
 };
 

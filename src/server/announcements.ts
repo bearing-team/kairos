@@ -12,7 +12,7 @@ export const LIST_STATUS = {
   unsorted: ["new", "triage"],
   interested: ["interested"],
   progress: ["drafting", "review"],
-  done: ["submitted", "result_pass", "result_fail"],
+  done: ["submitted", "result_pass", "result_fail", "withdrawn"],
   excluded: ["excluded"],
 } satisfies Record<string, ApplicationStatus[]>;
 export type ListStatus = keyof typeof LIST_STATUS;
@@ -31,7 +31,7 @@ export const PAGE_SIZE = 50;
 
 
 export function baseWhere(f: Pick<ListFilter, "q" | "includeClosed">, now: Date): Prisma.AnnouncementWhereInput {
-  const and: Prisma.AnnouncementWhereInput[] = [{ duplicateOfId: null }];
+  const and: Prisma.AnnouncementWhereInput[] = [{ duplicateOfId: null, recordOnly: false }];
   if (!f.includeClosed) and.push({ OR: [{ applyEnd: null }, { applyEnd: { gte: kstDayStart(now) } }] });
   const q = f.q?.trim();
   if (q) {

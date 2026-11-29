@@ -1,14 +1,14 @@
 import { prisma } from "@/server/db";
 import { getCompany } from "@/server/company";
 import { kstDayStart } from "@/lib/kst";
-import { FOCUS_STATUSES, HERO_STATUSES, IN_PROGRESS } from "@/lib/transitions";
+import { FOCUS_STATUSES, HERO_STATUSES, IN_PROGRESS, TRACKED } from "@/lib/transitions";
 import type { ApplicationStatus, Prisma } from "@/generated/prisma/client";
 
 const DAY = 86_400_000;
 
 /** 접수 중이거나 시작 전, 또는 날짜 없음. 다른 소스의 중복은 빼고 대표 공고만 */
 export function openAnnouncementWhere(now: Date): Prisma.AnnouncementWhereInput {
-  return { duplicateOfId: null, OR: [{ applyEnd: null }, { applyEnd: { gte: kstDayStart(now) } }] };
+  return { duplicateOfId: null, recordOnly: false, OR: [{ applyEnd: null }, { applyEnd: { gte: kstDayStart(now) } }] };
 }
 
 /** 리스트 행·카드에 필요한 필드 */
@@ -62,7 +62,7 @@ export async function getHomeData(tab: HomeTab, now = new Date()) {
   const base = { companyId: company.id, announcement: open } satisfies Prisma.ApplicationWhereInput;
 
   const [todayNew, focusCount, hero, counts] = await Promise.all([
-    prisma.announcement.count({ where: { duplicateOfId: null, firstSeenAt: { gte: kstDayStart(now) } } }),
+    prisma.announcement.count({ where: { duplicateOfId: null, recordOnly: false, firstSeenAt: { gte: kstDayStart(now) } } }),
     prisma.application.count({ where: focusWhere(company.id, now) }),
     prisma.application.findFirst({
       where: { ...base, status: { in: HERO_STATUSES }, match: { score: { not: null } } },
@@ -143,6 +143,6 @@ export async function getAnnouncementDetail(id: string) {
 export async function scoreBacklog(now = new Date()) {
   const company = await getCompany();
   return prisma.match.count({
-    where: { companyId: company.id, hardFilterPassed: true, scoreStatus: { in: ["pending", "running"] }, announcement: openAnnouncementWhere(now) },
+    where: { companyId: company.id, hardFilterPassed: true, scoreStatus: { in: ["pending", "running"] }, announcement: openAnnouncementWhere(now), NOT: { application: { is: { status: { in: TRACKED } } } } },
   });
 }

@@ -90,8 +90,15 @@ Match              공고 × 회사 매칭 결과
 
 Application        진행 단위 (상태 파이프라인의 주인공)
   announcementId, companyId, status(new|triage|drafting|review|submitted|
-  result_pass|result_fail|excluded), ownerId?, reviewerIds[],
-  excludedReason?, submittedAt?, submittedFileKey?, resultNote?
+  result_pass|result_fail|withdrawn|excluded), ownerId?, reviewerIds[], excludedReason?,
+  submittedAt?(제출일), submittedById?, submitMethod?, receiptNo?, agencyContact?,
+  finalResultDate?, finalResultText?, resultAt?, awardText?, resultNote?, lessonNote?,
+  trackingVersion
+ApplicationStep    제출한 뒤의 단계 (최종 결과는 단계가 아니라 status)
+  applicationId, order, kind(document|presentation|site|agreement|other), label,
+  eventDate?, eventTime?, eventText?, place?, url?, resultDate?, resultText?,
+  state(pending|passed|failed|done|canceled), attendeeIds[], memo?
+TrackingLog        일정·제출 정보 변경과 메모 (상태 변경은 ApplicationEvent)
 
 Draft              초안 (Application당 여러 버전)
   applicationId, version, templateSource(form|default:<type>),
@@ -118,7 +125,7 @@ EventLog           행사 상태 변경 기록 (from?, to, reason?, userId?)
 SyncRun            소싱 실행 기록 (source, startedAt, fetched, created, updated, error?)
 ```
 
-상태 전이: `new → triage → drafting → review → submitted → result_*`, 어느 단계에서든 `excluded`(사유 필수). 전이는 서버에서만 검증한다.
+상태 전이: `new → triage → drafting → review → submitted → result_*`. `excluded`(사유 필수)는 제출 전에만, 제출한 뒤에는 `submitted`·`result_pass → withdrawn`(사유 필수)이고 `submitted`로 되돌릴 수 있다. 전이는 서버에서만 검증한다. 이미 낸 지원 등록만 `checkRecordSubmission()`으로 따로 검사한다.
 
 ## 4. 소싱
 
@@ -249,6 +256,14 @@ SyncRun            소싱 실행 기록 (source, startedAt, fetched, created, up
 - 버전: 섹션마다 생성 시점 본문을 `DraftSection.aiContent`로 남겨 "AI 초안과 비교"(줄 단위 LCS, `lib/diff.ts`). 초안 전체 버전은 M4의 `Draft.version`(다시 만들면 새 버전)
 - 내보내기 (`server/export/`): DOCX(`docx` 패키지, 맑은 고딕, `【확인 필요】`는 노란 형광, "- " 줄은 글머리), MD, PDF는 인쇄용 페이지 `/print/drafts/[id]` → 브라우저 "PDF로 저장"(서버에 Chromium 두지 않음). 확인 필요가 남아 있으면 메뉴에서 알려 준다
 
+### 6.2 지원 현황 (M7-1)
+- 다음 일정·단계 줄 계산은 `src/lib/tracking.ts`(순수, KST 달력 기준) 하나만 쓴다. 문구만 있는 일정에는 D-day가 없다
+- 저장은 `src/server/tracking/store.ts`에서만 하고 모두 `companyId`로 제한한다. 제출 정보·단계·결과를 고칠 때는 `Application.trackingVersion`이 화면을 열었을 때와 같아야 하고, 먼저 올려서 행을 잠근다(거절하면 롤백). 메모는 버전을 보지 않는다
+- `submittedAt`은 제출을 기록할 때만 정한다. 결과·취소를 되돌려도 제출일과 피드백은 남고 `resultAt`만 지운다. `transition()`은 `companyId`가 필수다
+- 이미 낸 지원: 있는 공고는 `recordExisting()`, 없는 공고는 `recordNew()`가 `Announcement.recordOnly=true`로 만든다. 주소가 같은 공고가 있으면 거기에 기록하고, 직접 입력끼리는 공고명·기관·제출일이 모두 같을 때만 중복으로 본다(주소는 기관 홈페이지일 수 있음)
+- `recordOnly`는 공고 목록·집계에서 빼고 제출 전으로 되돌릴 수 없다. `refreshMatches()`와 자동 점수는 `recordOnly`와 제출한 뒤의 공고(`TRACKED`)를 건너뛴다. 점수에 넣는 지원 기록은 제출일순이고, 결과를 기다리는 건의 피드백은 넣지 않는다
+- 보드의 "제출 완료" 열은 `submittedAt`이 최근 60일인 것만 보여 준다(과거 지원을 넣어도 쏟아지지 않게)
+
 ## 7. 알림
 - Slack Incoming Webhook (env `SLACK_WEBHOOK_URL`)
 - 주간 다이제스트 포맷 (팀 요청: 링크·공고·마감만):
@@ -278,7 +293,7 @@ SyncRun            소싱 실행 기록 (source, startedAt, fetched, created, up
 │  │  ├─ (app)/announcements/[id]/     공고 상세
 │  │  ├─ (app)/board/                  초안·리뷰 보드
 │  │  ├─ (app)/applications/[id]/draft 초안 에디터
-│  │  ├─ (app)/history/                지원 이력
+│  │  ├─ (app)/history/                지원 현황 (목록, new, [id])
 │  │  ├─ (app)/company/                회사 프로필
 │  │  └─ api/...
 │  ├─ components/ui/          Button, Chip, ScoreBadge, TimelineBar, Card, Tabs, Sidebar ...
@@ -324,6 +339,7 @@ APP_BASE_URL=
 | **M4** | 첨부 다운로드, 양식 파싱(성공률 측정 후 doc-worker 결정), 섹션별 초안, 확인 필요 표시, 제출 서류 체크리스트 | 실제 공고 1건으로 초안이 섹션별로 생성되고 `【확인 필요】`가 하이라이트된다 |
 | **M5** | 보드(C안 참고), 초안 에디터, 리뷰 코멘트·리뷰어·버전, 내보내기(DOCX/PDF) | 팀원이 리뷰 코멘트를 달고 해결 처리, DOCX로 내보낼 수 있다 |
 | **M6** | 행사. ① 주소·안내문으로 추가, 목록·상세, 상태·참석자·참가 방식 ② 추천, Slack 보고·알림 ③ 기업마당 행사정보 API·부산창업포털 수집, 뉴스레터 행사 옮기기 | ① LIPS 안내문과 컴업 주소로 행사 2건을 저장하고, 안내에 없는 신청 마감은 확인 필요로 보인다 |
+| **M7** | 지원 현황. ① 현황과 일정 ② 제출 서류 ③ 알림 ④ 입력 줄이기 (`APPLICATION-TRACKING.md`). M6의 남은 단계보다 ①을 먼저 만든다 | ① 실제 지원 2건의 단계와 다음 일정이 맞게 보이고, 결과를 되돌려도 제출일이 그대로이며, 과거 등록이 점수 대기가 되지 않는다 |
 
 ## 11. 테스트
 - 단위: 소스 파서(fixtures), 정규화·중복 제거, D-day 계산(KST 기준!), 하드필터, 상태 전이
