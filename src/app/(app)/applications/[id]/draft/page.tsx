@@ -6,27 +6,34 @@ import { AlertCircle, ArrowLeft, Download, FileText, Info, Paperclip } from "luc
 import { PageHeaderSkeleton } from "@/components/layout/PageHeader";
 import { StatusChip } from "@/components/ui/StatusChip";
 import { buttonClass } from "@/components/ui/Button";
-import { StatusButton } from "@/components/announcements/StatusButton";
 import { SectionCard } from "@/components/draft/SectionCard";
 import { RequiredDocs } from "@/components/draft/RequiredDocs";
 import { DraftPoller } from "@/components/draft/DraftPoller";
-import { GenerateMissingButton, StartDraftButton } from "@/components/draft/StartDraftButton";
+import { GenerateMissingButton, RestartDraftButton, StartDraftButton } from "@/components/draft/StartDraftButton";
 import { formatKstRelative } from "@/lib/format";
 import { requireUser } from "@/server/session";
 import { getDraftPage } from "@/server/drafts";
 import { llmConfigured } from "@/server/llm";
 import { TEMPLATE_LABEL, type TemplateType } from "@/server/drafting/templates";
-import { ReviewerPicker } from "@/components/draft/ReviewerPicker";
 import { ExportMenu } from "@/components/draft/ExportMenu";
 import { FormFillSheet, type FillField } from "@/components/draft/FormFillSheet";
 import type { CommentView } from "@/components/draft/CommentThread";
 import { RequestForm } from "@/components/requests/RequestForm";
 import { RequestCard } from "@/components/requests/RequestCard";
-import { toRequestView } from "@/components/requests/view";
+import { dueLabel, toRequestView } from "@/components/requests/view";
 import { applicationRequests, companyMembers } from "@/server/requests";
 import { kstDateString } from "@/lib/kst";
 import { isTracked } from "@/lib/transitions";
 import { SubmitDialog } from "@/components/tracking/SubmitDialog";
+import { DraftMenu } from "@/components/review/DraftMenu";
+import { ReviewBar } from "@/components/review/ReviewBar";
+import { OwnerSelect, ReviewPanel } from "@/components/review/ReviewPanel";
+import { ReviewRequestButton } from "@/components/review/ReviewRequestDialog";
+import { UnsavedProvider } from "@/components/review/Unsaved";
+import { nowHint, reviewerRows } from "@/components/review/view";
+import { prisma } from "@/server/db";
+import { changedAfterApproval, contentHash, latestRound, openComments as countOpenComments, personName } from "@/server/reviewState";
+import { draftCounts, hasVerdict, isPending, phaseLine, reviewPhase } from "@/lib/review";
 
 export default function DraftPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ v?: string }> }) {
   return (
@@ -43,18 +50,17 @@ async function Draft({ params, searchParams }: { params: Promise<{ id: string }>
   const me = await requireUser();
   const { id } = await params;
   const { v } = await searchParams;
-  const data = await getDraftPage(id, v ? Number(v) || undefined : undefined);
+  const data = await getDraftPage(id, me.companyId, v ? Number(v) || undefined : undefined);
   if (!data) notFound();
-  const { app, draft, users } = data;
-  if (app.companyId !== me.companyId) notFound();
-  const [reqs, submitMembers] = await Promise.all([applicationRequests(me, app.id), app.status === "review" ? companyMembers(me.companyId) : []]);
+  const { app, draft } = data;
+  const [reqs, allMembers, round, commentCounts] = await Promise.all([applicationRequests(me, app.id), companyMembers(me.companyId), latestRound(prisma, app.id), countOpenComments([app.id])]);
+  const users = allMembers.map(({ id: userId, name, email }) => ({ id: userId, name, email }));
   const a = app.announcement;
   const llm = llmConfigured();
   const now = new Date();
 
   const sections = draft?.sections ?? [];
-  const done = sections.filter((s) => s.status === "done").length;
-  const checks = sections.reduce((n, s) => n + s.needsCheck.length, 0);
+  const { filled, empty, checks } = draftCounts(sections);
   const working = !!draft && (draft.status === "preparing" || draft.status === "generating" || sections.some((s) => s.status === "generating"));
   const who = (u: { name: string | null; email: string | null } | null) => u?.name ?? u?.email ?? "팀원";
   const commentsOf = (sec: (typeof sections)[number]): CommentView[] =>
@@ -70,10 +76,33 @@ async function Draft({ params, searchParams }: { params: Promise<{ id: string }>
   const fill = draft?.templateSource === "fill";
   const unit = fill ? "칸" : "섹션";
   const members = users.filter((u) => u.id !== me.id);
+
+  // 리뷰: 이전 버전을 볼 때는 결과를 보내거나 요청할 수 없다
+  const latest = !!draft && draft.id === app.drafts[0]?.id;
+  const inReview = app.status === "review";
+  const tracked = isTracked(app.status);
+  const phase = reviewPhase(round, app.drafts[0]?.id ?? null);
+  const active = inReview && latest && !!round && phase !== "outdated";
+  const mineReq = active ? round.requests.find((r) => r.toId === me.id) : undefined;
+  const reviewing = !!mineReq && isPending(mineReq);
+  const pendingPeople = round?.requests.filter(isPending).map((r) => personName(r.to)) ?? [];
+  const changesCount = round?.requests.filter((r) => hasVerdict(r, "changes")).length ?? 0;
+  const owner = users.find((u) => u.id === app.ownerId) ?? null;
+  // 담당자가 아니면 같은 버튼을 보조 모양으로 (대신할 수는 있지만 권하지 않는다)
+  const lead = buttonClass(!inReview || !app.ownerId || app.ownerId === me.id ? "primary" : "soft", "md");
+  const seen = contentHash(sections);
+  const myComments = round ? openComments.filter(({ c }) => c.author.id === me.id && c.createdAt >= round.createdAt).length : 0;
+  const changedAfter = active ? changedAfterApproval(round, sections) : [];
+  const answering = new Set((round && inReview && phase !== "outdated" ? round.requests : []).filter((r) => r.status !== "canceled" && r.status !== "declined").map((r) => r.toId));
+  const submit = { applicationId: app.id, members: users, meId: me.id, today: kstDateString(now) };
+  const canRequest = latest && !working && sections.length > 0 && !tracked && app.status !== "excluded";
+  const nowLine = inReview ? phaseLine(phase, { pending: pendingPeople, changes: changesCount, owner: owner ? personName(owner) : null }) : null;
+  const previousOpen = latest ? (commentCounts.get(app.id)?.previous ?? []) : [];
+
   const requestPanel = (
     <section aria-labelledby="requests-title" className="flex flex-col gap-3">
       <h2 id="requests-title" className="m-0 flex items-center gap-2 text-[15px] font-bold">
-        요청
+        도움 요청
         {reqs.open.length ? <span className="rounded-full bg-chip px-2 text-[12px] leading-[22px] font-semibold text-ink-2">{reqs.open.length}</span> : null}
       </h2>
       {reqs.open.map((r) => (
@@ -82,7 +111,7 @@ async function Draft({ params, searchParams }: { params: Promise<{ id: string }>
       <RequestForm applicationId={app.id} members={members} sections={fill ? [] : sections.map((s) => ({ id: s.id, title: s.title }))} today={kstDateString(now)} />
       {reqs.closed.length ? (
         <details className="text-[13px]">
-          <summary className="cursor-pointer text-ink-3">끝난 요청 {reqs.closed.length}개</summary>
+          <summary className="cursor-pointer text-ink-3">끝난 도움 요청 {reqs.closed.length}개</summary>
           <div className="mt-2 flex flex-col gap-2">
             {reqs.closed.map((r) => (
               <RequestCard key={r.id} r={toRequestView(r, me.id, now)} compact />
@@ -95,7 +124,7 @@ async function Draft({ params, searchParams }: { params: Promise<{ id: string }>
   const source = draft?.templateSource?.startsWith("default:") ? `기본 템플릿(${TEMPLATE_LABEL[draft.templateSource.slice(8) as TemplateType] ?? "기본"})` : draft?.formAttachment ? `양식 ‘${draft.formAttachment.fileName}’` : null;
 
   return (
-    <>
+    <UnsavedProvider>
       <DraftPoller active={working} />
       <Link href={`/announcements/${a.id}`} className="-mb-4 inline-flex w-fit items-center gap-1.5 text-[14px] font-semibold text-ink-2 hover:text-ink">
         <ArrowLeft size={16} strokeWidth={2} aria-hidden="true" />
@@ -116,7 +145,7 @@ async function Draft({ params, searchParams }: { params: Promise<{ id: string }>
           {draft && sections.length ? (
             <div className="flex flex-wrap items-center gap-2 text-[13px]">
               <span className="text-ink-2">
-                {done}/{sections.length} {unit} 완료
+                {filled}/{sections.length} {unit} 채움{empty ? ` · 빈 ${unit} ${empty}` : ""}
               </span>
               {checks ? <span className="rounded-full bg-check-bg px-2.5 py-1 font-semibold text-check-fg">확인 필요 {checks}곳</span> : null}
               {openComments.length ? <span className="rounded-full bg-[var(--status-review-bg)] px-2.5 py-1 font-semibold text-[var(--status-review-fg)]">열린 코멘트 {openComments.length}개</span> : null}
@@ -124,13 +153,30 @@ async function Draft({ params, searchParams }: { params: Promise<{ id: string }>
           ) : null}
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {draft && !working ? <StartDraftButton applicationId={app.id} label="초안 새로 만들기" className={buttonClass("soft", "md")} /> : null}
-          {draft && sections.length ? <ExportMenu draftId={draft.id} checks={checks} hwp={fill} /> : null}
-          {app.status === "drafting" && draft ? <StatusButton applicationId={app.id} to="review" label="리뷰 요청하기" pendingLabel="요청하는 중" className={buttonClass("primary", "md")} /> : null}
-          {app.status === "review" ? (
-            <SubmitDialog applicationId={app.id} members={submitMembers.map(({ id, name, email }) => ({ id, name, email }))} meId={me.id} today={kstDateString(now)} className={buttonClass("primary", "md")} />
+          {draft && !latest ? (
+            <Link href={`/applications/${app.id}/draft`} className={buttonClass("soft", "md")}>
+              최신 버전 보기
+            </Link>
           ) : null}
-          {isTracked(app.status) ? (
+          {draft && latest && !working ? (
+            inReview && round ? (
+              <RestartDraftButton applicationId={app.id} pending={pendingPeople.length} className={buttonClass("soft", "md")} />
+            ) : (
+              <StartDraftButton applicationId={app.id} label="초안 새로 만들기" className={buttonClass("soft", "md")} />
+            )
+          ) : null}
+          {draft && sections.length ? <ExportMenu draftId={draft.id} checks={checks} hwp={fill} /> : null}
+          {canRequest ? (
+            <DraftMenu submit={submit} submitLabel={app.status === "drafting" ? "리뷰 없이 제출" : inReview && phase !== "ready" ? "승인 없이 제출" : null} again={inReview && phase === "ready"} />
+          ) : null}
+          {reviewing || !canRequest ? null : !inReview ? (
+            <ReviewRequestButton applicationId={app.id} label="리뷰 요청하기" className={lead} />
+          ) : phase === "ready" ? (
+            <SubmitDialog {...submit} className={lead} />
+          ) : phase !== "waiting" ? (
+            <ReviewRequestButton applicationId={app.id} label={phase === "unassigned" ? "리뷰 요청하기" : "다시 리뷰 요청"} className={lead} />
+          ) : null}
+          {tracked ? (
             <Link href={`/history/${app.id}`} className={buttonClass("primary", "md")}>
               지원 현황 보기
             </Link>
@@ -209,7 +255,8 @@ async function Draft({ params, searchParams }: { params: Promise<{ id: string }>
                   draftId={draft.id}
                   title={draft.formAttachment?.fileName.replace(/^\s*\d+\.\s*/, "").replace(/\.hwp$/i, "").replace(/^\((.+?)\)\s*(.*)$/, "$2 $1") ?? null}
                   fileName={draft.formAttachment?.fileName ?? null}
-                  fields={sections.map((s): FillField => ({ id: s.id, title: s.title, content: s.content, needsCheck: s.needsCheck, status: s.status, error: s.error, field: s.field as FillField["field"] }))}
+                  fields={sections.map((s): FillField => ({ id: s.id, order: s.order, title: s.title, content: s.content, needsCheck: s.needsCheck, status: s.status, error: s.error, field: s.field as FillField["field"], comments: commentsOf(s) }))}
+                  meId={me.id}
                   working={working}
                 />
               ) : null
@@ -220,15 +267,54 @@ async function Draft({ params, searchParams }: { params: Promise<{ id: string }>
 
           {/* 오른쪽: 서류·첨부·평가 기준 */}
           <aside aria-label="제출 준비" className="flex w-full flex-col gap-6 rounded-xl border border-line bg-surface p-6 xl:sticky xl:top-10">
-            {requestPanel}
+            <section aria-labelledby="now-title" className="flex flex-col gap-3">
+              <h2 id="now-title" className="m-0 text-[15px] font-bold">
+                지금
+              </h2>
+              {latest ? (
+                <div className="flex flex-col gap-1">
+                  {nowLine ? <p className="m-0 text-[14px] font-semibold text-ink">{nowLine}</p> : null}
+                  <p className="m-0 text-[13px] leading-[1.6] text-ink-2">{nowHint({ status: app.status, phase, reviewing, openComments: openComments.length })}</p>
+                </div>
+              ) : (
+                <p className="m-0 text-[13px] leading-[1.6] text-ink-2">이전 버전을 보고 있어요. 리뷰와 제출은 최신 버전에서 해요.</p>
+              )}
+              {changedAfter.length ? (
+                <div className="flex flex-col gap-1 rounded-lg bg-check-bg px-3 py-2 text-[13px] leading-[1.6] text-check-fg">
+                  <span className="font-semibold">승인 뒤 바뀐 곳 {changedAfter.length}</span>
+                  <span>{changedAfter.map((c) => c.title).join(", ")}</span>
+                </div>
+              ) : null}
+              <OwnerSelect applicationId={app.id} ownerId={app.ownerId} members={users.filter((u) => u.id === app.ownerId || !answering.has(u.id))} />
+            </section>
 
             <section aria-labelledby="review-title" className="flex flex-col gap-3 border-t border-line pt-5">
               <h2 id="review-title" className="m-0 text-[15px] font-bold">
-                리뷰
+                리뷰{round ? ` · ${round.number}차` : ""}
               </h2>
-              <ReviewerPicker applicationId={app.id} users={users} selected={app.reviewerIds} />
+              {round ? (
+                <>
+                  <p className="m-0 text-[12px] leading-[1.6] text-ink-3">
+                    {personName(round.requestedBy)}님이 {formatKstRelative(round.createdAt, now)} 요청
+                    {round.dueAt && pendingPeople.length ? ` · ${dueLabel(round.dueAt, now).label}` : ""}
+                    {phase === "outdated" ? " · 이전 초안에서 받은 리뷰" : ""}
+                  </p>
+                  {round.message ? <p className="m-0 rounded-md bg-surface-subtle px-3 py-2 text-[13px] leading-[1.6] whitespace-pre-wrap text-ink-2">{round.message}</p> : null}
+                  <ReviewPanel
+                    applicationId={app.id}
+                    rows={reviewerRows(round, now)}
+                    meId={me.id}
+                    active={active}
+                    candidates={active && (phase === "waiting" || phase === "stalled") ? users.filter((u) => u.id !== me.id && u.id !== app.ownerId && !answering.has(u.id)) : []}
+                    seen={seen}
+                    myComments={myComments}
+                  />
+                </>
+              ) : (
+                <p className="m-0 text-[13px] leading-[1.6] text-ink-3">아직 리뷰를 요청하지 않았어요.</p>
+              )}
               {openComments.length ? (
-                <ul className="m-0 flex list-none flex-col gap-1 p-0">
+                <ul aria-label="열린 코멘트" className="m-0 flex list-none flex-col gap-1 p-0">
                   {openComments.slice(0, 6).map(({ sec, c }) => (
                     <li key={c.id}>
                       <a href={`#sec-${sec.order}`} className="flex flex-col rounded-md px-2 py-1.5 hover:bg-surface-subtle">
@@ -242,10 +328,16 @@ async function Draft({ params, searchParams }: { params: Promise<{ id: string }>
                   {openComments.length > 6 ? <li className="px-2 text-[12px] text-ink-3">외 {openComments.length - 6}개</li> : null}
                 </ul>
               ) : (
-                <p className="m-0 text-[13px] text-ink-3">{sections.some((x) => x.comments.length) ? "열린 코멘트가 없어요" : "섹션 아래에서 코멘트를 달 수 있어요"}</p>
+                <p className="m-0 text-[13px] text-ink-3">{sections.some((x) => x.comments.length) ? "열린 코멘트가 없어요" : `${unit}마다 코멘트를 달 수 있어요`}</p>
               )}
-              {app.status === "drafting" && !app.reviewerIds.length ? <p className="m-0 text-[12px] text-ink-3">리뷰어를 지정하고 리뷰 요청하기를 누르면 Slack으로 알려요.</p> : null}
+              {previousOpen.map((p) => (
+                <Link key={p.version} href={`/applications/${app.id}/draft?v=${p.version}`} className="text-[13px] font-semibold text-accent hover:underline">
+                  v{p.version}에 열린 코멘트 {p.count}개
+                </Link>
+              ))}
             </section>
+
+            <div className="border-t border-line pt-5">{requestPanel}</div>
 
             <div className="border-t border-line pt-5">
               <RequiredDocs applicationId={app.id} docs={app.requiredDocs} />
@@ -320,6 +412,10 @@ async function Draft({ params, searchParams }: { params: Promise<{ id: string }>
           </aside>
         </div>
       )}
-    </>
+
+      {reviewing && !working ? (
+        <ReviewBar requestId={mineReq.id} round={round!.number} due={round!.dueAt ? dueLabel(round!.dueAt, now).label : null} seen={seen} comments={myComments} />
+      ) : null}
+    </UnsavedProvider>
   );
 }

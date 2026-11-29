@@ -9,11 +9,11 @@ import type { AppRow } from "@/server/matches";
 
 const card = "animate-rise flex flex-1 flex-col gap-4 rounded-xl border border-line bg-surface p-6";
 
-/** "마감 임박": 진행 중(초안·리뷰) 중 D-day가 가장 가까운 것 */
-export function UrgentCard({ r, now, reviewers }: { r: AppRow; now: Date; reviewers: { id: string; name: string | null; email: string | null }[] }) {
+/** "마감 임박": 진행 중(초안·리뷰) 중 D-day가 가장 가까운 것. turn은 리뷰 중일 때 누구 차례인지 */
+export function UrgentCard({ r, now, turn }: { r: AppRow; now: Date; turn: { line: string; people: { id: string; name: string | null; email: string | null }[] } | null }) {
   const a = r.announcement;
   const t = timeline(a.applyStart, a.applyEnd, now);
-  const reviewer = reviewers[0];
+  const person = turn?.people[0];
   return (
     <article className={card}>
       <div className="flex items-center justify-between">
@@ -27,13 +27,13 @@ export function UrgentCard({ r, now, reviewers }: { r: AppRow; now: Date; review
         <span className="text-[13px] text-ink-3">{[a.organization, STATUS_STYLE[r.status].label].filter(Boolean).join(" · ")}</span>
       </div>
       <div className="mt-auto flex items-center justify-between gap-3">
-        {reviewer ? (
+        {turn && person ? (
           <div className="flex min-w-0 items-center gap-2">
-            <Avatar name={reviewer.name} email={reviewer.email} />
-            <span className="truncate text-[13px] text-ink-2">{reviewer.name ?? reviewer.email}님이 리뷰하고 있어요</span>
+            <Avatar name={person.name} email={person.email} />
+            <span className="text-[13px] leading-[1.5] text-ink-2">{turn.line}</span>
           </div>
         ) : (
-          <span className="text-[13px] text-ink-2">{r.status === "review" ? "리뷰어를 아직 정하지 않았어요" : "초안을 쓰고 있어요"}</span>
+          <span className="text-[13px] text-ink-2">{turn?.line ?? "초안을 쓰고 있어요"}</span>
         )}
         <Link href={`/announcements/${a.id}`} className="flex-none text-[13px] font-semibold text-accent hover:text-accent-hover">
           열기

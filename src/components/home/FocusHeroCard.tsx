@@ -66,7 +66,7 @@ export function FocusHeroCard({ r, now, progress }: { r: AppRow; now: Date; prog
         ) : null}
         {progress && progress.total ? (
           <span className="text-[14px] font-medium">
-            사업계획서 초안 {progress.done}/{progress.total} 섹션 완료
+            사업계획서 초안 {progress.done}/{progress.total} 채움
           </span>
         ) : null}
       </div>

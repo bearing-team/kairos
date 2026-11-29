@@ -75,7 +75,7 @@ async function HomeContent({ searchParams }: { searchParams: Promise<SP> }) {
               {d.hero ? <FocusHeroCard r={d.hero} now={now} progress={heroProgress} /> : null}
               {hasSide ? (
                 <div className={`flex min-w-0 flex-col gap-5 ${d.hero ? "flex-[1_1_300px]" : "flex-1 md:flex-row"}`}>
-                  {d.urgent ? <UrgentCard r={d.urgent} now={now} reviewers={d.reviewers} /> : null}
+                  {d.urgent ? <UrgentCard r={d.urgent} now={now} turn={d.urgentTurn} /> : null}
                   {d.fresh ? <NewMatchCard r={d.fresh} now={now} /> : null}
                 </div>
               ) : null}

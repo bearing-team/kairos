@@ -134,7 +134,8 @@ export async function submitDone(applicationId: string, fd: FormData): Promise<T
   const me = await requireUser();
   const p = parse(SubmissionSchema, fd);
   if (!p.ok) return p.state;
-  const r = await submitApplication(me, String(applicationId), p.data);
+  const reason = String(fd.get("reason") ?? "").trim().slice(0, 300) || null;
+  const r = await submitApplication(me, String(applicationId), p.data, reason);
   if (!r.ok) return r;
   revalidatePath("/", "layout");
   redirect(`/history/${r.id}`);

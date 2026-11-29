@@ -3,6 +3,8 @@ import { prisma } from "@/server/db";
 import { getCompany } from "@/server/company";
 import { openAnnouncementWhere } from "@/server/matches";
 import { draftProgress } from "@/server/drafts";
+import { openComments, reviewStates, reviewTurn } from "@/server/reviewState";
+import type { ReviewPhase } from "@/lib/review";
 import { ddayLabel, timeline, type Timeline } from "@/lib/dday";
 import { kstYmd } from "@/lib/kst";
 import type { ApplicationStatus } from "@/lib/status";
@@ -29,7 +31,13 @@ export type BoardCard = {
   /** 기관 뒤에 붙는 상태: "결과 대기" / "선정" / "미선정" */
   outcome: string | null;
   progress: { done: number; total: number } | null;
+  /** 최신 버전의 열린 코멘트 */
   openComments: number;
+  /** 이전 버전에 남은 열린 코멘트 */
+  previousComments: number;
+  /** 리뷰 열: 지금 단계와 누구 차례인지 */
+  review: { phase: ReviewPhase; line: string } | null;
+  /** 지금 차례인 사람 */
   people: { id: string; name: string | null; email: string | null }[];
 };
 
@@ -41,7 +49,6 @@ const select = {
   id: true,
   status: true,
   ownerId: true,
-  reviewerIds: true,
   submittedAt: true,
   statusChangedAt: true,
   match: { select: { score: true } },
@@ -74,36 +81,22 @@ export async function getBoard(now = new Date()) {
       orderBy: { submittedAt: "desc" },
       select,
     }),
-    prisma.user.findMany({ select: { id: true, name: true, email: true } }),
+    prisma.user.findMany({ where: { companyId: company.id }, select: { id: true, name: true, email: true } }),
     countSubmittedThisMonth(company.id, now),
   ]);
   const recommended = [...interested, ...rest.slice(0, Math.max(0, RECOMMENDED_LIMIT - interested.length))];
 
   const inProgress = [...drafting, ...review];
-  const progress = await draftProgress(inProgress.map((a) => a.id));
-  const comments = inProgress.length
-    ? await prisma.reviewComment.groupBy({
-        by: ["sectionId"],
-        where: { resolvedAt: null, section: { draft: { applicationId: { in: inProgress.map((a) => a.id) } } } },
-        _count: true,
-      })
-    : [];
-  // 섹션 → 진행 id (최신 버전만 세면 좋지만, 열린 코멘트는 이전 버전 것도 알려 준다)
-  const sectionApp = comments.length
-    ? new Map(
-        (await prisma.draftSection.findMany({ where: { id: { in: comments.map((c) => c.sectionId) } }, select: { id: true, draft: { select: { applicationId: true } } } })).map((s) => [s.id, s.draft.applicationId]),
-      )
-    : new Map<string, string>();
-  const openByApp = new Map<string, number>();
-  for (const c of comments) {
-    const appId = sectionApp.get(c.sectionId);
-    if (appId) openByApp.set(appId, (openByApp.get(appId) ?? 0) + c._count);
-  }
+  const ids = inProgress.map((a) => a.id);
+  const [progress, comments, reviews] = await Promise.all([draftProgress(ids), openComments(ids), reviewStates(review.map((a) => a.id))]);
 
   const card = (a: Prisma.ApplicationGetPayload<{ select: typeof select }>): BoardCard => {
     const t = timeline(a.announcement.applyStart, a.announcement.applyEnd, now);
     const p = progress.get(a.id);
-    const ids = a.status === "review" && a.reviewerIds.length ? a.reviewerIds : a.ownerId ? [a.ownerId] : [];
+    const state = reviews.get(a.id);
+    const turn = state ? reviewTurn(state) : null;
+    const owner = users.find((u) => u.id === a.ownerId);
+    const c = comments.get(a.id);
     return {
       id: a.id,
       status: a.status,
@@ -119,8 +112,10 @@ export async function getBoard(now = new Date()) {
           : ddayLabel(t),
       outcome: a.status === "submitted" ? "결과 대기" : a.status === "result_pass" ? "선정" : a.status === "result_fail" ? "미선정" : null,
       progress: p && p.total ? { done: p.done, total: p.total } : null,
-      openComments: openByApp.get(a.id) ?? 0,
-      people: ids.map((id) => users.find((u) => u.id === id)).filter((u): u is NonNullable<typeof u> => !!u),
+      openComments: c?.current ?? 0,
+      previousComments: c?.previous.reduce((n, p) => n + p.count, 0) ?? 0,
+      review: state && turn ? { phase: state.phase, line: turn.line } : null,
+      people: turn ? turn.people : owner ? [owner] : [],
     };
   };
 

@@ -3,14 +3,15 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireUser } from "@/server/session";
-import { createRequest, updateRequest } from "@/server/requests";
-import { isRequestKind } from "@/lib/requests";
+import { createRequest, isReviewRequest, updateRequest } from "@/server/requests";
+import { declineReview } from "@/server/reviews";
+import { isHelpKind } from "@/lib/requests";
 
 export type RequestActionState = { ok: boolean; message: string; errors?: Record<string, string> } | null;
 
 const SendSchema = z.object({
   toId: z.string().min(1, "받는 사람을 골라 주세요"),
-  kind: z.string().refine(isRequestKind, "요청 종류를 골라 주세요"),
+  kind: z.string().refine(isHelpKind, "요청 종류를 골라 주세요"),
   sectionId: z.string().optional(),
   message: z.string().trim().min(1, "무엇을 부탁하는지 한 줄 남겨 주세요").max(2000, "2000자까지 쓸 수 있어요"),
   due: z.string().optional(),
@@ -47,7 +48,8 @@ export async function sendRequest(applicationId: string, _prev: RequestActionSta
 export async function respondRequest(id: string, action: "done" | "declined" | "canceled" | "reopen", reply?: string): Promise<RequestActionState> {
   const me = await requireUser();
   const text = reply?.trim().slice(0, 1000) || null;
-  const r = await updateRequest(me, id, action, text);
+  // 리뷰 요청은 거절만 여기서 한다 (결과는 초안 화면의 리뷰 바에서)
+  const r = action === "declined" && (await isReviewRequest(me, id)) ? await declineReview(me, id, text) : await updateRequest(me, id, action, text);
   if (!r.ok) return { ok: false, message: r.message };
   revalidatePath("/", "layout");
   return { ok: true, message: { done: "완료로 표시했어요", declined: "거절했어요", canceled: "요청을 취소했어요", reopen: "다시 열었어요" }[action] };

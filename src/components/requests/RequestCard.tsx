@@ -6,6 +6,7 @@ import { ArrowRight, CalendarClock } from "lucide-react";
 import { respondRequest } from "@/app/(app)/requests/actions";
 import { Avatar } from "@/components/ui/Avatar";
 import { REQUEST_KIND, REQUEST_STATUS } from "@/lib/requests";
+import { VERDICT_LABEL } from "@/lib/review";
 import type { RequestView } from "./view";
 
 const KIND_TONE = {
@@ -47,8 +48,10 @@ export function RequestCard({ r, compact = false }: { r: RequestView; compact?: 
   return (
     <article className={`flex flex-col gap-3 ${compact ? "rounded-lg bg-surface-subtle p-3" : "rounded-xl border border-line bg-surface p-5"} ${pending ? "opacity-60" : ""}`}>
       <div className="flex flex-wrap items-center gap-2 text-[12px]">
-        <span className={`rounded-full px-2.5 py-1 font-semibold ${KIND_TONE[r.kind]}`}>{REQUEST_KIND[r.kind].label}</span>
-        {r.status !== "open" ? <span className={`font-semibold ${STATUS_TONE[st.tone]}`}>{st.label}</span> : null}
+        <span className={`rounded-full px-2.5 py-1 font-semibold ${KIND_TONE[r.kind]}`}>{r.round ? `${r.round}차 리뷰` : REQUEST_KIND[r.kind].label}</span>
+        {r.status !== "open" ? (
+          <span className={`font-semibold ${r.verdict === "changes" ? "text-[var(--status-review-fg)]" : STATUS_TONE[st.tone]}`}>{r.verdict ? VERDICT_LABEL[r.verdict] : st.label}</span>
+        ) : null}
         {r.due ? (
           <span className={`inline-flex items-center gap-1 font-semibold ${r.due.urgent ? "text-urgent-text" : "text-ink-2"}`}>
             <CalendarClock size={13} strokeWidth={2.2} aria-hidden="true" />
@@ -128,20 +131,27 @@ export function RequestCard({ r, compact = false }: { r: RequestView; compact?: 
         <div className="flex flex-wrap gap-2">
           {r.status === "open" && r.role === "to" ? (
             <>
-              <button type="button" disabled={pending} onClick={() => setMode("done")} className="h-8 rounded-full bg-accent-soft px-3.5 text-[13px] font-semibold text-accent hover:bg-accent-soft-2">
-                완료
-              </button>
+              {r.round ? (
+                <Link href={r.href} className="inline-flex h-8 items-center rounded-full bg-accent-soft px-3.5 text-[13px] font-semibold text-accent hover:bg-accent-soft-2">
+                  리뷰하기
+                </Link>
+              ) : (
+                <button type="button" disabled={pending} onClick={() => setMode("done")} className="h-8 rounded-full bg-accent-soft px-3.5 text-[13px] font-semibold text-accent hover:bg-accent-soft-2">
+                  완료
+                </button>
+              )}
               <button type="button" disabled={pending} onClick={() => setMode("declined")} className="h-8 rounded-full px-3 text-[13px] font-semibold text-ink-2 hover:bg-surface-sunken">
                 거절
               </button>
             </>
           ) : null}
-          {r.status === "open" && r.role === "from" ? (
+          {/* 리뷰 취소·결과 바꾸기는 초안 화면에서 */}
+          {r.status === "open" && r.role === "from" && !r.round ? (
             <button type="button" disabled={pending} onClick={() => act("canceled")} className="h-8 rounded-full px-3 text-[13px] font-semibold text-ink-2 hover:bg-surface-sunken">
               요청 취소
             </button>
           ) : null}
-          {r.status !== "open" && r.role !== "other" ? (
+          {r.status !== "open" && r.role !== "other" && !r.round ? (
             <button type="button" disabled={pending} onClick={() => act("reopen")} className="h-8 rounded-full px-3 text-[13px] font-semibold text-ink-2 hover:bg-surface-sunken">
               다시 열기
             </button>

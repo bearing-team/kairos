@@ -17,9 +17,9 @@ export default function PrintPage({ params }: { params: Promise<{ id: string }> 
 
 async function Doc({ params }: { params: Promise<{ id: string }> }) {
   await connection();
-  await requireUser();
+  const me = await requireUser();
   const { id } = await params;
-  const d = await loadExportDoc(id);
+  const d = await loadExportDoc(id, me.companyId);
   if (!d) notFound();
   return (
     <main className="mx-auto max-w-[760px] bg-white px-6 py-10 text-ink print:max-w-none print:p-0">

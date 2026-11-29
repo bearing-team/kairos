@@ -41,20 +41,23 @@ export function FormDialog({
         {trigger}
       </button>
       {open ? (
-        <Dialog title={title} description={description} action={action} submitLabel={submitLabel} tone={tone} onClose={() => setOpen(false)}>
+        <OpenFormDialog title={title} description={description} action={action} submitLabel={submitLabel} tone={tone} onClose={() => setOpen(false)}>
           {children}
-        </Dialog>
+        </OpenFormDialog>
       ) : null}
     </>
   );
 }
 
-function Dialog({
+/** 버튼 없이 여는 창 (보드로 옮길 때, 팝오버 메뉴에서 열 때). 화면에 그리면 열리고, 저장하거나 닫으면 onClose */
+export function OpenFormDialog({
   title,
   description,
   action,
   submitLabel,
-  tone,
+  pendingLabel = "저장하는 중",
+  tone = "primary",
+  disabled = false,
   onClose,
   children,
 }: {
@@ -62,9 +65,12 @@ function Dialog({
   description?: string;
   action: (fd: FormData) => Promise<TrackingState>;
   submitLabel: string;
-  tone: "primary" | "ink";
+  pendingLabel?: string;
+  tone?: "primary" | "ink";
+  /** 저장 버튼을 막는다 (이유는 children에서 보여 준다) */
+  disabled?: boolean;
   onClose: () => void;
-  children: (errors: Errors) => ReactNode;
+  children?: (errors: Errors) => ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const [state, run, pending] = useActionState<TrackingState | null, FormData>(async (_prev, fd) => {
@@ -101,7 +107,7 @@ function Dialog({
             <X size={18} strokeWidth={2} aria-hidden="true" />
           </button>
         </div>
-        {children(state?.errors ?? {})}
+        {children?.(state?.errors ?? {})}
         {state && !state.ok && state.message ? (
           <p role="alert" className="m-0 text-[13px] text-urgent-text">
             {state.message}
@@ -111,8 +117,8 @@ function Dialog({
           <button type="button" onClick={onClose} className={buttonClass("soft", "md")}>
             취소
           </button>
-          <button type="submit" disabled={pending} className={buttonClass(tone, "md")}>
-            {pending ? "저장하는 중" : submitLabel}
+          <button type="submit" disabled={pending || disabled} className={buttonClass(tone, "md")}>
+            {pending ? pendingLabel : submitLabel}
           </button>
         </div>
       </form>

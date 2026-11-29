@@ -5,7 +5,8 @@ const NEXT: Record<ApplicationStatus, ApplicationStatus[]> = {
   new: ["interested", "triage", "drafting"],
   triage: ["interested", "drafting"],
   interested: ["drafting", "triage"], // triage = 관심 해제
-  drafting: ["review", "interested", "triage"],
+  // review는 리뷰 요청(src/server/reviews.ts)으로만, submitted는 "리뷰 없이 제출"(사유 필수)
+  drafting: ["review", "submitted", "interested", "triage"],
   review: ["submitted", "drafting"],
   submitted: ["result_pass", "result_fail", "withdrawn", "review"],
   result_pass: ["submitted", "withdrawn"],
@@ -28,6 +29,7 @@ export function checkTransition(from: ApplicationStatus, to: ApplicationStatus, 
   if (!allowedNext(from).includes(to)) return { ok: false, error: "이 단계에서는 그 상태로 바꿀 수 없어요" };
   if (to === "excluded" && !reason?.trim()) return { ok: false, error: "제외 사유를 적어 주세요" };
   if (to === "withdrawn" && !reason?.trim()) return { ok: false, error: "취소·포기한 이유를 적어 주세요" };
+  if (from === "drafting" && to === "submitted" && !reason?.trim()) return { ok: false, error: "리뷰 없이 제출하는 이유를 적어 주세요" };
   return { ok: true };
 }
 
