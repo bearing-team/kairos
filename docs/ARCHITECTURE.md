@@ -98,7 +98,11 @@ ApplicationStep    제출한 뒤의 단계 (최종 결과는 단계가 아니라
   applicationId, order, kind(document|presentation|site|agreement|other), label,
   eventDate?, eventTime?, eventText?, place?, url?, resultDate?, resultText?,
   state(pending|passed|failed|done|canceled), attendeeIds[], memo?
-TrackingLog        일정·제출 정보 변경과 메모 (상태 변경은 ApplicationEvent)
+SubmissionFile     제출한 파일과 초안 사본
+  applicationId, origin(submitted|draft_copy), stepId?, requiredDocId?, draftId?,
+  replacesId?(이전 파일), fileName, fileKey(무작위), size, sha256, uploadedById?,
+  uploadedAt?(없으면 올리는 중), removedAt?(목록에서 뺌, 파일은 남음)
+TrackingLog        일정·제출 정보·파일 변경과 메모 (상태 변경은 ApplicationEvent)
 
 Draft              초안 (Application당 여러 버전)
   applicationId, version, templateSource(form|default:<type>),
@@ -256,13 +260,16 @@ SyncRun            소싱 실행 기록 (source, startedAt, fetched, created, up
 - 버전: 섹션마다 생성 시점 본문을 `DraftSection.aiContent`로 남겨 "AI 초안과 비교"(줄 단위 LCS, `lib/diff.ts`). 초안 전체 버전은 M4의 `Draft.version`(다시 만들면 새 버전)
 - 내보내기 (`server/export/`): DOCX(`docx` 패키지, 맑은 고딕, `【확인 필요】`는 노란 형광, "- " 줄은 글머리), MD, PDF는 인쇄용 페이지 `/print/drafts/[id]` → 브라우저 "PDF로 저장"(서버에 Chromium 두지 않음). 확인 필요가 남아 있으면 메뉴에서 알려 준다
 
-### 6.2 지원 현황 (M7-1)
+### 6.2 지원 현황 (M7-1·2)
 - 다음 일정·단계 줄 계산은 `src/lib/tracking.ts`(순수, KST 달력 기준) 하나만 쓴다. 문구만 있는 일정에는 D-day가 없다
-- 저장은 `src/server/tracking/store.ts`에서만 하고 모두 `companyId`로 제한한다. 제출 정보·단계·결과를 고칠 때는 `Application.trackingVersion`이 화면을 열었을 때와 같아야 하고, 먼저 올려서 행을 잠근다(거절하면 롤백). 메모는 버전을 보지 않는다
+- 저장은 `src/server/tracking/store.ts`(파일은 `files.ts`)에서만 하고 모두 `companyId`로 제한한다. 제출 정보·단계·결과를 고칠 때는 `Application.trackingVersion`이 화면을 열었을 때와 같아야 하고, 먼저 올려서 행을 잠근다(거절하면 롤백). 메모는 버전을 보지 않는다
 - `submittedAt`은 제출을 기록할 때만 정한다. 결과·취소를 되돌려도 제출일과 피드백은 남고 `resultAt`만 지운다. `transition()`은 `companyId`가 필수다
 - 이미 낸 지원: 있는 공고는 `recordExisting()`, 없는 공고는 `recordNew()`가 `Announcement.recordOnly=true`로 만든다. 주소가 같은 공고가 있으면 거기에 기록하고, 직접 입력끼리는 공고명·기관·제출일이 모두 같을 때만 중복으로 본다(주소는 기관 홈페이지일 수 있음)
 - `recordOnly`는 공고 목록·집계에서 빼고 제출 전으로 되돌릴 수 없다. `refreshMatches()`와 자동 점수는 `recordOnly`와 제출한 뒤의 공고(`TRACKED`)를 건너뛴다. 점수에 넣는 지원 기록은 제출일순이고, 결과를 기다리는 건의 피드백은 넣지 않는다
 - 보드의 "제출 완료" 열은 `submittedAt`이 최근 60일인 것만 보여 준다(과거 지원을 넣어도 쏟아지지 않게)
+- 제출 파일 올리기: `startUpload()`(행 + 올릴 주소) → 브라우저가 PUT → `finishUpload()`(크기·SHA-256 확인 → `uploadedAt`, 두 번 불러도 안전). S3는 서명 주소(올리기 10분, 받기 60초)로 브라우저와 직접 주고받고 `x-amz-checksum-sha256`을 서명 헤더에 넣는다(Amplify 응답 5.72MB 제한). 로컬은 `/api/submission-files/[id]`의 PUT·GET. 버킷 CORS는 `AppBaseUrl`만 허용
+- 받기 `/api/submission-files/[id]`: 같은 회사인지 확인한 뒤 S3면 302, 로컬이면 파일을 첨부로 보낸다. 키는 `submissions/<무작위>.<확장자>`이고 앱은 저장된 파일을 지우지 않는다
+- 올리기·초안 사본(`keepDraftCopy()`)은 추가만 하므로 버전을 보지 않고 Application 행을 `FOR UPDATE`로 잠근다. 고치기·빼기·다시 넣기는 `edit()`으로 버전을 확인한다. 형식·크기·이전 파일 묶기는 `src/lib/submissionFiles.ts`(순수)
 
 ## 7. 알림
 - Slack Incoming Webhook (env `SLACK_WEBHOOK_URL`)

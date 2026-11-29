@@ -30,6 +30,7 @@ model User {
   applicationEvents ApplicationEvent[]
   eventLogs         EventLog[]
   trackingLogs      TrackingLog[]
+  submissionFiles   SubmissionFile[]
   drafts            Draft[]
   comments          ReviewComment[]    @relation("CommentAuthor")
   resolvedComments  ReviewComment[]    @relation("CommentResolver")
@@ -343,6 +344,7 @@ model Application {
   workRequests    WorkRequest[]
   steps           ApplicationStep[]
   trackingLogs    TrackingLog[]
+  files           SubmissionFile[]
   createdAt       DateTime           @default(now())
   updatedAt       DateTime           @updatedAt
 
@@ -434,6 +436,7 @@ model Draft {
   createdById        String?
   createdBy          User?          @relation(fields: [createdById], references: [id], onDelete: SetNull)
   sections           DraftSection[]
+  copies             SubmissionFile[]
   createdAt          DateTime       @default(now())
   updatedAt          DateTime       @updatedAt
 
@@ -493,6 +496,7 @@ model RequiredDoc {
   status        RequiredDocStatus @default(missing)
   source        String            @default("announcement")
   order         Int               @default(0)
+  files         SubmissionFile[]
   createdAt     DateTime          @default(now())
   updatedAt     DateTime          @updatedAt
 
@@ -709,6 +713,7 @@ model ApplicationStep {
   state         StepState   @default(pending)
   attendeeIds   String[]
   memo          String?
+  files         SubmissionFile[]
   createdAt     DateTime    @default(now())
   updatedAt     DateTime    @updatedAt
 
@@ -729,6 +734,39 @@ model TrackingLog {
   userId        String?
   user          User?           @relation(fields: [userId], references: [id], onDelete: SetNull)
   createdAt     DateTime        @default(now())
+
+  @@index([applicationId, createdAt])
+}
+
+enum SubmissionFileOrigin {
+  submitted // 사람이 올린, 실제로 낸 파일
+  draft_copy // 초안을 그 시점 그대로 보관한 사본 (제출본으로 세지 않는다)
+}
+
+/// 제출한 파일. 저장된 내용은 바꾸거나 지우지 않는다 (다시 내면 새 행 + replacesId). src/server/tracking/files.ts에서만 바꾼다
+model SubmissionFile {
+  id            String               @id @default(cuid())
+  applicationId String
+  application   Application          @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  origin        SubmissionFileOrigin
+  stepId        String? // 없으면 처음 제출할 때 낸 파일
+  step          ApplicationStep?     @relation(fields: [stepId], references: [id], onDelete: SetNull)
+  requiredDocId String?
+  requiredDoc   RequiredDoc?         @relation(fields: [requiredDocId], references: [id], onDelete: SetNull)
+  draftId       String? // 초안 사본일 때
+  draft         Draft?               @relation(fields: [draftId], references: [id], onDelete: SetNull)
+  replacesId    String? // 이 파일로 바뀐 이전 파일
+  replaces      SubmissionFile?      @relation("Replaces", fields: [replacesId], references: [id], onDelete: SetNull)
+  replacedBy    SubmissionFile[]     @relation("Replaces")
+  fileName      String
+  fileKey       String               @unique // submissions/<무작위>.<확장자>
+  size          Int
+  sha256        String
+  uploadedById  String?
+  uploadedBy    User?                @relation(fields: [uploadedById], references: [id], onDelete: SetNull)
+  uploadedAt    DateTime? // 저장소에 올라간 걸 확인한 시각. null이면 올리는 중이거나 그만둔 것 (화면에 안 보임)
+  removedAt     DateTime? // 목록에서 뺀 시각 (저장된 파일은 남는다)
+  createdAt     DateTime             @default(now())
 
   @@index([applicationId, createdAt])
 }

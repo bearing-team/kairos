@@ -1,5 +1,5 @@
 # Kairos AWS 리소스 (웹은 Amplify Hosting, 이 스택은 그 밖의 것)
-#   - S3 버킷: 공고 첨부·양식 (웹·워커 같이)
+#   - S3 버킷: 공고 첨부·양식 (웹·워커 같이), 제출 파일 (브라우저가 서명 주소로 직접 올리고 받음)
 #   - ECR + ECS Fargate: pg-boss 워커 1개
 #   - IAM: 워커 작업 역할, Amplify SSR 컴퓨트 역할(S3), GitHub Actions 배포 역할(OIDC)
 # 비밀값은 여기 적지 않는다 (공개 저장소). SSM Parameter Store(SecureString)에 먼저 넣는다 → docs/DEPLOY.md
@@ -23,7 +23,8 @@ Parameters:
   AppBaseUrl:
     Type: String
     Default: ""
-    Description: Slack 메시지 속 링크용 웹 주소 (예 https://main.xxxx.amplifyapp.com)
+    AllowedPattern: ^(https://[^/]+)?$
+    Description: 웹 주소 (예 https://main.xxxx.amplifyapp.com, 끝에 / 없이). Slack 링크와 제출 파일 업로드 허용(S3 CORS)에 쓴다. 비우면 업로드가 막힌다
   SsmPrefix:
     Type: String
     Default: /kairos
@@ -43,6 +44,7 @@ Parameters:
 
 Conditions:
   CreateOidc: !Equals [!Ref CreateGitHubOidcProvider, "true"]
+  HasAppBaseUrl: !Not [!Equals [!Ref AppBaseUrl, ""]]
 
 Resources:
   FilesBucket:
@@ -60,6 +62,15 @@ Resources:
         RestrictPublicBuckets: true
       OwnershipControls:
         Rules: [{ ObjectOwnership: BucketOwnerEnforced }]
+      # 제출 파일: 브라우저가 서명 주소로 바로 올린다 (받기는 링크 이동이라 CORS가 필요 없음)
+      CorsConfiguration: !If
+        - HasAppBaseUrl
+        - CorsRules:
+            - AllowedOrigins: [!Ref AppBaseUrl]
+              AllowedMethods: [PUT]
+              AllowedHeaders: [content-type, x-amz-checksum-sha256]
+              MaxAge: 3000
+        - !Ref AWS::NoValue
 
   FilesAccessPolicy:
     Type: AWS::IAM::ManagedPolicy

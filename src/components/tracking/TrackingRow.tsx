@@ -38,7 +38,7 @@ export function TrackingRow({ a }: { a: TrackingRowData }) {
             <StatusChip status={a.status} className="flex-none md:hidden" />
           </div>
           <span className="text-[13px] leading-[1.5] text-ink-3">
-            {[a.announcement.organization ?? a.announcement.executingOrg, a.submittedAt ? `${kstDateString(a.submittedAt).replaceAll("-", ".")} 제출` : "제출일 확인 필요"].filter(Boolean).join(" · ")}
+            {[a.announcement.organization ?? a.announcement.executingOrg, a.submittedAt ? `${kstDateString(a.submittedAt).replaceAll("-", ".")} 제출` : "제출일 확인 필요", a.fileCount ? `파일 ${a.fileCount}개` : null].filter(Boolean).join(" · ")}
           </span>
         </div>
         <div className="flex w-full min-w-0 flex-col gap-1.5 text-[12px] leading-[1.4] md:w-auto md:flex-[2] md:basis-[280px]">

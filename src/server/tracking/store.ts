@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { Prisma } from "@/generated/prisma/client";
 import { kstDateString, kstDayStart } from "@/lib/kst";
 import type { ApplicationStatus } from "@/lib/status";
+import { groupFiles } from "@/lib/submissionFiles";
 import { allowedStepStates, finalDateChangeText, hasEvent, isEvaluation, scheduleItems, STEP_KIND_LABEL, STEP_STATE_LABEL, stepChangeText, type StepKind, type StepState } from "@/lib/tracking";
 import { checkRecordSubmission, isTracked, TRACKED } from "@/lib/transitions";
 import { transition, type ResultInput, type SubmissionInput } from "@/server/applications";
@@ -16,16 +17,16 @@ import { normalizeTitle } from "@/server/sources/text";
 
 export type TrackingResult = { ok: true; id: string } | { ok: false; message: string; errors?: Record<string, string>; existingId?: string };
 
-const NOT_FOUND: TrackingResult = { ok: false, message: "지원을 찾지 못했어요" };
+export const NOT_FOUND: TrackingResult = { ok: false, message: "지원을 찾지 못했어요" };
 const CONFLICT: TrackingResult = { ok: false, message: "그 사이 내용이 바뀌었어요. 새로고침한 뒤 다시 해 주세요" };
 const MAX_STEPS = 20;
 
-class Refused extends Error {
+export class Refused extends Error {
   constructor(readonly result: TrackingResult) {
     super("refused");
   }
 }
-const refuse = (message: string, errors?: Record<string, string>): never => {
+export const refuse = (message: string, errors?: Record<string, string>): never => {
   throw new Refused({ ok: false, message, errors });
 };
 
@@ -44,6 +45,7 @@ const listSelect = {
   finalResultText: true,
   announcement: { select: { title: true, organization: true, executingOrg: true } },
   steps: { orderBy: stepOrder },
+  files: { where: { origin: "submitted", uploadedAt: { not: null } }, select: { id: true, replacesId: true, removedAt: true } },
 } satisfies Prisma.ApplicationSelect;
 
 /** 회사의 제출한 지원 전부. "챙길 일정"은 탭·검색과 상관없이 전체에서, rows는 탭·검색 결과 */
@@ -53,7 +55,7 @@ export async function listTracking(me: CurrentUser, tab: TrackingTab, q: string,
     orderBy: [{ submittedAt: { sort: "desc", nulls: "last" } }, { createdAt: "desc" }],
     select: listSelect,
   });
-  const all = apps.map((a) => ({ ...a, schedule: scheduleItems(a, now) }));
+  const all = apps.map((a) => ({ ...a, schedule: scheduleItems(a, now), fileCount: groupFiles(a.files).current.length }));
   const needle = q.trim().toLowerCase();
   const found = needle ? all.filter((a) => [a.announcement.title, a.announcement.organization, a.announcement.executingOrg].some((v) => v?.toLowerCase().includes(needle))) : all;
   const inTab = (t: TrackingTab) => found.filter((a) => TAB_STATUSES[t].includes(a.status));
@@ -76,7 +78,9 @@ export function getTracking(me: CurrentUser, id: string) {
       steps: { orderBy: stepOrder },
       events: { orderBy: { createdAt: "desc" }, take: 50, include: { user: { select: { name: true, email: true } } } },
       trackingLogs: { orderBy: { createdAt: "desc" }, take: 100, include: { user: { select: { name: true, email: true } } } },
-      _count: { select: { drafts: true } },
+      files: { where: { uploadedAt: { not: null } }, orderBy: { uploadedAt: "asc" }, include: { uploadedBy: { select: { name: true, email: true } }, draft: { select: { version: true } } } },
+      requiredDocs: { orderBy: [{ order: "asc" }, { createdAt: "asc" }], select: { id: true, name: true, status: true } },
+      drafts: { orderBy: { version: "desc" }, select: { id: true, version: true, status: true } },
     },
   });
 }
@@ -203,7 +207,7 @@ type EditApp = Prisma.ApplicationGetPayload<{ include: typeof editInclude }>;
  * 모든 수정의 공통 틀: 내 회사의 제출한 지원인지 + version 확인 → fn → 기록(fn이 준 문구).
  * version을 먼저 올려 행을 잠그므로 동시에 들어온 수정은 하나만 저장된다
  */
-async function edit(me: CurrentUser, id: string, version: number, fn: (tx: Prisma.TransactionClient, app: EditApp) => Promise<string | null>): Promise<TrackingResult> {
+export async function edit(me: CurrentUser, id: string, version: number, fn: (tx: Prisma.TransactionClient, app: EditApp) => Promise<string | null>): Promise<TrackingResult> {
   try {
     return await prisma.$transaction(async (tx): Promise<TrackingResult> => {
       const n = await tx.application.updateMany({
@@ -317,6 +321,8 @@ export function moveStep(me: CurrentUser, id: string, version: number, stepId: s
 export function deleteStep(me: CurrentUser, id: string, version: number, stepId: string): Promise<TrackingResult> {
   return edit(me, id, version, async (tx, app) => {
     const step = app.steps.find((s) => s.id === stepId) ?? refuse("단계를 찾지 못했어요");
+    // 단계를 지우면 파일이 "처음 제출" 때 낸 것처럼 보이게 된다
+    if (await tx.submissionFile.count({ where: { stepId, uploadedAt: { not: null }, removedAt: null } })) refuse("이 단계에 낸 파일이 있어요. 파일을 다른 단계로 옮기거나 목록에서 뺀 뒤 지워 주세요");
     await tx.applicationStep.delete({ where: { id: stepId } });
     return `단계 삭제: ${step.label}`;
   });

@@ -6,7 +6,7 @@
 | --- | --- | --- |
 | Amplify Hosting | Next.js 화면·API (서버리스 컴퓨트) | `amplify.yml`, `scripts/amplify-bundle.mjs` |
 | ECS Fargate `kairos-worker` | pg-boss 워커 1개: 일정 작업(소싱·점수·Slack) + 웹이 맡긴 응답 뒤 작업(초안·점수·게시판 확인·리뷰 요청) | `infra/aws/kairos.yml`, `Dockerfile.worker` |
-| S3 버킷 | 공고 첨부·양식 파일 (`attachments/`) | `infra/aws/kairos.yml` |
+| S3 버킷 | 공고 첨부·양식 파일(`attachments/`), 제출 파일(`attachments/submissions/`, 브라우저가 서명 주소로 직접 올리고 받음) | `infra/aws/kairos.yml` |
 | Neon Postgres | DB | 콘솔에서 만든다 |
 | GitHub Actions `worker` | main 푸시 → 워커 이미지 ECR → 서비스 재배포 | `.github/workflows/worker.yml` |
 
@@ -94,6 +94,7 @@ aws cloudformation deploy --stack-name kairos --template-file infra/aws/kairos.y
 ```
 
 `VpcId`·`SubnetIds`는 앞서 넣은 값이 유지된다 (`--parameter-overrides`에 없으면 이전 값).
+`AppBaseUrl`은 끝에 `/` 없이 사람들이 실제로 여는 주소와 똑같이 넣는다. 제출 파일 업로드를 허용하는 주소(버킷 CORS)로도 쓰여서, 비었거나 다르면 업로드만 실패한다.
 
 로그에 `워커 시작: …`이 보이면 된다.
 
@@ -112,6 +113,20 @@ aws logs tail /kairos/worker --follow
 - Amplify 환경 변수를 바꾸면 **다시 배포해야** 반영된다 (빌드 때 묶임)
 - 런타임에 쓰는 환경 변수를 새로 만들면 `scripts/amplify-bundle.mjs`의 `RUNTIME_ENV`와 `infra/aws/kairos.yml`의 작업 정의에도 추가
 - 컴퓨트 묶음 크기는 빌드 로그의 `Amplify 묶음 완료` 줄 근처에서 확인 (220MB 제한, 지금 약 55MB)
+
+## 제출 파일 (M7 2단계)
+
+Amplify는 서버가 보내는 응답을 [5.72MB까지만 지원한다](https://docs.aws.amazon.com/amplify/latest/userguide/troubleshooting-SSR.html)(요청 크기 제한은 문서에서 찾지 못함). 그래서 S3일 때는 서버가 짧게 쓰는 서명 주소만 만들고 브라우저가 S3와 직접 주고받는다. 새 환경 변수와 IAM 권한은 필요 없다(기존 `attachments/*` 읽기·쓰기).
+
+1. **웹을 배포하기 전에 스택부터 업데이트한다.** 버킷 CORS가 없으면 업로드가 안 된다. 워커가 켜져 있으면 `WorkerDesiredCount`는 이전 값(1)이 유지된다
+
+   ```bash
+   aws cloudformation deploy --stack-name kairos --template-file infra/aws/kairos.yml --capabilities CAPABILITY_IAM --parameter-overrides AppBaseUrl=https://main.xxxx.amplifyapp.com
+   ```
+2. 웹을 배포한 뒤 6MB가 넘는 PDF와 HWP를 하나씩 올렸다가 받아서, 원본과 해시가 같은지 본다 (`shasum -a 256 <파일>`)
+3. 올리기가 실패하면 브라우저 콘솔을 본다. CORS 오류면 `AppBaseUrl`, 403이면 컴퓨트 역할을 확인한다
+
+올리다 만 파일과 목록에서 뺀 파일은 S3에 남는다 (앱에는 삭제 권한이 없다).
 
 ## 주의
 
