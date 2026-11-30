@@ -8,7 +8,7 @@ import { scheduleItems } from "@/lib/tracking";
 import { TRACKED } from "@/lib/transitions";
 import type { Prisma } from "@/generated/prisma/client";
 import {
-  deadlineAlertText, deadlineBucket, digestText, inDigest, mention, reviewCanceledText, reviewResponseText, reviewRoundText, trackingAlertText, trackingBucket,
+  deadlineAlertText, deadlineBucket, digestText, inDigest, mention, requestUpdateText, reviewCanceledText, reviewResponseText, reviewRoundText, trackingAlertText, trackingBucket,
   workRequestText, type NotifyItem, type TrackingItem,
 } from "./messages";
 import { postSlack, slackConfigured } from "./slack";
@@ -339,4 +339,45 @@ export async function sendWorkRequest(requestId: string): Promise<SendResult | n
     dueAt: r.dueAt,
   });
   return deliver("request", text, 1, null, { manual: true, userId: r.fromId });
+}
+
+/** 도움 요청 완료·거절·취소·다시 열기 알림: 한 사람의 상대방에게. 그때의 기록(event)으로 써서, 그 사이 다시 바뀌어도 섞이지 않는다 */
+export async function sendRequestUpdate(eventId: string): Promise<SendResult | null> {
+  if (!slackConfigured()) return null;
+  const e = await prisma.workRequestEvent.findUnique({
+    where: { id: eventId },
+    select: {
+      action: true,
+      note: true,
+      userId: true,
+      request: {
+        select: {
+          kind: true,
+          roundId: true,
+          applicationId: true,
+          sectionTitle: true,
+          section: { select: { order: true, draft: { select: { version: true } } } },
+          from: mentionSelect,
+          to: mentionSelect,
+          application: { select: { announcement: { select: { title: true } } } },
+        },
+      },
+    },
+  });
+  if (!e || e.request.roundId || (e.action !== "done" && e.action !== "declined" && e.action !== "canceled" && e.action !== "reopened")) return null;
+  const { from, to, ...r } = e.request;
+  const [by, target] = e.userId === from.id ? [from, to] : [to, from];
+  if (e.userId !== by.id) return null; // 누가 했는지 모르면(탈퇴 등) 지어내지 않는다
+  const base = appBaseUrl();
+  const text = requestUpdateText({
+    to: mention(target),
+    by: personName(by),
+    kind: r.kind,
+    action: e.action,
+    title: r.application.announcement.title,
+    url: base ? `${base}${requestHref(r.applicationId, r.section)}` : null,
+    sectionTitle: r.sectionTitle,
+    note: e.note,
+  });
+  return deliver("request", text, 1, null, { manual: true, userId: by.id });
 }

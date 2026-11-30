@@ -1,0 +1,52 @@
+import { describe, expect, it } from "vitest";
+import { byDue, parseDue, requestActionError } from "./requests";
+
+describe("requestActionError", () => {
+  const to = { status: "open" as const, isFrom: false, isTo: true, note: null };
+  const from = { ...to, isFrom: true, isTo: false };
+  const other = { ...to, isTo: false };
+
+  it("받은 사람만 완료·거절, 보낸 사람만 취소", () => {
+    expect(requestActionError("done", to)).toBeNull();
+    expect(requestActionError("done", from)).toContain("받은 사람만");
+    expect(requestActionError("declined", from)).toContain("받은 사람만");
+    expect(requestActionError("canceled", from)).toBeNull();
+    expect(requestActionError("canceled", to)).toContain("보낸 사람만");
+    for (const a of ["done", "declined", "canceled", "reopen"] as const) expect(requestActionError(a, { ...other, note: "말" })).not.toBeNull();
+  });
+
+  it("거절과 다시 열기는 할 말이 필요하다", () => {
+    expect(requestActionError("declined", to)).toContain("거절 사유");
+    expect(requestActionError("declined", { ...to, note: "바빠요" })).toBeNull();
+    expect(requestActionError("reopen", { ...from, status: "done" })).toContain("이유");
+    expect(requestActionError("reopen", { ...from, status: "done", note: "연도도" })).toBeNull();
+    expect(requestActionError("reopen", { ...to, status: "canceled", note: "할게요" })).toBeNull();
+  });
+
+  it("끝난 요청은 다시 끝낼 수 없고, 진행 중이면 다시 열 수 없다", () => {
+    expect(requestActionError("done", { ...to, status: "done" })).toContain("이미 끝난");
+    expect(requestActionError("canceled", { ...from, status: "declined" })).toContain("이미 끝난");
+    expect(requestActionError("reopen", { ...from, note: "이유" })).toContain("이미 진행 중");
+  });
+});
+
+describe("parseDue", () => {
+  const now = new Date("2026-11-30T16:00:00Z"); // 12.01 01:00 KST
+
+  it("KST 그날 끝으로 바꾸고, 오늘까지는 된다", () => {
+    expect(parseDue("2026-12-01", now)).toEqual({ ok: true, at: new Date("2026-12-01T14:59:59Z") });
+    expect(parseDue(null, now)).toEqual({ ok: true, at: null });
+  });
+
+  it("지난 날과 없는 날짜는 막는다", () => {
+    expect(parseDue("2026-11-30", now).ok).toBe(false);
+    expect(parseDue("2027-02-30", now).ok).toBe(false);
+    expect(parseDue("내일", now).ok).toBe(false);
+  });
+});
+
+it("byDue: 지났거나 가까운 순서, 기한이 없으면 뒤로", () => {
+  const d = (s: string | null) => ({ dueAt: s ? new Date(s) : null });
+  const sorted = [d(null), d("2026-12-03"), d(null), d("2026-11-01")].sort(byDue).map((x) => x.dueAt?.getUTCDate() ?? null);
+  expect(sorted).toEqual([1, 3, null, null]);
+});

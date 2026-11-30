@@ -18,7 +18,7 @@ import { TEMPLATE_LABEL, type TemplateType } from "@/server/drafting/templates";
 import { ExportMenu } from "@/components/draft/ExportMenu";
 import { FormFillSheet, type FillField } from "@/components/draft/FormFillSheet";
 import type { CommentView } from "@/components/draft/CommentThread";
-import { RequestForm } from "@/components/requests/RequestForm";
+import { HelpRequestButton, HelpRequestProvider } from "@/components/requests/HelpRequest";
 import { RequestCard } from "@/components/requests/RequestCard";
 import { dueLabel, toRequestView } from "@/components/requests/view";
 import { applicationRequests, companyMembers } from "@/server/requests";
@@ -75,7 +75,7 @@ async function Draft({ params, searchParams }: { params: Promise<{ id: string }>
   const missing = sections.filter((s) => s.status === "empty" || s.status === "failed").length;
   const fill = draft?.templateSource === "fill";
   const unit = fill ? "칸" : "섹션";
-  const members = users.filter((u) => u.id !== me.id);
+  const helpers = allMembers.filter((u) => u.id !== me.id).map((u) => ({ id: u.id, name: personName(u), noSlack: !u.slackUserId }));
 
   // 리뷰: 이전 버전을 볼 때는 결과를 보내거나 요청할 수 없다
   const latest = !!draft && draft.id === app.drafts[0]?.id;
@@ -108,7 +108,7 @@ async function Draft({ params, searchParams }: { params: Promise<{ id: string }>
       {reqs.open.map((r) => (
         <RequestCard key={r.id} r={toRequestView(r, me.id, now)} compact />
       ))}
-      <RequestForm applicationId={app.id} members={members} sections={fill ? [] : sections.map((s) => ({ id: s.id, title: s.title }))} today={kstDateString(now)} />
+      <HelpRequestButton />
       {reqs.closed.length ? (
         <details className="text-[13px]">
           <summary className="cursor-pointer text-ink-3">끝난 도움 요청 {reqs.closed.length}개</summary>
@@ -125,6 +125,8 @@ async function Draft({ params, searchParams }: { params: Promise<{ id: string }>
 
   return (
     <UnsavedProvider>
+      {/* 칸·섹션에서도 여는 도움 요청 창. 이전 버전의 칸은 고르지 않는다 */}
+      <HelpRequestProvider applicationId={app.id} members={helpers} sections={latest ? sections.map((s) => ({ id: s.id, title: s.title, empty: !s.content.trim() })) : []} today={kstDateString(now)}>
       <DraftPoller active={working} />
       <Link href={`/announcements/${a.id}`} className="-mb-4 inline-flex w-fit items-center gap-1.5 text-[14px] font-semibold text-ink-2 hover:text-ink">
         <ArrowLeft size={16} strokeWidth={2} aria-hidden="true" />
@@ -416,6 +418,7 @@ async function Draft({ params, searchParams }: { params: Promise<{ id: string }>
       {reviewing && !working ? (
         <ReviewBar requestId={mineReq.id} round={round!.number} due={round!.dueAt ? dueLabel(round!.dueAt, now).label : null} seen={seen} comments={myComments} />
       ) : null}
+      </HelpRequestProvider>
     </UnsavedProvider>
   );
 }

@@ -125,7 +125,7 @@ WorkRequest        구성원 요청 (작성·보강·기타 + 리뷰, Applicatio
   @@unique([roundId, toId])
 ReviewRound        리뷰 차수 (applicationId, number, draftId, requestedById?, message?, dueAt?)
   @@unique([applicationId, number])
-WorkRequestEvent   요청에 일어난 일 (지금은 리뷰 요청만: 보냄·결과·거절·취소)
+WorkRequestEvent   요청에 일어난 일 (보냄·완료·거절·취소·다시 열기, 리뷰는 승인·수정 요청)
 Event              행사 (공고와 별도, 회사 단위)
   companyId, title, organizer?, startDate?, endDate?, dateText?, venue?, region?,
   target?, summary?, url?, sourceText?, checks[], dedupeKey, status, attendeeIds[], memo?, version
@@ -302,6 +302,13 @@ SyncRun            소싱 실행 기록 (source, startedAt, fetched, created, up
 - 양식은 이 화면에서 고친 칸만 저장한다(숨은 칸 `o:<섹션 id>` = 화면을 열었을 때의 값). 저장하지 않은 내용이 있으면 리뷰를 요청할 수 없다(`components/review/Unsaved.tsx`)
 - 차수가 없는 예전 리뷰 요청은 단계에 넣지 않고 지금처럼 완료·거절로 끝낸다
 
+### 6.4 도움 요청과 내 차례 (M5 보완 2단계)
+- 규칙은 `src/lib/requests.ts`의 `requestActionError()`(순수), 저장은 `src/server/requests.ts`. `updateRequest()`는 요청 행을 `FOR UPDATE`로 잠그고 상태와 `WorkRequestEvent`를 한 트랜잭션에 저장한 뒤 `request-update`를 보낸다
+- 2단계 전에 끝난 요청은 기록이 없다. 다시 열 때 행에 남은 답(상태·`reply`·`respondedAt`)을 기록으로 먼저 옮긴다
+- 작성 요청을 완료할 때 최신 초안의 그 칸이 비어 있으면 저장하지 않고 `confirm`을 돌려준다. 화면이 한 번 묻고 `confirmed`로 다시 부른다. 이전 버전의 칸은 묻지 않고, 새 요청은 최신 초안의 섹션만 받는다
+- 요청 창은 양식 `<form>` 밖의 `HelpRequestProvider`가 그린다(폼이 겹치지 않고, 창의 입력이 저장하지 않은 내용으로 잡히지 않게)
+- 내 차례 = 나에게 온 진행 중인 요청(리뷰 포함) + 내가 담당한 `review` 중 기다리는 중이 아닌 것. `myTurn()`과 배지 `myTurnCount()`가 같은 조건을 쓴다. 기다리는 일의 리뷰는 차수 하나로 묶는다. 담당한 초안은 공고 마감일을 기한으로 쓴다
+
 ## 7. 알림
 - Slack Incoming Webhook (env `SLACK_WEBHOOK_URL`)
 - 주간 다이제스트 포맷 (팀 요청: 링크·공고·마감만):
@@ -313,7 +320,7 @@ SyncRun            소싱 실행 기록 (source, startedAt, fetched, created, up
   전체 보기: <앱 홈 URL>
   ```
 - 마감 알림: 진행 중 공고 D-7/D-3/D-1, 하루 1회
-- **M3 반영**: 진행 중 = 초안 작성 중·리뷰 중. 구간마다 한 번(`DeadlineAlert @@unique([applicationId, bucket])`), 놓친 날은 다음 구간으로. 다이제스트 대상은 홈 "이번 주에 챙길 공고"와 같은 조건이고, 접수 시작 전이면 "12.19 마감 · 12.01 접수 시작". 발송 기록은 `Notification`(성공 시에만 `dedupeKey`). 링크는 원문 공고, 없으면 앱 상세(`APP_BASE_URL`). 리뷰 알림(F6.3, `Notification.kind=review`): 요청은 차수마다 리뷰어를 모두 멘션한 메시지 한 개, 결과·거절은 담당자와 요청한 사람에게, 취소는 리뷰어에게 묶어서. 자기가 한 일은 자기에게 알리지 않고 코멘트는 알리지 않는다. 작업은 `review-round`·`review-response`(`WorkRequestEvent` id)·`review-canceled`
+- **M3 반영**: 진행 중 = 초안 작성 중·리뷰 중. 구간마다 한 번(`DeadlineAlert @@unique([applicationId, bucket])`), 놓친 날은 다음 구간으로. 다이제스트 대상은 홈 "이번 주에 챙길 공고"와 같은 조건이고, 접수 시작 전이면 "12.19 마감 · 12.01 접수 시작". 발송 기록은 `Notification`(성공 시에만 `dedupeKey`). 링크는 원문 공고, 없으면 앱 상세(`APP_BASE_URL`). 리뷰 알림(F6.3, `Notification.kind=review`): 요청은 차수마다 리뷰어를 모두 멘션한 메시지 한 개, 결과·거절은 담당자와 요청한 사람에게, 취소는 리뷰어에게 묶어서. 자기가 한 일은 자기에게 알리지 않고 코멘트는 알리지 않는다. 작업은 `review-round`·`review-response`(`WorkRequestEvent` id)·`review-canceled`. 도움 요청(`Notification.kind=request`)은 보낼 때 `work-request`, 완료·거절·취소·다시 열기는 `request-update`(`WorkRequestEvent` id)로 상대방 한 명에게 알린다. 새 작업 종류라 웹과 워커를 같이 배포한다
 - **지원 일정 (M7-3)**: 매일 09:06 `notify-tracking` → `sendTrackingAlerts()`. 남은 일정은 `scheduleItems()`, 알릴 구간은 `trackingBucket()`(참석·할 일 7/3/1, 결과 발표 0 = 당일~2일 뒤 중 한 번, -3 = 3일 지남). 보낸 기록은 `TrackingAlert @@unique([applicationId, itemKey, date, bucket])`라서 날짜가 바뀌면 다시 알리고, 보내기에 실패하면 기록하지 않아 다음 실행에서 다시 본다. 참석자(같은 회사만)를 멘션하고 없으면 담당자. `recordOnly`도 알린다(`Notification.kind=tracking`, 링크는 `/history/[id]`). 다이제스트에는 D-7까지의 일정을 멘션 없이 더한다
 
 ## 8. 디렉토리 구조 (제안)
@@ -376,7 +383,7 @@ APP_BASE_URL=
 | **M2** | 하드필터 + LLM 점수, 홈 B안 완성(히어로·보조 카드·리스트·필터 탭), 공고 상세, 상태 변경 | 홈이 `design/reference/main-b.html`과 시각적으로 일치. 제외 사유가 보인다 |
 | **M3** | Slack 주간 다이제스트, 마감 알림 | 월요일 09:00 다이제스트가 팀 채널에 온다(수동 트리거로 확인) |
 | **M4** | 첨부 다운로드, 양식 파싱(성공률 측정 후 doc-worker 결정), 섹션별 초안, 확인 필요 표시, 제출 서류 체크리스트 | 실제 공고 1건으로 초안이 섹션별로 생성되고 `【확인 필요】`가 하이라이트된다 |
-| **M5** | 보드(C안 참고), 초안 에디터, 리뷰 코멘트·리뷰어·버전, 내보내기(DOCX/PDF) | 팀원이 리뷰 코멘트를 달고 해결 처리, DOCX로 내보낼 수 있다. 보완 ① 요청 → 수정 요청 → 2차 승인 → 제출까지 이어진다 (`REVIEW-PROCESS.md`, ②③은 아직) |
+| **M5** | 보드(C안 참고), 초안 에디터, 리뷰 코멘트·리뷰어·버전, 내보내기(DOCX/PDF) | 팀원이 리뷰 코멘트를 달고 해결 처리, DOCX로 내보낼 수 있다. 보완 ① 요청 → 수정 요청 → 2차 승인 → 제출까지 이어진다 (`REVIEW-PROCESS.md`, ② 도움 요청의 기록·알림과 "내 차례" 수가 맞는다, ③은 아직) |
 | **M6** | 행사. ① 주소·안내문으로 추가, 목록·상세, 상태·참석자·참가 방식 ② 추천, Slack 보고·알림 ③ 기업마당 행사정보 API·부산창업포털 수집, 뉴스레터 행사 옮기기 | ① LIPS 안내문과 컴업 주소로 행사 2건을 저장하고, 안내에 없는 신청 마감은 확인 필요로 보인다 |
 | **M7** | 지원 현황. ① 현황과 일정 ② 제출 서류 ③ 알림 ④ 입력 줄이기 (`APPLICATION-TRACKING.md`). M6의 남은 단계보다 ①을 먼저 만든다 | ① 실제 지원 2건의 단계와 다음 일정이 맞게 보이고, 결과를 되돌려도 제출일이 그대로이며, 과거 등록이 점수 대기가 되지 않는다 |
 

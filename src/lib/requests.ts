@@ -1,4 +1,6 @@
-// 구성원 요청 표기 (화면·Slack 공통, 순수)
+// 구성원 요청 표기와 규칙 (화면·Slack·서버 공통, 순수)
+import { kstDateString, kstDayStart } from "./kst";
+
 export type RequestKind = "write" | "supplement" | "review" | "other";
 export type RequestStatus = "open" | "done" | "declined" | "canceled";
 
@@ -38,6 +40,47 @@ export const REQUEST_STATUS: Record<RequestStatus, { label: string; tone: "open"
 };
 
 export const isHelpKind = (v: unknown): v is HelpKind => typeof v === "string" && (HELP_KINDS as string[]).includes(v);
+
+// ── 규칙 ─────────────────────────────
+
+export type RequestAction = "done" | "declined" | "canceled" | "reopen";
+
+/** 받은 사람: 완료·거절 / 보낸 사람: 취소 / 끝난 요청은 둘 다 다시 열기. 막는 이유를 돌려준다 (되면 null) */
+export function requestActionError(action: RequestAction, o: { status: RequestStatus; isFrom: boolean; isTo: boolean; note: string | null }): string | null {
+  if (action === "reopen") {
+    if (!o.isFrom && !o.isTo) return "보낸 사람이나 받은 사람만 다시 열 수 있어요";
+    if (o.status === "open") return "이미 진행 중인 요청이에요";
+    return o.note ? null : "다시 여는 이유를 한 줄 남겨 주세요";
+  }
+  if (action === "canceled" ? !o.isFrom : !o.isTo) return action === "canceled" ? "보낸 사람만 취소할 수 있어요" : "받은 사람만 완료·거절할 수 있어요";
+  if (o.status !== "open") return "이미 끝난 요청이에요";
+  return action === "declined" && !o.note ? "거절 사유를 한 줄 남겨 주세요" : null;
+}
+
+/** 요청 기록(WorkRequestEvent) 한 줄에 쓰는 이름 */
+export const REQUEST_EVENT = {
+  sent: "보냄",
+  done: "완료",
+  declined: "거절",
+  canceled: "취소",
+  reopened: "다시 엶",
+  approved: "승인",
+  changes: "수정 요청",
+} as const;
+export type RequestEventAction = keyof typeof REQUEST_EVENT;
+
+/** 기한 입력(YYYY-MM-DD) → KST 그날 23:59:59. 비우면 null */
+export function parseDue(due: string | null, now: Date): { ok: true; at: Date | null } | { ok: false; message: string } {
+  if (!due) return { ok: true, at: null };
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(due);
+  const at = m ? new Date(Date.UTC(+m[1], +m[2] - 1, +m[3] + 1) - 9 * 3600e3 - 1000) : null;
+  if (!at || Number.isNaN(at.getTime()) || kstDateString(at) !== due) return { ok: false, message: "기한 형식이 올바르지 않아요" };
+  if (at < kstDayStart(now)) return { ok: false, message: "기한이 이미 지났어요" };
+  return { ok: true, at };
+}
+
+/** 기한이 지났거나 가까운 순서. 기한이 없으면 뒤로 */
+export const byDue = (a: { dueAt: Date | null }, b: { dueAt: Date | null }) => (a.dueAt?.getTime() ?? Infinity) - (b.dueAt?.getTime() ?? Infinity) || 0;
 
 /** 요청이 가리키는 초안 위치 (섹션이 이전 버전이면 그 버전으로) */
 export function requestHref(applicationId: string, section: { order: number; draft: { version: number } } | null) {

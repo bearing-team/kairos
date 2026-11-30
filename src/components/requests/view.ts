@@ -1,7 +1,7 @@
 // 요청 줄 → 화면용 값 (서버 컴포넌트에서 만들어 클라이언트에 넘긴다)
 import { formatKstRelative } from "@/lib/format";
 import { kstYmd } from "@/lib/kst";
-import { requestHref, type RequestKind, type RequestStatus } from "@/lib/requests";
+import { REQUEST_EVENT, requestHref, type RequestKind, type RequestStatus } from "@/lib/requests";
 import type { ReviewVerdict } from "@/lib/review";
 import type { RequestRow } from "@/server/requests";
 
@@ -23,6 +23,10 @@ export type RequestView = {
   responded: string | null;
   due: { label: string; urgent: boolean; overdue: boolean } | null;
   role: "to" | "from" | "other";
+  /** 다시 열어서 진행 중이면, 다시 연 사람과 이유 */
+  reopened: { by: string; note: string | null; when: string } | null;
+  /** 보낸 뒤 일어난 일 (오래된 순). 다시 열면 지워지는 이전 답도 여기 남는다 */
+  history: { id: string; label: string; by: string; when: string; note: string | null }[];
 };
 
 const DAY = 86_400_000;
@@ -45,6 +49,10 @@ export function dueLabel(dueAt: Date, now: Date) {
 }
 
 export function toRequestView(r: RequestRow, meId: string, now: Date): RequestView {
+  const history = r.events
+    .filter((e) => e.action !== "sent")
+    .map((e) => ({ id: e.id, label: REQUEST_EVENT[e.action], by: e.user ? (e.user.name ?? e.user.email ?? "구성원") : "자동", when: formatKstRelative(e.createdAt, now), note: e.note }));
+  const last = history.at(-1);
   return {
     id: r.id,
     kind: r.kind,
@@ -62,5 +70,7 @@ export function toRequestView(r: RequestRow, meId: string, now: Date): RequestVi
     responded: r.respondedAt ? formatKstRelative(r.respondedAt, now) : null,
     due: r.dueAt && r.status === "open" ? dueLabel(r.dueAt, now) : null,
     role: r.to.id === meId ? "to" : r.from.id === meId ? "from" : "other",
+    reopened: r.status === "open" && !r.round && last && r.events.at(-1)?.action === "reopened" ? { by: last.by, note: last.note, when: last.when } : null,
+    history,
   };
 }

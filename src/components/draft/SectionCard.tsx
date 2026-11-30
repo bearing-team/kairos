@@ -8,6 +8,7 @@ import { buttonClass } from "@/components/ui/Button";
 import { charCount } from "@/lib/needsCheck";
 import { lineDiff } from "@/lib/diff";
 import { useMarkUnsaved } from "@/components/review/Unsaved";
+import { SectionHelpButton } from "@/components/requests/HelpRequest";
 import { CheckText } from "./CheckText";
 import { CommentThread, type CommentView } from "./CommentThread";
 
@@ -184,6 +185,7 @@ export function SectionCard({ s, llm, comments, meId }: { s: SectionView; llm: b
                 <PenLine size={14} strokeWidth={2.2} aria-hidden="true" />
                 {s.content ? "직접 고치기" : "직접 쓰기"}
               </button>
+              <SectionHelpButton sectionId={s.id} title={s.title} />
               {edited ? (
                 <button type="button" aria-pressed={comparing} onClick={() => setComparing((v) => !v)} className="h-9 rounded-full px-3 text-[13px] font-semibold text-accent hover:bg-accent-soft">
                   {comparing ? "비교 닫기" : "AI 초안과 비교"}

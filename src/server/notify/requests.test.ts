@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mention, workRequestText } from "./messages";
+import { mention, requestUpdateText, workRequestText } from "./messages";
 import { dueLabel } from "@/components/requests/view";
 import { requestHref } from "@/lib/requests";
 
@@ -28,6 +28,15 @@ describe("구성원 요청 Slack 문장", () => {
       "기한: 12.03까지",
     ]);
     expect(workRequestText({ kind: "review", to: "*A*", from: "B", title: "T", url: null, sectionTitle: null, message: "", dueAt: null })).toBe("*A* 님, B님이 T 리뷰를 요청했어요");
+  });
+
+  it("완료·거절·취소·다시 열기: 상대방에게 한 줄, 남긴 말은 인용", () => {
+    const base = { to: "<@U1>", by: "이<둘>", kind: "supplement" as const, title: "창업도약패키지", url: "https://kairos.example/d", sectionTitle: "시장 분석", note: null };
+    const head = "<@U1> 님, 이&lt;둘&gt;님이 <https://kairos.example/d|창업도약패키지> ‘시장 분석’ 보강 요청을";
+    expect(requestUpdateText({ ...base, action: "done" })).toBe(`${head} 완료했어요`);
+    expect(requestUpdateText({ ...base, action: "reopened", note: "연도도\n<!channel>" })).toBe(`${head} 다시 열었어요\n> 연도도\n> &lt;!channel&gt;`);
+    expect(requestUpdateText({ ...base, action: "declined", url: null, sectionTitle: null, kind: "write", note: "바빠요" })).toBe("<@U1> 님, 이&lt;둘&gt;님이 창업도약패키지 작성 요청을 거절했어요\n> 바빠요");
+    expect(requestUpdateText({ ...base, action: "canceled" })).toBe(`${head} 취소했어요`);
   });
 });
 
