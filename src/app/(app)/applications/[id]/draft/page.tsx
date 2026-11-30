@@ -50,10 +50,16 @@ async function Draft({ params, searchParams }: { params: Promise<{ id: string }>
   const me = await requireUser();
   const { id } = await params;
   const { v } = await searchParams;
-  const data = await getDraftPage(id, me.companyId, v ? Number(v) || undefined : undefined);
+  // 같이 읽되, 우리 회사 지원이 아니면(data 없음) 나머지는 쓰지 않는다
+  const [data, reqs, allMembers, round, commentCounts] = await Promise.all([
+    getDraftPage(id, me.companyId, v ? Number(v) || undefined : undefined),
+    applicationRequests(me, id),
+    companyMembers(me.companyId),
+    latestRound(prisma, id),
+    countOpenComments([id]),
+  ]);
   if (!data) notFound();
   const { app, draft } = data;
-  const [reqs, allMembers, round, commentCounts] = await Promise.all([applicationRequests(me, app.id), companyMembers(me.companyId), latestRound(prisma, app.id), countOpenComments([app.id])]);
   const users = allMembers.map(({ id: userId, name, email }) => ({ id: userId, name, email }));
   const a = app.announcement;
   const llm = llmConfigured();

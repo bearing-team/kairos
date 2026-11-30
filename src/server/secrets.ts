@@ -8,7 +8,7 @@ export const isSecretName = (v: string): v is SecretName => (SECRET_NAMES as rea
 
 type Stored = { value: string | null; last4: string; updatedAt: Date; broken: boolean };
 // 개발 중 HMR·번들마다 모듈이 따로 떠도 같은 값을 보도록 전역에 둔다
-const g = globalThis as unknown as { __secrets?: { map: Map<SecretName, Stored>; loadedAt: number } };
+const g = globalThis as unknown as { __secrets?: { map: Map<SecretName, Stored>; loadedAt: number }; __secretsLoading?: Promise<void> };
 const RELOAD_MS = 60_000;
 
 function cryptoKey() {
@@ -46,9 +46,21 @@ export function secret(name: SecretName): string | null {
   return fromEnv(name) ?? g.__secrets?.map.get(name)?.value ?? null;
 }
 
-/** DB 값을 캐시에 읽어 둔다. force가 아니면 1분에 한 번만 */
+/** DB 값을 캐시에 읽어 둔다. force가 아니면 1분에 한 번만, 이미 읽는 중이면 그걸 같이 기다린다 */
 export async function ensureSecrets(force = false): Promise<void> {
-  if (!force && g.__secrets && Date.now() - g.__secrets.loadedAt < RELOAD_MS) return;
+  if (!force) {
+    if (g.__secrets && Date.now() - g.__secrets.loadedAt < RELOAD_MS) return;
+    if (g.__secretsLoading) return g.__secretsLoading;
+  }
+  // force는 방금 저장한 값을 봐야 하므로 늘 새로 읽는다. 먼저 시작한 읽기가 늦게 끝나도 새 값을 덮지 않는다
+  const loading: Promise<void> = loadSecrets(() => g.__secretsLoading === loading).finally(() => {
+    if (g.__secretsLoading === loading) g.__secretsLoading = undefined;
+  });
+  g.__secretsLoading = loading;
+  return loading;
+}
+
+async function loadSecrets(isLatest: () => boolean): Promise<void> {
   const { prisma } = await import("@/server/db");
   const rows = await prisma.appSecret.findMany();
   const map = new Map<SecretName, Stored>();
@@ -57,7 +69,7 @@ export async function ensureSecrets(force = false): Promise<void> {
     const value = decryptSecret(r.ciphertext);
     map.set(r.name, { value, last4: r.last4, updatedAt: r.updatedAt, broken: value === null });
   }
-  g.__secrets = { map, loadedAt: Date.now() };
+  if (isLatest()) g.__secrets = { map, loadedAt: Date.now() };
 }
 
 export type SecretStatus = { name: SecretName; source: "env" | "db" | "none"; last4: string | null; updatedAt: Date | null; broken: boolean };

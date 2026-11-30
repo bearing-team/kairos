@@ -56,6 +56,7 @@ pnpm forms:measure    # fixtures/forms/ 양식 샘플 파싱 측정 (샘플은 �
 - 데이터 접근 전 `src/server/session.ts`의 `requireUser()`: 요청 시점으로 만들고(`connection()`), 세션 쿠키(`kairos_session`, DB `Session.id`=토큰 sha256)로 사용자를 찾고(없으면 `/login`), 연결 키를 읽는다. `CurrentUser.companyId`로 같은 회사 데이터만. 비밀번호는 `src/server/auth/password.ts`(scrypt). 예전 공용 팀 계정(`team@kairos.local`)은 기록으로만 남고 로그인할 수 없다(같은 이메일로 가입하면 이어받음)
 - Tailwind v4: 토큰 매핑은 `src/app/globals.css`의 `@theme inline`. 값 자체는 `design/tokens.css`만 고친다. 기본 스타일은 `@layer base` 안에(밖에 두면 유틸리티를 덮어씀)
 - Prisma 7: 설정은 `prisma.config.ts`, 클라이언트는 `src/generated/prisma`(커밋 안 함), `@prisma/adapter-pg` 사용
+- DB가 멀다(서울 웹 → 싱가포르 Neon, 쿼리 한 번에 약 74ms): 서로 기다릴 필요 없는 조회는 `Promise.all`로 보내고, 관계는 `relationJoins`(미리보기 기능)로 한 번에 읽는다. 연결은 `db.ts`에서 4분 유지, 회사는 `getCompany()`/`findCompany()`(요청마다 한 번)로 읽는다
 - 상태 표기·색은 `src/lib/status.ts`, KST 날짜 계산은 `src/lib/kst.ts`, D-day·타임라인은 `src/lib/dday.ts`만 쓴다
 - 이 Mac은 Node 20 → vitest는 3.x, pg-boss는 10.x로 고정 (최신은 Node 22 필요)
 - 폼은 `<form action={action} onSubmit={submitWith(action)}>` (`src/components/form/useFormAction.ts`). React 19가 액션 후 폼을 비워 검증 오류 때 입력이 사라지는 걸 막는다
@@ -137,13 +138,15 @@ pnpm forms:measure    # fixtures/forms/ 양식 샘플 파싱 측정 (샘플은 �
 - 고치기는 `Event.version`이 폼을 열었을 때와 같아야 저장된다. 화면 상태가 보존돼(cacheComponents의 Activity) 다시 연 폼에 예전 값이 남을 수 있으니, 서버 값으로 시작하는 폼은 내용이 바뀌면 달라지는 `key`를 주고, 바로 저장하는 체크박스는 `useOptimistic`으로 서버 값을 따른다(`components/ui/MemberPicker.tsx`)
 - `eventPage.ts`·`extract.ts`·`eventList.ts`·`importEvent.ts`·`sources.ts`·`store.ts`는 워커도 쓰므로 `server-only`를 붙이지 않는다
 
-## 지원 현황 (M7, 지금은 3단계까지)
-- 제출한 뒤부터 최종 결과·협약까지. 화면 `/history`, `/history/new`(이미 낸 지원), `/history/[id]`. 기획과 남은 단계는 `docs/APPLICATION-TRACKING.md`, 자세한 구조는 ARCHITECTURE 6.2
+## 지원 현황 (M7, 4단계까지)
+- 제출한 뒤부터 최종 결과·협약까지. 화면 `/history`, `/history/new`(이미 낸 지원), `/history/[id]`. 기획과 남은 확인은 `docs/APPLICATION-TRACKING.md`, 자세한 구조는 ARCHITECTURE 6.2
 - 최종 결과는 `Application.status`만 기준으로 하고 중간 단계는 `ApplicationStep`. 다음 일정·단계 줄은 `src/lib/tracking.ts`에서만 계산한다. 모르는 날짜는 비우거나 문구로 두고 지어내지 않는다
 - 저장은 `src/server/tracking/store.ts`에서만. 고칠 때는 `trackingVersion`을 확인한다(메모는 제외). 제출한 뒤에는 `excluded`가 아니라 `withdrawn`
 - `submittedAt`은 제출을 기록할 때와 사람이 제출 정보를 고칠 때만 바꾼다
 - 제출 파일 `SubmissionFile`은 `src/server/tracking/files.ts`에서만(올릴 자리 → 브라우저가 올림 → 크기·해시 확인). S3는 서명 주소로 브라우저와 직접 주고받고(Amplify 응답 5.72MB 제한, 버킷 CORS 필요), 로컬은 `/api/submission-files/[id]`. **화면에 보이거나 세는 조회에는 `uploadedAt`이 있는 것만** 쓴다. 저장된 파일은 지우지 않고 LLM에 보내지 않는다. 형식·크기·이전 파일 묶기는 `src/lib/submissionFiles.ts`
 - 이미 낸 지원 등록은 `transition()`을 거치지 않는 유일한 예외(`checkRecordSubmission` → `setStatus`)로, 초안·점수를 만들지 않는다. 없는 공고는 `Announcement.recordOnly=true`로 만든다. **공고를 조회하거나 세는 코드를 새로 쓰면 `recordOnly: false`를 넣는다**
+- 안내문에서 일정 찾기: `src/server/tracking/notice.ts`(`schedule-extract.v1`). LLM은 안내문의 글자를 옮기기만 하고, 날짜는 `src/lib/noticeDates.ts`만 정한다(안내문에 없거나 하나로 정할 수 없으면 비움). 안내문과 후보는 저장하지 않고, 사람이 단계 창에서 확인한 값만 저장한다. `notice.ts`는 tsx에서도 쓰므로 `server-only`를 붙이지 않는다
+- 회고(`lessonNote`)는 아직 초안에 넣지 않는다(이유와 다시 볼 조건은 `docs/APPLICATION-TRACKING.md` 8절)
 
 ## 응답 뒤 작업
 - 초안·점수·게시판 확인·리뷰 요청 Slack은 `src/server/jobs/background.ts`의 `runInBackground(job)`으로만 (`after()` 직접 쓰지 않기). 작업 내용은 `jobs/handlers.ts`의 `runJob()` 한 곳

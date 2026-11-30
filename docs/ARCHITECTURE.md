@@ -282,7 +282,7 @@ SyncRun            소싱 실행 기록 (source, startedAt, fetched, created, up
 - 버전: 섹션마다 생성 시점 본문을 `DraftSection.aiContent`로 남겨 "AI 초안과 비교"(줄 단위 LCS, `lib/diff.ts`). 초안 전체 버전은 M4의 `Draft.version`(다시 만들면 새 버전)
 - 내보내기 (`server/export/`): DOCX(`docx` 패키지, 맑은 고딕, `【확인 필요】`는 노란 형광, "- " 줄은 글머리), MD, PDF는 인쇄용 페이지 `/print/drafts/[id]` → 브라우저 "PDF로 저장"(서버에 Chromium 두지 않음). 확인 필요가 남아 있으면 메뉴에서 알려 준다
 
-### 6.2 지원 현황 (M7-1·2)
+### 6.2 지원 현황 (M7-1·2·4)
 - 다음 일정·단계 줄 계산은 `src/lib/tracking.ts`(순수, KST 달력 기준) 하나만 쓴다. 문구만 있는 일정에는 D-day가 없다
 - 저장은 `src/server/tracking/store.ts`(파일은 `files.ts`)에서만 하고 모두 `companyId`로 제한한다. 제출 정보·단계·결과를 고칠 때는 `Application.trackingVersion`이 화면을 열었을 때와 같아야 하고, 먼저 올려서 행을 잠근다(거절하면 롤백). 메모는 버전을 보지 않는다
 - `submittedAt`은 제출을 기록할 때만 정한다. 결과·취소를 되돌려도 제출일과 피드백은 남고 `resultAt`만 지운다. `transition()`은 `companyId`가 필수다
@@ -292,6 +292,8 @@ SyncRun            소싱 실행 기록 (source, startedAt, fetched, created, up
 - 제출 파일 올리기: `startUpload()`(행 + 올릴 주소) → 브라우저가 PUT → `finishUpload()`(크기·SHA-256 확인 → `uploadedAt`, 두 번 불러도 안전). S3는 서명 주소(올리기 10분, 받기 60초)로 브라우저와 직접 주고받고 `x-amz-checksum-sha256`을 서명 헤더에 넣는다(Amplify 응답 5.72MB 제한). 로컬은 `/api/submission-files/[id]`의 PUT·GET. 버킷 CORS는 `AppBaseUrl`만 허용
 - 받기 `/api/submission-files/[id]`: 같은 회사인지 확인한 뒤 S3면 302, 로컬이면 파일을 첨부로 보낸다. 키는 `submissions/<무작위>.<확장자>`이고 앱은 저장된 파일을 지우지 않는다
 - 올리기·초안 사본(`keepDraftCopy()`)은 추가만 하므로 버전을 보지 않고 Application 행을 `FOR UPDATE`로 잠근다. 고치기·빼기·다시 넣기는 `edit()`으로 버전을 확인한다. 형식·크기·이전 파일 묶기는 `src/lib/submissionFiles.ts`(순수)
+- 안내문에서 일정 찾기(M7-4): `findNoticeSchedule()`(같은 회사·상태를 먼저 확인) → `src/server/tracking/notice.ts`의 `extractSchedule()`(`schedule-extract.v1`, 날짜·시간은 원문 글자 그대로) → `toCandidates()`가 안내문에 있는 값만 남긴다. 날짜는 `src/lib/noticeDates.ts`의 `readDate()`·`readTime()`(순수)만 정한다. 고칠 단계(`stepId`)는 진행 전인 같은 종류가 하나로 정해질 때만, 찾을 때 한 번 정한다. 새 테이블은 없고 안내문과 후보는 저장하지 않는다
+- 후보 저장: `components/tracking/NoticeSchedule.tsx`가 `mergeStep()`·`mergeDate()`(`src/lib/noticeSchedule.ts`)로 채운 창을 열고, 사람이 확인하면 기존 `saveTrackingStep`·`saveFinalResultDate`로 저장한다(입력 검사와 `trackingVersion` 확인이 그대로 적용된다)
 
 ### 6.3 리뷰 한 바퀴 (M5 보완 1단계, `REVIEW-PROCESS.md`)
 - 상태는 첫 요청부터 제출까지 `review` 하나다. 단계(리뷰어 정하기 / 새 초안 / 기다리는 중 / 고치는 중 / 제출할 수 있어요 / 리뷰어 다시 정하기)는 마지막 차수로 `src/lib/review.ts`의 `reviewPhase()`에서만 계산한다. DB에서 읽는 건 `src/server/reviewState.ts`이고 초안 화면·보드·홈·공고 상세가 같이 쓴다
