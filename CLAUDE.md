@@ -135,13 +135,15 @@ pnpm forms:measure    # fixtures/forms/ 양식 샘플 파싱 측정 (샘플은 �
 - 고치기는 `Event.version`이 폼을 열었을 때와 같아야 저장된다. 화면 상태가 보존돼(cacheComponents의 Activity) 다시 연 폼에 예전 값이 남을 수 있으니, 서버 값으로 시작하는 폼은 내용이 바뀌면 달라지는 `key`를 주고, 바로 저장하는 체크박스는 `useOptimistic`으로 서버 값을 따른다(`components/ui/MemberPicker.tsx`)
 - `eventPage.ts`·`extract.ts`·`eventList.ts`·`importEvent.ts`·`sources.ts`·`store.ts`는 워커도 쓰므로 `server-only`를 붙이지 않는다
 
-## 지원 현황 (M7, 지금은 3단계까지)
-- 제출한 뒤부터 최종 결과·협약까지. 화면 `/history`, `/history/new`(이미 낸 지원), `/history/[id]`. 기획과 남은 단계는 `docs/APPLICATION-TRACKING.md`, 자세한 구조는 ARCHITECTURE 6.2
+## 지원 현황 (M7, 4단계까지)
+- 제출한 뒤부터 최종 결과·협약까지. 화면 `/history`, `/history/new`(이미 낸 지원), `/history/[id]`. 기획과 남은 확인은 `docs/APPLICATION-TRACKING.md`, 자세한 구조는 ARCHITECTURE 6.2
 - 최종 결과는 `Application.status`만 기준으로 하고 중간 단계는 `ApplicationStep`. 다음 일정·단계 줄은 `src/lib/tracking.ts`에서만 계산한다. 모르는 날짜는 비우거나 문구로 두고 지어내지 않는다
 - 저장은 `src/server/tracking/store.ts`에서만. 고칠 때는 `trackingVersion`을 확인한다(메모는 제외). 제출한 뒤에는 `excluded`가 아니라 `withdrawn`
 - `submittedAt`은 제출을 기록할 때와 사람이 제출 정보를 고칠 때만 바꾼다
 - 제출 파일 `SubmissionFile`은 `src/server/tracking/files.ts`에서만(올릴 자리 → 브라우저가 올림 → 크기·해시 확인). S3는 서명 주소로 브라우저와 직접 주고받고(Amplify 응답 5.72MB 제한, 버킷 CORS 필요), 로컬은 `/api/submission-files/[id]`. **화면에 보이거나 세는 조회에는 `uploadedAt`이 있는 것만** 쓴다. 저장된 파일은 지우지 않고 LLM에 보내지 않는다. 형식·크기·이전 파일 묶기는 `src/lib/submissionFiles.ts`
 - 이미 낸 지원 등록은 `transition()`을 거치지 않는 유일한 예외(`checkRecordSubmission` → `setStatus`)로, 초안·점수를 만들지 않는다. 없는 공고는 `Announcement.recordOnly=true`로 만든다. **공고를 조회하거나 세는 코드를 새로 쓰면 `recordOnly: false`를 넣는다**
+- 안내문에서 일정 찾기: `src/server/tracking/notice.ts`(`schedule-extract.v1`). LLM은 안내문의 글자를 옮기기만 하고, 날짜는 `src/lib/noticeDates.ts`만 정한다(안내문에 없거나 하나로 정할 수 없으면 비움). 안내문과 후보는 저장하지 않고, 사람이 단계 창에서 확인한 값만 저장한다. `notice.ts`는 tsx에서도 쓰므로 `server-only`를 붙이지 않는다
+- 회고(`lessonNote`)는 아직 초안에 넣지 않는다(이유와 다시 볼 조건은 `docs/APPLICATION-TRACKING.md` 8절)
 
 ## 응답 뒤 작업
 - 초안·점수·게시판 확인·리뷰 요청 Slack은 `src/server/jobs/background.ts`의 `runInBackground(job)`으로만 (`after()` 직접 쓰지 않기). 작업 내용은 `jobs/handlers.ts`의 `runJob()` 한 곳

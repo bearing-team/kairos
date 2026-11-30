@@ -23,8 +23,8 @@ import { allowedStepStates, hasEvent, isEvaluation, STEP_KIND_LABEL, STEP_KINDS,
 import { FormDialog } from "./FormDialog";
 import { memberName, SubmissionFields, type Member, type SubmissionValues } from "./SubmissionFields";
 
-const textButton = "inline-flex min-h-9 items-center gap-1 rounded-full px-3 text-[13px] font-semibold text-accent hover:bg-accent-soft";
-const quietButton = "inline-flex h-9 items-center gap-1 rounded-full bg-surface-subtle px-4 text-[13px] font-semibold text-ink-2 hover:bg-surface-sunken disabled:opacity-45";
+export const textButton = "inline-flex min-h-9 items-center gap-1 rounded-full px-3 text-[13px] font-semibold text-accent hover:bg-accent-soft";
+export const quietButton = "inline-flex h-9 items-center gap-1 rounded-full bg-surface-subtle px-4 text-[13px] font-semibold text-ink-2 hover:bg-surface-sunken disabled:opacity-45";
 const iconButton = "flex size-9 items-center justify-center rounded-full text-ink-3 hover:bg-surface-subtle hover:text-ink disabled:opacity-30";
 
 /** 한 번 누르면 저장되는 버튼들의 공통 상태 */
@@ -64,7 +64,7 @@ export type StepValues = {
   memo: string;
 };
 
-const EMPTY_STEP: StepValues = { id: "", kind: "presentation", label: "", eventDate: "", eventTime: "", eventText: "", place: "", url: "", resultDate: "", resultText: "", attendeeIds: [], memo: "" };
+export const EMPTY_STEP: StepValues = { id: "", kind: "presentation", label: "", eventDate: "", eventTime: "", eventText: "", place: "", url: "", resultDate: "", resultText: "", attendeeIds: [], memo: "" };
 const EVENT_DATE_LABEL: Record<StepKind, string> = { document: "", presentation: "발표일", site: "평가일", agreement: "협약 마감일", other: "날짜" };
 
 export function StepDialog({ target, step, kind, members, trigger, triggerClass }: { target: TrackingRef; step?: StepValues; kind?: StepKind; members: Member[]; trigger?: string; triggerClass?: string }) {
@@ -92,7 +92,7 @@ export function StepDialog({ target, step, kind, members, trigger, triggerClass 
   );
 }
 
-function StepFields({ v, members, e }: { v: StepValues; members: Member[]; e: Record<string, string> }) {
+export function StepFields({ v, members, e }: { v: StepValues; members: Member[]; e: Record<string, string> }) {
   const [kind, setKind] = useState(v.kind);
   // 이름을 따로 짓지 않았으면 비워 둔다 → 종류를 바꾸면 이름도 따라 바뀐다
   const custom = v.label === STEP_KIND_LABEL[v.kind] ? "" : v.label;
@@ -242,17 +242,21 @@ export function FinalDateDialog({ target, date, text }: { target: TrackingRef; d
       action={saveFinalResultDate.bind(null, target)}
       submitLabel="저장하기"
     >
-      {(e) => (
-        <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-          <Field label="발표 예정일" name="finalResultDate" error={e.finalResultDate}>
-            <TextInput name="finalResultDate" type="date" defaultValue={date} invalid={!!e.finalResultDate} />
-          </Field>
-          <Field label="정해지지 않았다면" name="finalResultText" error={e.finalResultText}>
-            <TextInput name="finalResultText" maxLength={200} defaultValue={text} placeholder="예: 1월 중" />
-          </Field>
-        </div>
-      )}
+      {(e) => <FinalFields date={date} text={text} e={e} />}
     </FormDialog>
+  );
+}
+
+export function FinalFields({ date, text, e }: { date: string; text: string; e: Record<string, string> }) {
+  return (
+    <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+      <Field label="발표 예정일" name="finalResultDate" error={e.finalResultDate}>
+        <TextInput name="finalResultDate" type="date" defaultValue={date} invalid={!!e.finalResultDate} />
+      </Field>
+      <Field label="정해지지 않았다면" name="finalResultText" error={e.finalResultText}>
+        <TextInput name="finalResultText" maxLength={200} defaultValue={text} placeholder="예: 1월 중" />
+      </Field>
+    </div>
   );
 }
 

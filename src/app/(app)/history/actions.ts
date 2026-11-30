@@ -3,16 +3,19 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import { MAX_NOTICE, type NoticeCandidate } from "@/lib/noticeSchedule";
 import { STEP_KINDS, STEP_STATES } from "@/lib/tracking";
 import { requireUser } from "@/server/session";
 import { parseKstDate } from "@/server/sources/dates";
 import { normalizeUrl } from "@/server/sources/fetchPage";
 import { finishUpload, keepDraftCopy, moveFile, setFileRemoved, startUpload, type UploadTarget } from "@/server/tracking/files";
+import { extractSchedule } from "@/server/tracking/notice";
 import {
   addMemo,
   addPresetSteps,
   changeTrackingStatus,
   deleteStep,
+  getTracking,
   moveStep,
   recordExisting,
   recordNew,
@@ -177,6 +180,21 @@ export async function saveTrackingStep(target: TrackingRef, stepId: string | nul
   if (!t.success || !sid.success || !attendeeIds.success) return BAD;
   const p = parse(StepSchema, fd);
   return p.ok ? finish(await saveStep(me, t.data.id, t.data.version, sid.data, { ...p.data, attendeeIds: attendeeIds.data })) : p.state;
+}
+
+export type NoticeState = { ok: true; key: string; candidates: NoticeCandidate[] } | { ok: false; message: string } | null;
+
+/** 기관 안내문에서 일정 후보 찾기. 아무것도 저장하지 않는다 */
+export async function findNoticeSchedule(applicationId: string, _prev: NoticeState, fd: FormData): Promise<NoticeState> {
+  const me = await requireUser();
+  const notice = String(fd.get("notice") ?? "").replace(/\r\n/g, "\n").trim();
+  if (!notice) return { ok: false, message: "안내문을 붙여 넣어 주세요" };
+  if (notice.length > MAX_NOTICE) return { ok: false, message: `안내문은 ${MAX_NOTICE.toLocaleString("ko-KR")}자까지 읽을 수 있어요` };
+  const app = await getTracking(me, String(applicationId));
+  if (!app) return { ok: false, message: "지원을 찾지 못했어요" };
+  if (app.status !== "submitted" && app.status !== "result_pass") return { ok: false, message: "결과를 기다리거나 선정된 지원에서만 쓸 수 있어요" };
+  const r = await extractSchedule(app, notice);
+  return r.ok ? { ...r, key: crypto.randomUUID() } : r;
 }
 
 export async function addPreset(target: TrackingRef, withPresentation: boolean): Promise<TrackingState> {
