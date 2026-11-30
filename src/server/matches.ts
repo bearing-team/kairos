@@ -61,7 +61,8 @@ export async function getHomeData(tab: HomeTab, now = new Date()) {
   const open = openAnnouncementWhere(now);
   const base = { companyId: company.id, announcement: open } satisfies Prisma.ApplicationWhereInput;
 
-  const [todayNew, focusCount, hero, counts] = await Promise.all([
+  // DB까지 오가는 시간이 길어 한꺼번에 보낸다. 급한 공고·새 공고는 대표와 겹칠 수 있어 2개씩 읽고 대표를 뺀다
+  const [todayNew, focusCount, hero, counts, urgentTop, freshTop, main, excluded] = await Promise.all([
     prisma.announcement.count({ where: { duplicateOfId: null, recordOnly: false, firstSeenAt: { gte: kstDayStart(now) } } }),
     prisma.application.count({ where: focusWhere(company.id, now) }),
     prisma.application.findFirst({
@@ -70,27 +71,26 @@ export async function getHomeData(tab: HomeTab, now = new Date()) {
       select: { ...rowSelect, match: { select: { ...rowSelect.match.select, risks: true } } },
     }),
     prisma.application.groupBy({ by: ["status"], where: base, _count: { _all: true } }),
-  ]);
-
-  const heroId = hero?.id;
-  const [urgent, fresh] = await Promise.all([
-    prisma.application.findFirst({
-      where: { ...base, status: { in: ["drafting", "review"] }, announcement: { ...open, applyEnd: { not: null } }, ...(heroId ? { id: { not: heroId } } : {}) },
+    prisma.application.findMany({
+      where: { ...base, status: { in: ["drafting", "review"] }, announcement: { ...open, applyEnd: { not: null } } },
       orderBy: { announcement: { applyEnd: "asc" } },
+      take: 2,
       select: rowSelect,
     }),
-    prisma.application.findFirst({
-      where: { ...base, status: "new", createdAt: { gte: new Date(now.getTime() - DAY) }, match: { score: { not: null } }, ...(heroId ? { id: { not: heroId } } : {}) },
+    prisma.application.findMany({
+      where: { ...base, status: "new", createdAt: { gte: new Date(now.getTime() - DAY) }, match: { score: { not: null } } },
       orderBy: byScore,
+      take: 2,
       select: rowSelect,
     }),
+    prisma.application.findMany({ where: { ...base, status: { in: TAB_STATUSES[tab] } }, orderBy: byScore, take: HOME_LIST_LIMIT, select: rowSelect }),
+    tab === "all" ? prisma.application.findMany({ where: { ...base, status: "excluded" }, orderBy: byScore, take: 5, select: rowSelect }) : [],
   ]);
+  const urgent = urgentTop.find((r) => r.id !== hero?.id) ?? null;
+  const fresh = freshTop.find((r) => r.id !== hero?.id) ?? null;
 
   // 리스트: "전체"는 진행 가능한 것 먼저, 남는 자리에 제외된 것 (B안처럼 흐리게 맨 아래)
-  const list = await prisma.application.findMany({ where: { ...base, status: { in: TAB_STATUSES[tab] } }, orderBy: byScore, take: HOME_LIST_LIMIT, select: rowSelect });
-  if (tab === "all" && list.length < HOME_LIST_LIMIT) {
-    list.push(...(await prisma.application.findMany({ where: { ...base, status: "excluded" }, orderBy: byScore, take: Math.min(5, HOME_LIST_LIMIT - list.length), select: rowSelect })));
-  }
+  const list = [...main, ...excluded.slice(0, HOME_LIST_LIMIT - main.length)];
 
   const n = (ss: ApplicationStatus[]) => counts.filter((c) => ss.includes(c.status)).reduce((s, c) => s + c._count._all, 0);
   const tabCounts: Record<HomeTab, number> = {

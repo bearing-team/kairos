@@ -56,14 +56,16 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
   const now = new Date();
   const unsorted = app?.status === "new" || app?.status === "triage";
   // 분류 대기열에서 지금 위치와 다음 공고 (마지막이면 앞에서 건너뛴 것으로 돌아간다)
-  const queue = unsorted ? await unsortedQueue(now) : [];
+  const inReview = app?.status === "review";
+  const [queue, progress, docs, members, reviewState] = await Promise.all([
+    unsorted ? unsortedQueue(now) : ([] as string[]),
+    app ? draftProgress([app.id]).then((m) => m.get(app.id) ?? null) : null,
+    app ? prisma.requiredDoc.findMany({ where: { applicationId: app.id }, orderBy: [{ order: "asc" }, { createdAt: "asc" }] }) : [],
+    inReview ? companyMembers(me.companyId).then((ms) => ms.map(({ id: memberId, name, email }) => ({ id: memberId, name, email }))) : [],
+    inReview ? reviewStates([app.id]).then((m) => m.get(app.id)) : undefined,
+  ]);
   const idx = queue.indexOf(a.id);
   const nextId = queue.slice(idx + 1).concat(queue.slice(0, Math.max(idx, 0))).find((x) => x !== a.id) ?? null;
-  const [progress, docs] = app
-    ? await Promise.all([draftProgress([app.id]).then((m) => m.get(app.id) ?? null), prisma.requiredDoc.findMany({ where: { applicationId: app.id }, orderBy: [{ order: "asc" }, { createdAt: "asc" }] })])
-    : [null, []];
-  const members = app?.status === "review" ? (await companyMembers(me.companyId)).map(({ id: memberId, name, email }) => ({ id: memberId, name, email })) : [];
-  const reviewState = app?.status === "review" ? (await reviewStates([app.id])).get(app.id) : undefined;
   const review = reviewState ? { phase: reviewState.phase, line: reviewTurn(reviewState).line } : null;
   const t = timeline(a.applyStart, a.applyEnd, now);
   const reasons = Array.isArray(match?.reasons) ? (match.reasons as string[]) : [];

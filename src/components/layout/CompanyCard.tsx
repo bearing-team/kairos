@@ -1,12 +1,12 @@
 import Link from "next/link";
 import { connection } from "next/server";
-import { prisma } from "@/server/db";
+import { findCompany } from "@/server/company";
 import { formatYearsInBusiness } from "@/lib/kst";
 
 /** 사이드바 아래 회사 카드. "SW 스타트업 · 부산 · 업력 1년 미만"은 프로필에서 계산 */
 export async function CompanyCard() {
   await connection();
-  const company = await prisma.company.findFirst({ orderBy: { createdAt: "asc" } });
+  const company = await findCompany();
 
   if (!company) {
     return (

@@ -3,8 +3,10 @@
 // 매칭·진행·초안 모델은 M2부터 docs/ARCHITECTURE.md 3절 이름 그대로 추가한다.
 
 generator client {
-  provider = "prisma-client"
-  output   = "../src/generated/prisma"
+  provider        = "prisma-client"
+  output          = "../src/generated/prisma"
+  // 관계를 한 쿼리(JOIN)로 읽는다. 기본 방식은 관계마다 DB를 한 번씩 더 오간다 (미리보기 기능)
+  previewFeatures = ["relationJoins"]
 }
 
 datasource db {
