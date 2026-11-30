@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { ArrowLeft, ExternalLink } from "lucide-react";
 import type { TrackingRef } from "@/app/(app)/history/actions";
 import { PageHeaderSkeleton } from "@/components/layout/PageHeader";
+import { NoticeSchedule } from "@/components/tracking/NoticeSchedule";
 import { StepTrack } from "@/components/tracking/StepTrack";
 import { memberName, type Member } from "@/components/tracking/SubmissionFields";
 import { FinalDateDialog, MemoForm, PresetButtons, ResultDialog, RevertDialog, StepActions, StepDialog, SubmissionDialog, WithdrawDialog, type ResultValues, type StepValues } from "@/components/tracking/TrackingControls";
@@ -111,9 +112,18 @@ async function Detail({ params }: { params: Params }) {
 
           <section aria-labelledby="steps" className="flex flex-col gap-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 id="steps" className="m-0 text-[20px] font-bold">
+              <h2 id="steps" className="m-0 mr-auto text-[20px] font-bold">
                 진행 단계
               </h2>
+              {waiting || selected ? (
+                <NoticeSchedule
+                  key={app.id}
+                  target={target}
+                  steps={app.steps.filter((s) => s.state === "pending").map(stepValues)}
+                  final={{ date: day(app.finalResultDate), text: app.finalResultText ?? "" }}
+                  members={members}
+                />
+              ) : null}
               <StepDialog target={target} members={members} kind={selected ? "agreement" : undefined} />
             </div>
             {waiting && !app.steps.length ? (
@@ -285,8 +295,8 @@ function DateLine({ label, date, time, text, ended }: { label: string; date: Dat
 
 const EVENT_LABEL = { document: "", presentation: "발표", site: "평가", agreement: "마감", other: "날짜" } as const;
 
-function Step({ s, target, members, first, last }: { s: TrackingDetail["steps"][number]; target: TrackingRef; members: Member[]; first: boolean; last: boolean }) {
-  const values: StepValues = {
+function stepValues(s: TrackingDetail["steps"][number]): StepValues {
+  return {
     id: s.id,
     kind: s.kind,
     label: s.label,
@@ -300,6 +310,9 @@ function Step({ s, target, members, first, last }: { s: TrackingDetail["steps"][
     attendeeIds: s.attendeeIds,
     memo: s.memo ?? "",
   };
+}
+
+function Step({ s, target, members, first, last }: { s: TrackingDetail["steps"][number]; target: TrackingRef; members: Member[]; first: boolean; last: boolean }) {
   const ended = s.state !== "pending";
   const attendees = members.filter((m) => s.attendeeIds.includes(m.id)).map(memberName);
   return (
@@ -308,7 +321,7 @@ function Step({ s, target, members, first, last }: { s: TrackingDetail["steps"][
         <span className="min-w-0 text-[15px] font-bold break-words">
           {s.label} <span className={`text-[12px] font-semibold ${s.state === "failed" ? "text-urgent-text" : ended ? "text-[var(--status-submitted-fg)]" : "text-ink-3"}`}>{STEP_STATE_LABEL[s.state]}</span>
         </span>
-        <StepDialog target={target} step={values} members={members} />
+        <StepDialog target={target} step={stepValues(s)} members={members} />
       </div>
       <div className="flex flex-col gap-1 text-[13px] leading-[1.6] text-ink-2">
         {hasEvent(s.kind) ? <DateLine label={EVENT_LABEL[s.kind]} date={s.eventDate} time={s.eventTime} text={s.eventText} ended={ended} /> : null}
