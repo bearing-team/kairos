@@ -1,4 +1,5 @@
 import { BriefcaseBusiness, CalendarDays, Clock3, FileText, House, Inbox, List, Star, type LucideIcon } from "lucide-react";
+import { HOME_PATH } from "@/lib/routes";
 
 export type NavItem = {
   href: string;
@@ -12,7 +13,7 @@ export type NavItem = {
 export const INTERESTED_HREF = "/announcements?status=interested";
 
 export const NAV_ITEMS: NavItem[] = [
-  { href: "/", label: "홈", shortLabel: "홈", icon: House, inTabBar: true },
+  { href: HOME_PATH, label: "홈", shortLabel: "홈", icon: House, inTabBar: true },
   { href: "/announcements", label: "전체 공고", shortLabel: "공고", icon: List, inTabBar: true },
   { href: INTERESTED_HREF, label: "관심 공고", shortLabel: "관심", icon: Star, inTabBar: false },
   { href: "/events", label: "행사", shortLabel: "행사", icon: CalendarDays, inTabBar: true },
@@ -26,5 +27,5 @@ export const NAV_ITEMS: NavItem[] = [
 export function isActive(pathname: string, href: string, status?: string | null) {
   if (href === INTERESTED_HREF) return pathname === "/announcements" && status === "interested";
   if (href === "/announcements" && pathname === href && status === "interested") return false;
-  return href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`);
+  return pathname === href || pathname.startsWith(`${href}/`);
 }

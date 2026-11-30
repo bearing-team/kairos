@@ -1,18 +1,17 @@
 import "server-only";
 import { cache } from "react";
-import { createHash, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { prisma } from "@/server/db";
 import { ensureSecrets } from "@/server/secrets";
+import { findSessionUser, SESSION_COOKIE, tokenId, type CurrentUser } from "@/server/auth/sessionLookup";
 
-export type CurrentUser = { id: string; name: string | null; email: string | null; companyId: string };
+export type { CurrentUser };
 
 // 이메일·비밀번호 로그인. 쿠키에는 무작위 토큰, DB(Session.id)에는 그 sha256만 둔다
-export const SESSION_COOKIE = "kairos_session";
 const SESSION_DAYS = 30;
-const tokenId = (token: string) => createHash("sha256").update(token).digest("hex");
 
 /** 로그인 성공 시: 세션을 만들고 쿠키를 심는다 (서버 액션 안에서만) */
 export async function startSession(userId: string): Promise<void> {
@@ -40,13 +39,7 @@ export async function endSession(): Promise<void> {
 /** 지금 로그인한 사용자 (없으면 null). 한 요청 안에서는 한 번만 읽는다 */
 export const currentUser = cache(async (): Promise<CurrentUser | null> => {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
-  if (!token) return null;
-  const s = await prisma.session.findUnique({
-    where: { id: tokenId(token) },
-    select: { expiresAt: true, user: { select: { id: true, name: true, email: true, companyId: true } } },
-  });
-  if (!s || s.expiresAt < new Date() || !s.user.companyId) return null;
-  return { ...s.user, companyId: s.user.companyId };
+  return token ? findSessionUser(token) : null;
 });
 
 /** 데이터 접근 전 반드시 호출. 로그인하지 않았으면 /login으로 보낸다 */

@@ -2,6 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import { nextPath } from "@/lib/routes";
 import { prisma } from "@/server/db";
 import { endSession, startSession } from "@/server/session";
 import { hashPassword, normalizeCompanyName, verifyPassword } from "@/server/auth/password";
@@ -13,10 +14,6 @@ export type AuthState = {
 } | null;
 
 const email = z.string().trim().toLowerCase().email("이메일 형식이 아니에요").max(200);
-const safeNext = (v: FormDataEntryValue | null) => {
-  const s = typeof v === "string" ? v : "";
-  return s.startsWith("/") && !s.startsWith("//") ? s : "/";
-};
 
 const LoginSchema = z.object({
   email,
@@ -42,7 +39,7 @@ export async function login(_prev: AuthState, fd: FormData): Promise<AuthState> 
       message: "소속 회사가 없는 계정이에요. 회원가입에서 같은 이메일로 소속 회사를 다시 넣어 주세요",
     };
   await startSession(user.id);
-  redirect(safeNext(fd.get("next")));
+  redirect(nextPath(fd.get("next")));
 }
 
 const SignupSchema = z.object({
@@ -107,7 +104,7 @@ export async function signup(_prev: AuthState, fd: FormData): Promise<AuthState>
         select: { id: true },
       });
   await startSession(user.id);
-  redirect(safeNext(fd.get("next")));
+  redirect(nextPath(fd.get("next")));
 }
 
 export async function logout(): Promise<void> {
