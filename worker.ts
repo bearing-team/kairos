@@ -9,6 +9,7 @@ import { checkAllEventSources, describeEventCheck } from "@/server/events/source
 import { checkAllBoards } from "@/server/sources/boards";
 import { describeSend, sendDeadlineAlerts, sendDigest, sendTrackingAlerts } from "@/server/notify/run";
 import { describeJob, runJob, type BackgroundJob } from "@/server/jobs/handlers";
+import { healthUrl, KEEP_WARM_MS, startKeepWarm } from "@/server/jobs/keepWarm";
 
 async function main() {
   // 풀러(Neon pooled)를 거치지 않는 직접 주소가 있으면 그쪽으로 (pg-boss는 오래 붙어 있는 연결을 쓴다)
@@ -70,7 +71,13 @@ async function main() {
 
   console.log(`워커 시작: ${SCHEDULES.map((s) => `${s.queue}@${s.cron}`).join(", ")} (${TZ})`);
 
+  // 배포된 웹이 꺼지지 않게 주기적으로 부른다 (로컬 주소면 하지 않음)
+  const warmUrl = healthUrl();
+  const stopKeepWarm = warmUrl ? startKeepWarm(warmUrl) : null;
+  console.log(warmUrl ? `[keep-warm] ${KEEP_WARM_MS / 60_000}분마다 ${warmUrl}` : "[keep-warm] 안 함 (APP_BASE_URL이 https 주소가 아님)");
+
   const shutdown = async () => {
+    stopKeepWarm?.();
     await boss.stop({ graceful: true });
     process.exit(0);
   };

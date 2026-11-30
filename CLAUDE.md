@@ -160,3 +160,4 @@ pnpm forms:measure    # fixtures/forms/ 양식 샘플 파싱 측정 (샘플은 �
 - 파일은 `STORAGE_DRIVER=s3`(Amplify 컴퓨트 역할·ECS 작업 역할로 접근, 키 없음)
 - 순서는 `docs/DEPLOY.md`. 워커·빌드가 런타임에 쓰는 `prisma`·`tsx`·`dotenv`는 dependencies에 둔다
 - Slack 링크 주소: `APP_BASE_URL` (웹·워커 둘 다)
+- 웹 첫 접속이 느려지지 않게 워커가 2분마다 `APP_BASE_URL`의 `/api/health`를 부른다(`src/server/jobs/keepWarm.ts`, https 주소일 때만)
