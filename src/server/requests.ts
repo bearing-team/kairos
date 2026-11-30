@@ -166,21 +166,23 @@ export async function listRequests(me: CurrentUser, box: "received" | "sent", st
     ...who,
     status: state === "open" ? "open" : { not: "open" },
   };
-  const rows = await prisma.workRequest.findMany({
-    where,
-    take,
-    orderBy: state === "open" ? [{ dueAt: { sort: "asc", nulls: "last" } }, { createdAt: "desc" }] : [{ respondedAt: { sort: "desc", nulls: "last" } }, { updatedAt: "desc" }],
-    select: requestSelect,
-  });
-  const counts = await prisma.workRequest.groupBy({
-    by: ["toId", "fromId"],
-    where: {
-      companyId: me.companyId,
-      status: "open",
-      OR: [{ toId: me.id }, { fromId: me.id }],
-    },
-    _count: true,
-  });
+  const [rows, counts] = await Promise.all([
+    prisma.workRequest.findMany({
+      where,
+      take,
+      orderBy: state === "open" ? [{ dueAt: { sort: "asc", nulls: "last" } }, { createdAt: "desc" }] : [{ respondedAt: { sort: "desc", nulls: "last" } }, { updatedAt: "desc" }],
+      select: requestSelect,
+    }),
+    prisma.workRequest.groupBy({
+      by: ["toId", "fromId"],
+      where: {
+        companyId: me.companyId,
+        status: "open",
+        OR: [{ toId: me.id }, { fromId: me.id }],
+      },
+      _count: true,
+    }),
+  ]);
   const received = counts.filter((c) => c.toId === me.id).reduce((n, c) => n + c._count, 0);
   const sent = counts.filter((c) => c.fromId === me.id).reduce((n, c) => n + c._count, 0);
   return { rows, counts: { received, sent } };

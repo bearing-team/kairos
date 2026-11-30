@@ -52,9 +52,8 @@ export const currentUser = cache(async (): Promise<CurrentUser | null> => {
 /** 데이터 접근 전 반드시 호출. 로그인하지 않았으면 /login으로 보낸다 */
 export async function requireUser(): Promise<CurrentUser> {
   await connection();
-  const user = await currentUser();
+  // 화면에서 넣은 연결 키도 같이 읽어 둔다 (1분 캐시). 뒤이은 after() 작업도 같은 값을 쓴다
+  const [user] = await Promise.all([currentUser(), ensureSecrets()]);
   if (!user) redirect("/login");
-  // 화면에서 넣은 연결 키를 읽어 둔다 (1분 캐시). 뒤이은 after() 작업도 같은 값을 쓴다
-  await ensureSecrets();
   return user;
 }
