@@ -222,6 +222,19 @@
 - 모바일 하단 탭바에는 넣지 않는다. 초안·리뷰 위쪽의 "지원 현황 보기"로 들어간다. 그라데이션은 쓰지 않는다
 
 ## 6. 움직임
+### 5.9 랜딩 (소개 페이지, 확정 D안) — `design/reference/landing-d.html`
+- 로그인하지 않은 사용자가 `/`에서 보는 화면. 로그인한 사용자는 `src/proxy.ts`가 랜딩을 그리기 전에 `/home`으로 보낸다
+- 컴포넌트는 `src/components/landing/`: `LandingNav` → `LandingHero`(+ `FlowDiagram`) → `SourceStrip` → `ProblemCards` → `Steps` → `LandingCta` → `LandingFooter`. 같이 쓰는 폭·버튼·섹션 id는 `ui.tsx`
+- **색은 대시보드와 따로 쓴다.** 값은 `src/app/(landing)/landing.css`의 `.landing` 안 `--landing-*`에만 두고, 유틸리티 이름(`bg-landing-point` 등)은 `globals.css`에서 잇는다. 대시보드 화면에서는 쓰지 않는다
+  - 포인트 `#6B45F0`(호버 `#5A35DB`), 강조 글자·포커스 링 `#5B3FD1`, 제목 `#2B2768`, 진한 글자·어두운 카드·로그인 버튼 `#1C1A3A`, 바탕 `#F6F6FB`, 연보라 면 `#E6DFFF`·`#EEE9FF`·`#F4F2FC`
+  - 그라데이션은 히어로 배경 한 곳만: `linear-gradient(180deg, #EFEBFF, #F6F6FB)`
+- 글자: H1 66/1.2/500(강조 줄 700, 밑줄은 SVG), 섹션 제목 36~44, 본문 15~17. 줄간격 기본값은 `normal`(앱 본문은 1.6). 폰트 이름은 실제로 불러오는 `Pretendard Variable`을 먼저 쓴다
+- 흐름 카드: HTML/CSS + SVG 화살표. 560×520 판을 `perspective 1400px`, `rotateY(-16deg) rotateX(10deg) rotateZ(4deg)`로 기울인다. `role="img"` + `aria-label`. 카드 속 공고·점수는 예시다
+- 768 미만: 기울기 없이 카드 4개를 세로로 쌓고 아래 방향 직선 화살표로 잇는다. 내비는 로고와 로그인만, H1 40, 카드 1열, 버튼 전체 폭, 터치 44 이상, 좌우 여백 20
+- 움직임: 히어로 글자와 흐름 카드만 첫 로드에 `animate-rise`(6절). 호버는 색만. 포커스는 보라 2px 링(어두운 카드 위는 `#9B86F7`)
+- 내비 앵커: 동작 방식 → `#how`(네 단계), 기능 → `#features`(문제와 해결 카드), 문의 → `#contact`(푸터)
+- 문구는 기준 파일 그대로 쓴다. 숫자, 고객사, 후기를 지어내지 않는다. 남은 것은 코드의 `TODO(landing)`: 이용약관, 개인정보처리방침, 문의 연락처, 공유용 이미지(og:image)
+
 - 하나의 이징 `--ease`. 호버 120ms, 전환 200ms
 - 첫 로드에 히어로·카드만 한 번 페이드+8px 올라오기(320ms). 스크롤 등장 연출, 패럴랙스, 튕기는 스프링, 반복 펄스 금지
 - 탭 전환은 리스트 크로스페이드 200ms
@@ -262,6 +275,7 @@ theme: {
 | `design/reference/main-b.html` | 확정 홈(B안), 대비 보정 반영. 정적 HTML |
 | `design/reference/board-c.html` | 보드(C안) 참고 |
 | `design/source/Main.dc.html` | B안 캔버스 원본 |
+| `design/reference/landing-d.html` | 확정 랜딩(D안). 데스크톱(1440px) 기준. 모바일은 5.9의 규칙 |
 | `design/source/A-Refined.dc.html` | A안 원본 (상세 패널 참고) |
 | `design/source/C-Pipeline.dc.html` | C안 원본 |
 

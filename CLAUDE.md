@@ -14,7 +14,7 @@
 `design/source/*.dc.html`은 Claude Design 캔버스의 원본 소스다. 참고만 하고 앱 코드로 직접 가져오지 않는다.
 
 ## 작업 원칙
-- **내부 툴이 1순위 목적이다.** 외부 판매용 기능(결제, 멀티테넌시, 마케팅 페이지)은 만들지 않는다.
+- **내부 툴이 1순위 목적이다.** 외부 판매용 기능(결제, 멀티테넌시, 마케팅 페이지)은 만들지 않는다. 예외는 로그인 전 `/`의 소개 페이지 하나(DESIGN.md 5.9).
 - **한 번에 하나의 마일스톤만.** `docs/ARCHITECTURE.md`의 M0 → M1 → … 순서를 지킨다. 마일스톤마다 동작하는 상태로 커밋한다.
 - **외부 API는 실제 명세를 먼저 확인한다.** 문서에 "확인 필요"로 표시된 필드명, 파라미터를 추측으로 하드코딩하지 않는다. 응답 샘플을 `fixtures/`에 저장하고 그걸로 파서를 테스트한다.
 - **LLM 출력은 항상 구조화(JSON 스키마)하고 검증한다.** 점수·근거·초안 섹션 모두.
@@ -52,7 +52,7 @@ pnpm forms:measure    # fixtures/forms/ 양식 샘플 파싱 측정 (샘플은 �
 로그인은 이메일·비밀번호(`/login`, 가입은 `?mode=signup`). 가입할 때 **소속 회사**를 넣고, 등록된 `Company.name`과 맞아야 한다((주)·주식회사·띄어쓰기 무시, `normalizeCompanyName`). 회사를 새로 만들지는 않는다. 처음엔 `pnpm db:seed`로 회사를 만든 뒤 가입한다. 배포 주소는 Amplify Access control로 한 겹 더 막아도 된다.
 
 ## 구현 메모 (M0에서 정한 것)
-- Next.js 16: `middleware`는 `src/proxy.ts`(지금은 없음). `cacheComponents` 켜져 있음 → DB를 읽는 컴포넌트는 `<Suspense>` 안에 두고 `connection()`/`requireUser()`로 요청 시점에 읽는다. 버전별 API는 `node_modules/next/dist/docs/`를 먼저 본다 (AGENTS.md)
+- Next.js 16: `middleware`는 `src/proxy.ts`(`/`만: 로그인했으면 `/home`, 아니면 소개 페이지. 화면 접근 확인은 `requireUser()`). 홈 주소는 `src/lib/routes.ts`의 `HOME_PATH`만 쓴다. `cacheComponents` 켜져 있음 → DB를 읽는 컴포넌트는 `<Suspense>` 안에 두고 `connection()`/`requireUser()`로 요청 시점에 읽는다. 버전별 API는 `node_modules/next/dist/docs/`를 먼저 본다 (AGENTS.md)
 - 데이터 접근 전 `src/server/session.ts`의 `requireUser()`: 요청 시점으로 만들고(`connection()`), 세션 쿠키(`kairos_session`, DB `Session.id`=토큰 sha256)로 사용자를 찾고(없으면 `/login`), 연결 키를 읽는다. `CurrentUser.companyId`로 같은 회사 데이터만. 비밀번호는 `src/server/auth/password.ts`(scrypt). 예전 공용 팀 계정(`team@kairos.local`)은 기록으로만 남고 로그인할 수 없다(같은 이메일로 가입하면 이어받음)
 - Tailwind v4: 토큰 매핑은 `src/app/globals.css`의 `@theme inline`. 값 자체는 `design/tokens.css`만 고친다. 기본 스타일은 `@layer base` 안에(밖에 두면 유틸리티를 덮어씀)
 - Prisma 7: 설정은 `prisma.config.ts`, 클라이언트는 `src/generated/prisma`(커밋 안 함), `@prisma/adapter-pg` 사용

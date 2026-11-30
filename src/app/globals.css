@@ -42,6 +42,28 @@
   --color-chip: #f1f2f6; /* 사이드바 카운트 배지 */
   --color-row-hover: #f8f9fc;
 
+  /* 소개 페이지 전용. 값은 src/app/(landing)/landing.css의 .landing 안에만 있다 */
+  --color-landing-point: var(--landing-point);
+  --color-landing-point-hover: var(--landing-point-hover);
+  --color-landing-point-text: var(--landing-point-text);
+  --color-landing-point-line: var(--landing-point-line);
+  --color-landing-ink: var(--landing-ink);
+  --color-landing-ink-hover: var(--landing-ink-hover);
+  --color-landing-title: var(--landing-title);
+  --color-landing-nav: var(--landing-nav);
+  --color-landing-body: var(--landing-body);
+  --color-landing-sub: var(--landing-sub);
+  --color-landing-strip: var(--landing-strip);
+  --color-landing-source: var(--landing-source);
+  --color-landing-on-ink: var(--landing-on-ink);
+  --color-landing-bg: var(--landing-bg);
+  --color-landing-hero-from: var(--landing-hero-from);
+  --color-landing-tint: var(--landing-tint);
+  --color-landing-tint-2: var(--landing-tint-2);
+  --color-landing-tint-3: var(--landing-tint-3);
+  --color-landing-badge: var(--landing-badge);
+  --color-landing-line: var(--landing-line);
+
   --font-sans: var(--font-sans);
 
   --radius-sm: var(--radius-sm);
@@ -54,6 +76,7 @@
   --shadow-sm: var(--shadow-sm);
   --shadow-card: var(--shadow-card);
   --shadow-hero: var(--shadow-hero);
+  --shadow-landing: var(--landing-shadow);
 
   --background-image-hero: var(--gradient-hero);
 

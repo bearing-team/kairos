@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kairos 소개 페이지 (D안) — 디자인 레퍼런스</title>
+<!-- 디자인 레퍼런스: Claude Design 캔버스 원본(Landing-D.dc.html)에서 생성한 정적 HTML.
+     데이터는 예시값. 앱 구현 시 docs/DESIGN.md + design/tokens.css를 기준으로 컴포넌트화한다. -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;600;700;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#F6F6FB}
+a{color:#5B3FD1;text-decoration:none}a:hover{color:#4A2FBF}
+::selection{background:#E4DCFF}
+a:focus-visible{outline:2px solid #5B3FD1;outline-offset:2px}
+</style>
+</head>
+<body>
+<div style="background: #F6F6FB; font-family: Pretendard, 'Noto Sans KR', system-ui, sans-serif; color: #24214F; word-break: keep-all">
+
+  <!-- 히어로 -->
+  <section style="background: linear-gradient(180deg, #EFEBFF 0%, #F6F6FB 100%)">
+    <header style="max-width: 1240px; margin: 0 auto; padding: 0 40px; box-sizing: border-box; height: 84px; display: flex; align-items: center; gap: 40px">
+      <span style="display: flex; align-items: center; gap: 10px; font-size: 22px; font-weight: 800; letter-spacing: -0.03em; color: #1C1A3A">
+        <span style="width: 26px; height: 26px; border-radius: 13px; border: 5px solid #1C1A3A; box-sizing: border-box"></span>Kairos</span>
+      <nav aria-label="소개 메뉴" style="flex: 1; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 48px; font-size: 15px">
+        <a href="#" style="color: #3B3866">동작 방식</a><a href="#" style="color: #3B3866">기능</a><a href="#" style="color: #3B3866">문의</a>
+      </nav>
+      <a href="#" style="height: 40px; padding: 0 20px; border-radius: 20px; background: #1C1A3A; color: #FFFFFF; font-size: 14px; font-weight: 600; display: flex; align-items: center">로그인</a>
+    </header>
+
+    <div style="max-width: 1240px; margin: 0 auto; padding: 72px 40px 96px; box-sizing: border-box; display: flex; flex-wrap: wrap; align-items: center; gap: 40px">
+      <div style="flex: 1 1 480px; display: flex; flex-direction: column; gap: 28px">
+        <h1 style="margin: 0; font-size: 66px; line-height: 1.2; font-weight: 500; letter-spacing: -0.045em; color: #2B2768">맞는 지원사업을<br><span style="position: relative; display: inline-block; color: #1C1A3A; font-weight: 700">자동으로<svg aria-hidden="true" viewBox="0 0 200 16" preserveAspectRatio="none" style="position: absolute; left: 0; bottom: -6px; width: 100%; height: 14px"><path d="M2 11 C 55 3, 120 3, 198 9" fill="none" stroke="#9B86F7" stroke-width="3" stroke-linecap="round"></path></svg></span><br>찾아드려요</h1>
+        <p style="margin: 0; max-width: 480px; font-size: 17px; line-height: 1.75; color: #4B4878">매일 들어오는 정부지원사업 공고를 우리 회사 정보와 비교해 점수를 매기고, 진행할 공고는 사업계획서 초안까지 만들어 둬요.</p>
+        <a href="#" style="align-self: flex-start; height: 52px; padding: 0 22px 0 26px; border-radius: 26px; background: #6B45F0; color: #FFFFFF; font-size: 16px; font-weight: 600; display: flex; align-items: center; gap: 10px">시작하기
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg></a>
+      </div>
+
+      <!-- 기울어진 흐름 -->
+      <div role="img" aria-label="공고가 들어와 적합도 분석을 거쳐 초안이 되는 흐름" style="flex: 1 1 560px; height: 520px; perspective: 1400px">
+        <div style="position: relative; width: 560px; height: 520px; margin: 0 auto; transform: rotateY(-16deg) rotateX(10deg) rotateZ(4deg); transform-style: preserve-3d">
+
+          <svg aria-hidden="true" width="560" height="520" viewBox="0 0 560 520" style="position: absolute; inset: 0">
+            <defs><marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#A9A4CF"></path></marker></defs>
+            <path d="M230 110 C 300 110, 320 110, 352 110" fill="none" stroke="#C9C5E6" stroke-width="2" marker-end="url(#ah)"></path>
+            <path d="M440 210 C 440 240, 330 230, 300 262" fill="none" stroke="#C9C5E6" stroke-width="2" marker-end="url(#ah)"></path>
+            <path d="M330 430 C 380 450, 400 440, 420 420" fill="none" stroke="#C9C5E6" stroke-width="2" marker-end="url(#ah)"></path>
+          </svg>
+
+          <div style="position: absolute; left: 20px; top: 30px; width: 210px; padding: 18px; box-sizing: border-box; border-radius: 18px; background: #FFFFFF; box-shadow: 0 14px 30px rgba(43,39,104,0.12); display: flex; flex-direction: column; gap: 10px">
+            <span style="display: flex; align-items: center; gap: 8px; font-size: 12px; color: #5C5A80"><span style="width: 24px; height: 24px; border-radius: 12px; background: #E9E4FF; color: #5B3FD1; font-size: 11px; font-weight: 800; display: flex; align-items: center; justify-content: center">부</span>오늘 새 공고</span>
+            <span style="font-size: 15px; font-weight: 800; line-height: 1.4; color: #1C1A3A">부산 SW기업 성장지원사업</span>
+            <span style="font-size: 18px; font-weight: 700; color: #1C1A3A">최대 5천만원</span>
+            <span style="height: 32px; border-radius: 16px; background: #1C1A3A; color: #FFFFFF; font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center">공고 확인</span>
+          </div>
+
+          <div style="position: absolute; left: 360px; top: 40px; width: 170px; padding: 16px; box-sizing: border-box; border-radius: 18px; background: #FFFFFF; box-shadow: 0 14px 30px rgba(43,39,104,0.12); display: flex; flex-direction: column; gap: 10px">
+            <span style="font-size: 12px; font-weight: 700; color: #5C5A80">우리 회사</span>
+            <span style="height: 34px; padding: 0 12px; border-radius: 10px; background: #F4F2FC; font-size: 13px; font-weight: 600; display: flex; align-items: center; justify-content: space-between">부산 본점<b style="color: #5B3FD1">✓</b></span>
+            <span style="height: 34px; padding: 0 12px; border-radius: 10px; background: #F4F2FC; font-size: 13px; font-weight: 600; display: flex; align-items: center; justify-content: space-between">SW 업종<b style="color: #5B3FD1">✓</b></span>
+            <span style="height: 34px; padding: 0 12px; border-radius: 10px; background: #F4F2FC; font-size: 13px; font-weight: 600; display: flex; align-items: center; justify-content: space-between">업력 1년<b style="color: #5B3FD1">✓</b></span>
+          </div>
+
+          <div style="position: absolute; left: 90px; top: 250px; width: 250px; padding: 20px; box-sizing: border-box; border-radius: 18px; background: #FFFFFF; box-shadow: 0 14px 30px rgba(43,39,104,0.12); display: flex; flex-direction: column; gap: 10px">
+            <span style="font-size: 15px; font-weight: 800; color: #1C1A3A">적합도 분석</span>
+            <span style="display: flex; justify-content: space-between; font-size: 13px; color: #5C5A80">지역 요건<b style="color: #1C1A3A">맞음</b></span>
+            <span style="display: flex; justify-content: space-between; font-size: 13px; color: #5C5A80">업종 요건<b style="color: #1C1A3A">맞음</b></span>
+            <span style="display: flex; justify-content: space-between; font-size: 13px; color: #5C5A80">매출 실적<b style="color: #B4480A">확인 필요</b></span>
+            <span style="display: flex; justify-content: space-between; align-items: baseline; font-size: 13px; color: #5C5A80">적합도<b style="font-size: 24px; color: #5B3FD1">85</b></span>
+            <span style="height: 34px; border-radius: 17px; background: #1C1A3A; color: #FFFFFF; font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center">초안 만들기</span>
+          </div>
+
+          <div style="position: absolute; left: 400px; top: 330px; width: 140px; padding: 18px 16px; box-sizing: border-box; border-radius: 18px; background: #E6DFFF; display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center">
+            <span style="width: 44px; height: 44px; border-radius: 22px; background: #6B45F0; display: flex; align-items: center; justify-content: center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg></span>
+            <span style="font-size: 14px; font-weight: 700; line-height: 1.4; color: #2B2768">초안 준비 완료<br>6 / 9 섹션</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div style="max-width: 1240px; margin: 0 auto; padding: 0 40px 64px; box-sizing: border-box; display: flex; flex-wrap: wrap; align-items: center; gap: 16px 48px; font-size: 14px; color: #6A6890">
+      <span style="line-height: 1.5">매일 확인하는<br>공고 출처</span>
+      <span style="font-size: 20px; font-weight: 800; color: #9C9AB8">기업마당</span>
+      <span style="font-size: 20px; font-weight: 800; color: #9C9AB8">K-Startup</span>
+      <span style="font-size: 16px; font-weight: 600; color: #9C9AB8">+ 지자체·진흥원 공고는 링크로 추가</span>
+    </div>
+  </section>
+
+  <!-- 문제와 해결 -->
+  <section style="max-width: 1240px; margin: 0 auto; padding: 96px 40px 0; box-sizing: border-box; display: flex; flex-wrap: wrap; gap: 20px">
+    <article style="flex: 1 1 460px; padding: 48px; border-radius: 28px; background: #1C1A3A; color: #FFFFFF; display: flex; flex-direction: column; gap: 20px">
+      <h2 style="margin: 0; font-size: 38px; line-height: 1.3; font-weight: 700; letter-spacing: -0.035em">공고문 읽느라<br>한 주가 지나가나요</h2>
+      <p style="margin: 0; font-size: 16px; line-height: 1.75; color: #CFCDE6">사이트 여러 곳을 돌고, 수십 쪽 공고문에서 자격 요건을 찾고, 사업계획서는 매번 처음부터. Kairos가 그 앞부분을 대신해요.</p>
+      <a href="#" style="align-self: flex-start; margin-top: 8px; height: 46px; padding: 0 20px; border-radius: 23px; background: #FFFFFF; color: #1C1A3A; font-size: 14px; font-weight: 700; display: flex; align-items: center">동작 방식 보기</a>
+    </article>
+    <article style="flex: 1 1 460px; padding: 48px; border-radius: 28px; background: #FFFFFF; display: flex; flex-direction: column; gap: 20px">
+      <h2 style="margin: 0; font-size: 38px; line-height: 1.3; font-weight: 700; letter-spacing: -0.035em; color: #1C1A3A">초안은 우리 정보로만</h2>
+      <p style="margin: 0; font-size: 16px; line-height: 1.75; color: #4B4878">회사 프로필에 없는 숫자와 실적은 지어내지 않고 표시해 둬요. 팀은 표시된 곳만 채우면 돼요.</p>
+      <p style="margin: 0; padding: 20px; border-radius: 18px; background: #F4F2FC; font-size: 15px; line-height: 1.8; color: #24214F">직전 연도 매출은 <span style="padding: 2px 6px; border-radius: 6px; background: #FFF6D6; color: #7A5A00; font-weight: 600">확인 필요: 매출액</span> 이며, 부산 지역 파일럿을 거쳐 확대합니다.</p>
+    </article>
+  </section>
+
+  <!-- 단계 -->
+  <section style="max-width: 1240px; margin: 0 auto; padding: 112px 40px 0; box-sizing: border-box; display: flex; flex-direction: column; gap: 40px">
+    <h2 style="margin: 0; font-size: 44px; line-height: 1.25; font-weight: 500; letter-spacing: -0.04em; color: #2B2768">공고에서 초안까지,<br><b style="font-weight: 700; color: #1C1A3A">네 단계면 끝나요</b></h2>
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px">
+      
+        <div style="padding: 28px; border-radius: 22px; background: #FFFFFF; display: flex; flex-direction: column; gap: 14px">
+          <span style="width: 40px; height: 40px; border-radius: 20px; background: #EEE9FF; color: #5B3FD1; display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 800">1</span>
+          <span style="font-size: 20px; font-weight: 700; color: #1C1A3A">공고 모으기</span>
+          <span style="font-size: 15px; line-height: 1.65; color: #4B4878">매일 아침 새 공고를 가져오고 같은 공고는 하나로 합쳐요.</span>
+        </div>
+      
+        <div style="padding: 28px; border-radius: 22px; background: #FFFFFF; display: flex; flex-direction: column; gap: 14px">
+          <span style="width: 40px; height: 40px; border-radius: 20px; background: #EEE9FF; color: #5B3FD1; display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 800">2</span>
+          <span style="font-size: 20px; font-weight: 700; color: #1C1A3A">적합도 매기기</span>
+          <span style="font-size: 15px; line-height: 1.65; color: #4B4878">업력·지역·업종으로 거르고 맞는 이유와 확인할 요건을 붙여요.</span>
+        </div>
+      
+        <div style="padding: 28px; border-radius: 22px; background: #FFFFFF; display: flex; flex-direction: column; gap: 14px">
+          <span style="width: 40px; height: 40px; border-radius: 20px; background: #EEE9FF; color: #5B3FD1; display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 800">3</span>
+          <span style="font-size: 20px; font-weight: 700; color: #1C1A3A">초안 만들기</span>
+          <span style="font-size: 15px; line-height: 1.65; color: #4B4878">공고 양식의 섹션과 분량에 맞춰 회사 정보로 초안을 써요.</span>
+        </div>
+      
+        <div style="padding: 28px; border-radius: 22px; background: #FFFFFF; display: flex; flex-direction: column; gap: 14px">
+          <span style="width: 40px; height: 40px; border-radius: 20px; background: #EEE9FF; color: #5B3FD1; display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 800">4</span>
+          <span style="font-size: 20px; font-weight: 700; color: #1C1A3A">함께 리뷰</span>
+          <span style="font-size: 15px; line-height: 1.65; color: #4B4878">팀원이 섹션별로 코멘트하고 마감 전까지 진행 상태를 같이 봐요.</span>
+        </div>
+      
+    </div>
+  </section>
+
+  <section style="max-width: 1240px; margin: 0 auto; padding: 112px 40px 96px; box-sizing: border-box">
+    <div style="padding: 56px 48px; border-radius: 32px; background: #E6DFFF; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 24px">
+      <h2 style="margin: 0; font-size: 36px; line-height: 1.3; font-weight: 700; letter-spacing: -0.035em; color: #1C1A3A">회사 정보를 한 번 입력하면<br>내일 아침부터 공고가 쌓여요</h2>
+      <a href="#" style="height: 52px; padding: 0 22px 0 26px; border-radius: 26px; background: #6B45F0; color: #FFFFFF; font-size: 16px; font-weight: 600; display: flex; align-items: center; gap: 10px">시작하기
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg></a>
+    </div>
+  </section>
+
+  <footer style="border-top: 1px solid rgba(36,33,79,0.08)">
+    <div style="max-width: 1240px; margin: 0 auto; padding: 32px 40px; box-sizing: border-box; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 16px; font-size: 13px; color: #5C5A80">
+      <span>Kairos · 베어링(주) · 부산</span>
+      <span style="display: flex; gap: 20px"><a href="#" style="color: #3B3866">이용약관</a><a href="#" style="color: #3B3866">개인정보처리방침</a></span>
+    </div>
+  </footer>
+</div>
+</body>
+</html>

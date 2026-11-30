@@ -329,7 +329,8 @@ SyncRun            소싱 실행 기록 (source, startedAt, fetched, created, up
 ├─ prisma/schema.prisma
 ├─ src/
 │  ├─ app/
-│  │  ├─ (app)/page.tsx                홈 (B안)
+│  │  ├─ (landing)/page.tsx            소개 페이지 `/` (로그인하면 proxy.ts가 /home으로)
+│  │  ├─ (app)/home/page.tsx           홈 `/home` (B안)
 │  │  ├─ (app)/announcements/page.tsx  전체 공고
 │  │  ├─ (app)/announcements/[id]/     공고 상세
 │  │  ├─ (app)/board/                  초안·리뷰 보드

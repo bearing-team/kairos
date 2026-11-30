@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { LogoMark } from "@/components/layout/LogoMark";
 import { AuthForm } from "@/components/auth/AuthForm";
+import { nextPath } from "@/lib/routes";
 import { currentUser } from "@/server/session";
 
 export const metadata = { title: "로그인 · Kairos" };
@@ -38,7 +39,7 @@ function Head({ mode }: { mode: "login" | "signup" }) {
 async function LoginContent({ searchParams }: { searchParams: SP }) {
   await connection();
   const { mode: rawMode, next: rawNext } = await searchParams;
-  const next = rawNext?.startsWith("/") && !rawNext.startsWith("//") ? rawNext : "/";
+  const next = nextPath(rawNext);
   if (await currentUser()) redirect(next);
   const mode = rawMode === "signup" ? "signup" : "login";
   return (

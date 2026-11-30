@@ -10,6 +10,7 @@ import { SourcesButton } from "@/components/announcements/SourcesButton";
 import { AnnouncementRow } from "@/components/announcements/AnnouncementRow";
 import { FocusHeroCard } from "@/components/home/FocusHeroCard";
 import { NewMatchCard, UrgentCard } from "@/components/home/SideCards";
+import { HOME_PATH } from "@/lib/routes";
 import { formatKstHeaderDate } from "@/lib/kst";
 import { requireUser } from "@/server/session";
 import { getHomeData, HOME_TABS, scoreBacklog, type HomeTab } from "@/server/matches";
@@ -90,7 +91,7 @@ async function HomeContent({ searchParams }: { searchParams: Promise<SP> }) {
               <LinkTabs
                 label="상태 필터"
                 current={tab}
-                items={HOME_TABS.map((k) => ({ key: k, label: `${TAB_LABEL[k]} ${d.tabCounts[k]}`, href: k === "all" ? "/" : `/?tab=${k}` }))}
+                items={HOME_TABS.map((k) => ({ key: k, label: `${TAB_LABEL[k]} ${d.tabCounts[k]}`, href: k === "all" ? HOME_PATH : `${HOME_PATH}?tab=${k}` }))}
               />
             </div>
             {d.list.length ? (

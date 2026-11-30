@@ -5,12 +5,13 @@ import { useActionState } from "react";
 import { login, signup, type AuthState } from "@/app/login/actions";
 import { Field, TextInput } from "@/components/form/fields";
 import { submitWith } from "@/components/form/useFormAction";
+import { HOME_PATH } from "@/lib/routes";
 import { buttonClass } from "@/components/ui/Button";
 
 export function AuthForm({ mode, next }: { mode: "login" | "signup"; next: string }) {
   const [state, action, pending] = useActionState<AuthState, FormData>(mode === "signup" ? signup : login, null);
   const e = state?.errors ?? {};
-  const q = next !== "/" ? `&next=${encodeURIComponent(next)}` : "";
+  const q = next !== HOME_PATH ? `&next=${encodeURIComponent(next)}` : "";
 
   return (
     <form action={action} onSubmit={submitWith(action)} className="flex flex-col gap-5" noValidate>

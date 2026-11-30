@@ -1,0 +1,55 @@
+/*
+ * 소개 페이지(랜딩) 전용 값. .landing 안에서만 쓰고 대시보드 토큰(design/tokens.css)은 건드리지 않는다.
+ * Tailwind 이름은 globals.css의 @theme inline에서 잇는다 (예: bg-landing-point)
+ * 기준: design/reference/landing-d.html, DESIGN.md 5.9
+ */
+.landing {
+  --landing-point: #6b45f0; /* 주요 버튼 */
+  --landing-point-hover: #5a35db;
+  --landing-point-text: #5b3fd1; /* 강조 글자, 포커스 링 */
+  --landing-point-line: #9b86f7; /* 헤드라인 밑줄, 어두운 카드 위 포커스 링 */
+
+  --landing-ink: #1c1a3a; /* 진한 글자, 어두운 카드, 로그인 버튼 */
+  --landing-ink-hover: #2b2768;
+  --landing-title: #2b2768;
+  --landing-text: #24214f;
+  --landing-nav: #3b3866;
+  --landing-body: #4b4878;
+  --landing-sub: #5c5a80;
+  --landing-strip: #6a6890;
+  --landing-source: #9c9ab8;
+  --landing-on-ink: #cfcde6; /* 어두운 카드의 본문 */
+
+  --landing-bg: #f6f6fb;
+  --landing-hero-from: #efebff;
+  --landing-tint: #e6dfff;
+  --landing-tint-2: #eee9ff;
+  --landing-tint-3: #f4f2fc;
+  --landing-badge: #e9e4ff;
+  --landing-arrow: #c9c5e6;
+  --landing-arrow-head: #a9a4cf;
+  --landing-line: rgba(36, 33, 79, 0.08);
+  --landing-shadow: 0 14px 30px rgba(43, 39, 104, 0.12);
+  --landing-selection: #e4dcff;
+
+  background: var(--landing-bg);
+  color: var(--landing-text);
+  /* 불러오는 폰트의 이름은 "Pretendard Variable" */
+  font-family: "Pretendard Variable", Pretendard, "Noto Sans KR", system-ui, sans-serif;
+  font-size: 16px;
+  line-height: normal;
+  -webkit-font-smoothing: auto;
+}
+
+.landing ::selection {
+  background: var(--landing-selection);
+}
+
+.landing :focus-visible {
+  outline: 2px solid var(--landing-point-text);
+  outline-offset: 2px;
+}
+
+.landing .landing-dark :focus-visible {
+  outline-color: var(--landing-point-line);
+}
