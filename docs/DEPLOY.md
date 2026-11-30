@@ -110,6 +110,7 @@ aws logs tail /kairos/worker --follow
 ## 이후
 
 - `main`에 푸시하면 Amplify가 웹을, GitHub Actions가 워커를 다시 배포한다. 마이그레이션은 Amplify 빌드에서 돈다 (워커가 먼저 뜨면 잠깐 옛 스키마를 볼 수 있다. 스키마를 크게 바꿀 땐 웹 배포가 끝난 뒤 워커 워크플로를 다시 돌린다)
+- 웹은 한동안 요청이 없으면 꺼져서 다음 첫 접속이 약 4초 걸린다. 워커가 2분마다 `AppBaseUrl`의 `/api/health`를 불러 켜 둔다(워커 로그의 `[keep-warm]`). 서버 하나만 켜 두므로 동시 접속·새 배포 직후에는 여전히 느릴 수 있다
 - Amplify 환경 변수를 바꾸면 **다시 배포해야** 반영된다 (빌드 때 묶임)
 - 런타임에 쓰는 환경 변수를 새로 만들면 `scripts/amplify-bundle.mjs`의 `RUNTIME_ENV`와 `infra/aws/kairos.yml`의 작업 정의에도 추가
 - 컴퓨트 묶음 크기는 빌드 로그의 `Amplify 묶음 완료` 줄 근처에서 확인 (220MB 제한, 지금 약 55MB)
