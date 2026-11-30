@@ -112,7 +112,7 @@ pnpm forms:measure    # fixtures/forms/ 양식 샘플 파싱 측정 (샘플은 �
 - "로/으로"는 `withRo()` (`src/lib/format.ts`)
 - Tailwind 브레이크포인트는 **rem으로만** (`--breakpoint-xl: 75rem`, 임의 값도 `min-[87.5rem]:`). px로 쓰면 sm/md(rem)보다 앞에 정렬돼 덮어써진다
 
-## 리뷰 (M5 보완, 지금은 1단계까지)
+## 리뷰 (M5 보완, 지금은 2단계까지)
 - 기획과 남은 단계는 `docs/REVIEW-PROCESS.md`, 구조는 ARCHITECTURE 6.3. 상태는 제출 전까지 `review` 하나고, 누구 차례인지는 마지막 차수(`ReviewRound`)로 `src/lib/review.ts`에서만 계산한다(DB에서 읽는 건 `src/server/reviewState.ts`)
 - 요청·리뷰어·결과·거절·담당자는 `src/server/reviews.ts`에서만 바꾼다. 리뷰어별 요청은 `WorkRequest(roundId)`, 기록은 `WorkRequestEvent`
 - **잠금 순서는 지원 → 초안.** 본문을 바꾸는 코드를 새로 쓰면 `reviewState.ts`의 `lockDraft()`로 초안 행을 잠근 트랜잭션에서 저장한다(보지 않은 내용이 승인되지 않게). 결과는 화면에서 본 내용의 해시가 지금과 같아야 저장된다
@@ -123,9 +123,11 @@ pnpm forms:measure    # fixtures/forms/ 양식 샘플 파싱 측정 (샘플은 �
 
 ## 구성원·요청
 - 구성원 = 같은 `companyId`의 가입한 사용자(`passwordHash` 있음). 회사 프로필 → "구성원" 탭(목록, 내 이름·Slack 멤버 ID, 로그아웃)
-- 도움 요청 `WorkRequest`(작성·보강·기타, 지원 단위 + 섹션 선택, 기한은 KST 그날 끝): `src/server/requests.ts`에서만 만들고 바꾼다(받는 사람·지원·섹션이 내 회사 것인지 확인). 차수가 있는 리뷰는 여기서 바꾸지 않는다(`reviews.ts`). 차수가 없는 예전 리뷰 요청만 예전처럼 끝낼 수 있다
-- 화면: 초안 화면 오른쪽 "도움 요청" 패널(`RequestForm`·`RequestCard`), 사이드바 "요청" `/requests`(받은/보낸 × 진행 중/끝남, 배지 = 나에게 온 진행 중). 받은 사람은 완료·거절(사유 필수), 보낸 사람은 취소, 끝난 건 둘 다 다시 열기
-- 알림은 `runInBackground({ kind: "work-request" })` → `sendWorkRequest()`(팀 채널 웹훅, Slack 멤버 ID가 있으면 `<@U…>` 멘션). 표기는 `src/lib/requests.ts`
+- 도움 요청 `WorkRequest`(작성·보강·기타, 지원 단위 + 섹션 선택, 기한은 KST 그날 끝): `src/server/requests.ts`에서만 만들고 바꾼다(받는 사람·지원·섹션이 내 회사 것인지 확인). 차수가 있는 리뷰는 여기서 바꾸지 않는다(`reviews.ts`). 차수가 없는 예전 리뷰 요청만 예전처럼 끝낼 수 있다. 누가 무엇을 할 수 있는지는 `src/lib/requests.ts`의 `requestActionError()`에서만 정한다
+- 완료·거절·취소·다시 열기는 `updateRequest()`가 요청 행을 잠그고 상태와 `WorkRequestEvent`를 같이 저장한다. 다시 열면 `reply`는 지워지지만 이전 답은 기록에 남는다(기록이 없던 예전 답은 그때 옮긴다). 비어 있는 칸의 작성 요청을 완료하면 `confirm`으로 한 번 묻는다
+- 요청 창: 초안 화면 전체를 감싼 `HelpRequestProvider`(`components/requests/HelpRequest.tsx`)가 그린다. 양식 전체가 `<form>` 하나라서 칸의 버튼(`SectionHelpButton`)은 여는 것만 한다. 섹션·칸은 최신 초안 것만 고를 수 있다
+- 사이드바 "요청" `/requests`: 내 차례(리뷰할 초안·부탁받은 일·내가 담당한 초안) / 기다리는 일(리뷰는 차수로 묶음) / 끝난 일. **배지 = "내 차례" 수**라서 `myTurn()`과 `myTurnCount()`는 같은 조건(`receivedOpen`·`ownedTurns`)을 쓰고 목록을 자르지 않는다. 받은 사람은 완료·거절(사유 필수), 보낸 사람은 취소, 끝난 건 둘 다 다시 열기(이유 필수)
+- 알림은 `runInBackground({ kind: "work-request" })` → `sendWorkRequest()`(팀 채널 웹훅, Slack 멤버 ID가 있으면 `<@U…>` 멘션). 완료·거절·취소·다시 열기는 `request-update`(`WorkRequestEvent` id) → `sendRequestUpdate()`가 상대방에게 보낸다. 표기는 `src/lib/requests.ts`
 
 ## 행사 (M6, 지금은 1단계까지)
 - 공고와 별도 모델 `Event`·`EventOption`(참가 방식마다 신청 마감·링크)·`EventLog`. 화면 `/events`(검토 전·갈 행사·전체·지난 행사), `/events/new`, `/events/[id]`, `/events/[id]/edit`

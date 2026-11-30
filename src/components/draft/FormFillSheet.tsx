@@ -6,6 +6,7 @@ import { saveFormFields, type DraftActionState } from "@/app/(app)/applications/
 import { buttonClass } from "@/components/ui/Button";
 import { submitWith } from "@/components/form/useFormAction";
 import { useMarkUnsaved } from "@/components/review/Unsaved";
+import { SectionHelpButton } from "@/components/requests/HelpRequest";
 import { CommentThread, type CommentView } from "./CommentThread";
 
 export type FillField = {
@@ -133,6 +134,7 @@ function Row({ f, meId }: { f: FillField; meId: string }) {
             <span className="w-fit rounded-md bg-check-bg px-2 py-0.5 text-[12px] leading-[1.6] font-semibold text-check-fg">확인 필요 · {f.needsCheck.join(" · ")}</span>
           ) : null}
         </div>
+        <SectionHelpButton sectionId={f.id} title={f.title} icon />
         <CommentThread sectionId={f.id} title={f.title} comments={f.comments} meId={meId} field />
       </div>
     </div>

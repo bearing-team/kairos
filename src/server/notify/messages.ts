@@ -160,6 +160,14 @@ export function mention(u: { name: string | null; email: string | null; slackUse
   return `*${esc(u.name ?? u.email ?? "구성원")}*`;
 }
 
+const UPDATE = { done: "완료했어요", declined: "거절했어요", canceled: "취소했어요", reopened: "다시 열었어요" };
+
+/** 도움 요청 완료·거절·취소·다시 열기: 상대방 한 명에게. to는 mention() 결과 */
+export function requestUpdateText(r: { to: string; by: string; kind: RequestKind; action: keyof typeof UPDATE; title: string; url: string | null; sectionTitle: string | null; note: string | null }) {
+  const what = `${link(r.url, r.title)}${r.sectionTitle ? ` ‘${esc(r.sectionTitle)}’` : ""}`;
+  return [`${r.to} 님, ${esc(r.by)}님이 ${what} ${REQUEST_KIND[r.kind].label}을 ${UPDATE[r.action]}`, ...quote(r.note)].join("\n");
+}
+
 /** 구성원 요청: "@받는사람 님, 보낸사람님이 <링크|공고명> ‘섹션’ 보강을 요청했어요" + 메시지·기한 */
 export function workRequestText(r: {
   kind: RequestKind;

@@ -636,7 +636,7 @@ enum WorkRequestAction {
   changes
 }
 
-/// 요청에 일어난 일 (지금은 리뷰 요청만 남긴다). 결과를 바꾸거나 다시 열어도 이전 기록이 남는다
+/// 요청에 일어난 일 (2단계 전에 보낸 도움 요청은 앞부분 기록이 없을 수 있다). 결과를 바꾸거나 다시 열어도 이전 기록이 남는다
 model WorkRequestEvent {
   id        String            @id @default(cuid())
   requestId String

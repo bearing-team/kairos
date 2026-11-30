@@ -1,15 +1,16 @@
-import { Suspense } from "react";
+import { Suspense, type ReactNode } from "react";
 import { PageHeader, PageHeaderSkeleton } from "@/components/layout/PageHeader";
 import { LinkTabs } from "@/components/ui/LinkTabs";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { RequestCard } from "@/components/requests/RequestCard";
+import { OwnedCard, RoundCard } from "@/components/requests/TurnCards";
 import { toRequestView } from "@/components/requests/view";
 import { requireUser } from "@/server/session";
-import { listRequests } from "@/server/requests";
+import { closedWork, myTurn, waitingOn } from "@/server/requests";
 
 export const metadata = { title: "요청 · Kairos" };
 
-type SP = Promise<{ box?: string; state?: string }>;
+type SP = Promise<{ tab?: string }>;
 
 export default function RequestsPage({ searchParams }: { searchParams: SP }) {
   return (
@@ -21,48 +22,76 @@ export default function RequestsPage({ searchParams }: { searchParams: SP }) {
 
 async function Requests({ searchParams }: { searchParams: SP }) {
   const me = await requireUser();
-  const sp = await searchParams;
-  const box = sp.box === "sent" ? "sent" : "received";
-  const state = sp.state === "closed" ? "closed" : "open";
-  const { rows, counts } = await listRequests(me, box, state);
+  const { tab: t } = await searchParams;
+  const tab = t === "waiting" || t === "closed" ? t : "mine";
+  const [mine, waiting, closed] = await Promise.all([myTurn(me), waitingOn(me), tab === "closed" ? closedWork(me) : []]);
   const now = new Date();
-  const views = rows.map((r) => toRequestView(r, me.id, now));
-  const href = (b: string, s: string) => `/requests?box=${b}${s === "closed" ? "&state=closed" : ""}`;
+  const card = (r: Parameters<typeof toRequestView>[0]) => <RequestCard key={r.id} r={toRequestView(r, me.id, now)} />;
+  const count = (n: number) => (n ? ` ${n}` : "");
 
   return (
     <>
-      <PageHeader eyebrow="같은 회사 구성원과 주고받는 작성·보강·리뷰 요청" title="요청" />
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <LinkTabs
-          label="요청함"
-          current={box}
-          items={[
-            { key: "received", label: `받은 요청${counts.received ? ` ${counts.received}` : ""}`, href: href("received", state) },
-            { key: "sent", label: `보낸 요청${counts.sent ? ` ${counts.sent}` : ""}`, href: href("sent", state) },
-          ]}
-        />
-        <LinkTabs
-          label="상태"
-          current={state}
-          items={[
-            { key: "open", label: "진행 중", href: href(box, "open") },
-            { key: "closed", label: "끝난 요청", href: href(box, "closed") },
-          ]}
-        />
-      </div>
+      <PageHeader eyebrow="같은 회사 구성원과 주고받는 리뷰와 도움 요청" title={mine.count ? `지금 내 차례인 일이 ${mine.count}개 있어요` : "지금 내 차례인 일이 없어요"} />
+      <LinkTabs
+        label="요청"
+        current={tab}
+        items={[
+          { key: "mine", label: `내 차례${count(mine.count)}`, href: "/requests" },
+          { key: "waiting", label: `기다리는 일${count(waiting.count)}`, href: "/requests?tab=waiting" },
+          { key: "closed", label: "끝난 일", href: "/requests?tab=closed" },
+        ]}
+      />
 
-      {views.length ? (
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-          {views.map((r) => (
-            <RequestCard key={r.id} r={r} />
-          ))}
-        </div>
+      {tab === "mine" ? (
+        mine.count ? (
+          <>
+            <Group title="리뷰할 초안" count={mine.reviews.length}>
+              {mine.reviews.map(card)}
+            </Group>
+            <Group title="부탁받은 일" count={mine.helps.length}>
+              {mine.helps.map(card)}
+            </Group>
+            <Group title="내가 담당한 초안" count={mine.owned.length}>
+              {mine.owned.map((o) => (
+                <OwnedCard key={o.id} o={o} now={now} />
+              ))}
+            </Group>
+          </>
+        ) : (
+          <EmptyState title="지금 할 일이 없어요" description="리뷰나 도움을 요청받거나, 내가 담당한 초안이 내 차례가 되면 여기에 보여요." />
+        )
+      ) : tab === "waiting" ? (
+        waiting.count ? (
+          <>
+            <Group title="리뷰" count={waiting.rounds.length}>
+              {waiting.rounds.map((r) => (
+                <RoundCard key={r.id} r={r} now={now} />
+              ))}
+            </Group>
+            <Group title="도움 요청" count={waiting.helps.length}>
+              {waiting.helps.map(card)}
+            </Group>
+          </>
+        ) : (
+          <EmptyState title="기다리는 일이 없어요" description="초안 화면에서 리뷰나 도움을 요청하면, 답이 올 때까지 여기에 보여요." />
+        )
+      ) : closed.length ? (
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">{closed.map((c) => (c.kind === "request" ? card(c.request) : <RoundCard key={c.round.id} r={c.round} now={now} />))}</div>
       ) : (
-        <EmptyState
-          title={state === "closed" ? "끝난 요청이 없어요" : box === "received" ? "지금 나에게 온 요청이 없어요" : "진행 중인 보낸 요청이 없어요"}
-          description={box === "sent" && state === "open" ? "초안 화면 오른쪽의 ‘구성원에게 요청하기’로 작성·보강·리뷰를 부탁할 수 있어요." : undefined}
-        />
+        <EmptyState title="끝난 일이 없어요" />
       )}
     </>
+  );
+}
+
+function Group({ title, count, children }: { title: string; count: number; children: ReactNode }) {
+  if (!count) return null;
+  return (
+    <section aria-label={title} className="flex flex-col gap-3">
+      <h2 className="m-0 text-[18px] font-bold">
+        {title} <span className="text-ink-3">{count}</span>
+      </h2>
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">{children}</div>
+    </section>
   );
 }

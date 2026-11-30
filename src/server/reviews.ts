@@ -4,7 +4,8 @@ import { runInBackground } from "@/server/jobs/background";
 import { setStatus } from "@/server/matching/run";
 import { cancelOpenReviews, contentHash, latestRound, lockApplication, lockDraft, openComments, personName, type Db, type Round } from "@/server/reviewState";
 import { defaultReviewDue, draftCounts, hasVerdict, reviewPhase, type ReviewVerdict } from "@/lib/review";
-import { kstDayStart, kstDateString } from "@/lib/kst";
+import { kstDateString } from "@/lib/kst";
+import { parseDue } from "@/lib/requests";
 import { isTracked } from "@/lib/transitions";
 import { Prisma } from "@/generated/prisma/client";
 import type { CurrentUser } from "@/server/session";
@@ -54,17 +55,6 @@ async function assertMembers(tx: Db, companyId: string, ids: string[]) {
   if (n !== ids.length) refuse("같은 회사 구성원만 고를 수 있어요");
 }
 
-/** KST 그날 23:59:59까지 */
-function parseDue(due: string | null): Date | null {
-  if (!due) return null;
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(due);
-  if (!m) return refuse("기한 형식이 올바르지 않아요");
-  const at = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3] + 1) - 9 * 3600e3 - 1000);
-  if (Number.isNaN(at.getTime()) || kstDateString(at) !== due) return refuse("기한 형식이 올바르지 않아요");
-  if (at < kstDayStart(new Date())) return refuse("기한이 이미 지났어요");
-  return at;
-}
-
 const summaryLine = (title: string, message: string | null) => message || `‘${title}’ 초안을 리뷰해 주세요`;
 
 /** 리뷰 요청 / 다시 리뷰 요청 = 새 차수. 처음이면 리뷰 중으로 바꾼다 (초안 작성 중 → 리뷰 중은 여기서만) */
@@ -85,7 +75,9 @@ export function requestReview(me: CurrentUser, applicationId: string, input: { r
     if (reviewerIds.includes(me.id)) refuse("리뷰를 요청하는 사람은 리뷰어가 될 수 없어요");
     if (reviewerIds.includes(ownerId)) refuse("담당자는 리뷰어가 될 수 없어요");
     await assertMembers(tx, app.companyId, reviewerIds);
-    const dueAt = parseDue(input.due);
+    const due = parseDue(input.due, new Date());
+    if (!due.ok) return refuse(due.message);
+    const dueAt = due.at;
 
     const last = await latestRound(tx, app.id);
     if (app.status === "review" && reviewPhase(last, draft.id) === "waiting") refuse("아직 답하지 않은 리뷰어가 있어요. 리뷰어를 더하거나 남은 리뷰를 그만 받은 뒤 요청해 주세요");
