@@ -223,7 +223,6 @@
 - 안내문에서 찾기: 진행 단계 제목 옆 글자 버튼을 누르면 아래에 흰 카드(붙여 넣기 칸 → 후보)가 열린다. 후보는 이름 → 찾은 날짜(연도까지)와 지금 값 → 근거 문장 → `check-fg` 확인할 점 → 저장할 곳·확인하고 저장·빼기. 저장한 후보는 체크와 "저장했어요"로 바뀐다
 - 모바일 하단 탭바에는 넣지 않는다. 초안·리뷰 위쪽의 "지원 현황 보기"로 들어간다. 그라데이션은 쓰지 않는다
 
-## 6. 움직임
 ### 5.9 랜딩 (소개 페이지, 확정 D안) — `design/reference/landing-d.html`
 - 로그인하지 않은 사용자가 `/`에서 보는 화면. 로그인한 사용자는 `src/proxy.ts`가 랜딩을 그리기 전에 `/home`으로 보낸다
 - 컴포넌트는 `src/components/landing/`: `LandingNav` → `LandingHero`(+ `FlowDiagram`) → `SourceStrip` → `ProblemCards` → `Steps` → `LandingCta` → `LandingFooter`. 같이 쓰는 폭·버튼·섹션 id는 `ui.tsx`
@@ -237,6 +236,7 @@
 - 내비 앵커: 동작 방식 → `#how`(네 단계), 기능 → `#features`(문제와 해결 카드), 문의 → `#contact`(푸터)
 - 문구는 기준 파일 그대로 쓴다. 숫자, 고객사, 후기를 지어내지 않는다. 남은 것은 코드의 `TODO(landing)`: 이용약관, 개인정보처리방침, 문의 연락처, 공유용 이미지(og:image)
 
+## 6. 움직임
 - 하나의 이징 `--ease`. 호버 120ms, 전환 200ms
 - 첫 로드에 히어로·카드만 한 번 페이드+8px 올라오기(320ms). 스크롤 등장 연출, 패럴랙스, 튕기는 스프링, 반복 펄스 금지
 - 탭 전환은 리스트 크로스페이드 200ms
@@ -276,8 +276,8 @@ theme: {
 |---|---|
 | `design/reference/main-b.html` | 확정 홈(B안), 대비 보정 반영. 정적 HTML |
 | `design/reference/board-c.html` | 보드(C안) 참고 |
-| `design/source/Main.dc.html` | B안 캔버스 원본 |
 | `design/reference/landing-d.html` | 확정 랜딩(D안). 데스크톱(1440px) 기준. 모바일은 5.9의 규칙 |
+| `design/source/Main.dc.html` | B안 캔버스 원본 |
 | `design/source/A-Refined.dc.html` | A안 원본 (상세 패널 참고) |
 | `design/source/C-Pipeline.dc.html` | C안 원본 |
 
