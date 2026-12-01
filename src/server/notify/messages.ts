@@ -168,6 +168,17 @@ export function requestUpdateText(r: { to: string; by: string; kind: RequestKind
   return [`${r.to} 님, ${esc(r.by)}님이 ${what} ${REQUEST_KIND[r.kind].label}을 ${UPDATE[r.action]}`, ...quote(r.note)].join("\n");
 }
 
+export type DueItem = { title: string; url: string | null; kind: RequestKind; round: number | null; sectionTitle: string | null; when: string };
+
+/** 기한 알림: 한 사람에게 모아서. to는 mention() 결과, when은 dueReminder() */
+export function dueReminderText(to: string, items: DueItem[]) {
+  const lines = items.map((i) => {
+    const what = i.round ? `${i.round}차 리뷰` : `${i.sectionTitle ? `‘${esc(i.sectionTitle)}’ ` : ""}${REQUEST_KIND[i.kind].label}`;
+    return `• ${link(i.url, i.title)} ${what} — *${i.when}*`;
+  });
+  return [`${to} 님, 기한을 확인할 요청이 ${items.length}건 있어요`, ...lines].join("\n");
+}
+
 /** 구성원 요청: "@받는사람 님, 보낸사람님이 <링크|공고명> ‘섹션’ 보강을 요청했어요" + 메시지·기한 */
 export function workRequestText(r: {
   kind: RequestKind;

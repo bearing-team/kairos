@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { byDue, parseDue, requestActionError } from "./requests";
+import { byDue, dueReminder, parseDue, requestActionError } from "./requests";
 
 describe("requestActionError", () => {
   const to = { status: "open" as const, isFrom: false, isTo: true, note: null };
@@ -43,6 +43,16 @@ describe("parseDue", () => {
     expect(parseDue("2027-02-30", now).ok).toBe(false);
     expect(parseDue("내일", now).ok).toBe(false);
   });
+});
+
+it("dueReminder: 하루 전·당일·하루 지남만 (KST 날짜)", () => {
+  const due = new Date("2026-12-01T14:59:59Z"); // 12.01 KST 끝
+  const at = (s: string) => dueReminder(due, new Date(s));
+  expect(at("2026-11-29T14:59:59Z")).toBeNull(); // 11.29 23:59
+  expect(at("2026-11-29T15:00:00Z")).toBe("내일까지"); // 11.30 00:00
+  expect(at("2026-12-01T00:05:00Z")).toBe("오늘까지"); // 12.01 09:05
+  expect(at("2026-12-01T15:00:00Z")).toBe("하루 지남"); // 12.02 00:00
+  expect(at("2026-12-02T15:00:00Z")).toBeNull(); // 12.03 00:00
 });
 
 it("byDue: 지났거나 가까운 순서, 기한이 없으면 뒤로", () => {

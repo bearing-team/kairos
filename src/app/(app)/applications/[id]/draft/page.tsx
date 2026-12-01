@@ -25,6 +25,7 @@ import { applicationRequests, companyMembers } from "@/server/requests";
 import { kstDateString } from "@/lib/kst";
 import { isTracked } from "@/lib/transitions";
 import { SubmitDialog } from "@/components/tracking/SubmitDialog";
+import { ApprovalChanges, ChangesBar, ChangesProvider } from "@/components/review/Changes";
 import { DraftMenu } from "@/components/review/DraftMenu";
 import { ReviewBar } from "@/components/review/ReviewBar";
 import { OwnerSelect, ReviewPanel } from "@/components/review/ReviewPanel";
@@ -32,7 +33,7 @@ import { ReviewRequestButton } from "@/components/review/ReviewRequestDialog";
 import { UnsavedProvider } from "@/components/review/Unsaved";
 import { nowHint, reviewerRows } from "@/components/review/view";
 import { prisma } from "@/server/db";
-import { changedAfterApproval, contentHash, latestRound, openComments as countOpenComments, personName } from "@/server/reviewState";
+import { changedAfterApproval, changedSinceReview, contentHash, lastReview, latestRound, openComments as countOpenComments, personName } from "@/server/reviewState";
 import { draftCounts, hasVerdict, isPending, phaseLine, reviewPhase } from "@/lib/review";
 
 export default function DraftPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ v?: string }> }) {
@@ -51,12 +52,13 @@ async function Draft({ params, searchParams }: { params: Promise<{ id: string }>
   const { id } = await params;
   const { v } = await searchParams;
   // 같이 읽되, 우리 회사 지원이 아니면(data 없음) 나머지는 쓰지 않는다
-  const [data, reqs, allMembers, round, commentCounts] = await Promise.all([
+  const [data, reqs, allMembers, round, commentCounts, last] = await Promise.all([
     getDraftPage(id, me.companyId, v ? Number(v) || undefined : undefined),
     applicationRequests(me, id),
     companyMembers(me.companyId),
     latestRound(prisma, id),
     countOpenComments([id]),
+    lastReview(id, me.companyId, me.id),
   ]);
   if (!data) notFound();
   const { app, draft } = data;
@@ -76,6 +78,7 @@ async function Draft({ params, searchParams }: { params: Promise<{ id: string }>
       when: formatKstRelative(c.createdAt, now),
       author: c.author,
       resolved: c.resolvedAt ? { by: who(c.resolvedBy), when: formatKstRelative(c.resolvedAt, now) } : null,
+      replies: c.replies.map((r) => ({ id: r.id, body: r.body, when: formatKstRelative(r.createdAt, now), author: r.author })),
     }));
   const openComments = sections.flatMap((sec) => sec.comments.filter((c) => !c.resolvedAt).map((c) => ({ sec, c })));
   const missing = sections.filter((s) => s.status === "empty" || s.status === "failed").length;
@@ -98,6 +101,7 @@ async function Draft({ params, searchParams }: { params: Promise<{ id: string }>
   const lead = buttonClass(!inReview || !app.ownerId || app.ownerId === me.id ? "primary" : "soft", "md");
   const seen = contentHash(sections);
   const myComments = round ? openComments.filter(({ c }) => c.author.id === me.id && c.createdAt >= round.createdAt).length : 0;
+  const sinceMine = reviewing && draft ? changedSinceReview(last, draft.id, sections) : null;
   const changedAfter = active ? changedAfterApproval(round, sections) : [];
   const answering = new Set((round && inReview && phase !== "outdated" ? round.requests : []).filter((r) => r.status !== "canceled" && r.status !== "declined").map((r) => r.toId));
   const submit = { applicationId: app.id, members: users, meId: me.id, today: kstDateString(now) };
@@ -133,6 +137,7 @@ async function Draft({ params, searchParams }: { params: Promise<{ id: string }>
     <UnsavedProvider>
       {/* 칸·섹션에서도 여는 도움 요청 창. 이전 버전의 칸은 고르지 않는다 */}
       <HelpRequestProvider applicationId={app.id} members={helpers} sections={latest ? sections.map((s) => ({ id: s.id, title: s.title, empty: !s.content.trim() })) : []} today={kstDateString(now)}>
+      <ChangesProvider roundId={round?.id ?? null} mine={sinceMine} approval={changedAfter}>
       <DraftPoller active={working} />
       <Link href={`/announcements/${a.id}`} className="-mb-4 inline-flex w-fit items-center gap-1.5 text-[14px] font-semibold text-ink-2 hover:text-ink">
         <ArrowLeft size={16} strokeWidth={2} aria-hidden="true" />
@@ -224,6 +229,7 @@ async function Draft({ params, searchParams }: { params: Promise<{ id: string }>
 
           {/* 가운데: 섹션 */}
           <div className="flex min-w-0 flex-col gap-4">
+            <ChangesBar />
             {draft.status === "preparing" ? (
               <div className="flex flex-col gap-2 rounded-xl border border-line bg-surface p-6" aria-live="polite">
                 <span className="text-[15px] font-bold">첨부 양식을 받아 읽고 있어요</span>
@@ -287,12 +293,7 @@ async function Draft({ params, searchParams }: { params: Promise<{ id: string }>
               ) : (
                 <p className="m-0 text-[13px] leading-[1.6] text-ink-2">이전 버전을 보고 있어요. 리뷰와 제출은 최신 버전에서 해요.</p>
               )}
-              {changedAfter.length ? (
-                <div className="flex flex-col gap-1 rounded-lg bg-check-bg px-3 py-2 text-[13px] leading-[1.6] text-check-fg">
-                  <span className="font-semibold">승인 뒤 바뀐 곳 {changedAfter.length}</span>
-                  <span>{changedAfter.map((c) => c.title).join(", ")}</span>
-                </div>
-              ) : null}
+              <ApprovalChanges titles={changedAfter.map((c) => c.title)} />
               <OwnerSelect applicationId={app.id} ownerId={app.ownerId} members={users.filter((u) => u.id === app.ownerId || !answering.has(u.id))} />
             </section>
 
@@ -328,6 +329,7 @@ async function Draft({ params, searchParams }: { params: Promise<{ id: string }>
                       <a href={`#sec-${sec.order}`} className="flex flex-col rounded-md px-2 py-1.5 hover:bg-surface-subtle">
                         <span className="text-[12px] font-semibold text-ink-3">
                           {sec.title} · {who(c.author)}
+                          {c.replies.length ? ` · 답글 ${c.replies.length}개` : ""}
                         </span>
                         <span className="line-clamp-2 text-[13px] leading-[1.5] text-ink-2">{c.body}</span>
                       </a>
@@ -422,8 +424,9 @@ async function Draft({ params, searchParams }: { params: Promise<{ id: string }>
       )}
 
       {reviewing && !working ? (
-        <ReviewBar requestId={mineReq.id} round={round!.number} due={round!.dueAt ? dueLabel(round!.dueAt, now).label : null} seen={seen} comments={myComments} />
+        <ReviewBar requestId={mineReq.id} round={round!.number} due={round!.dueAt ? dueLabel(round!.dueAt, now).label : null} seen={seen} comments={myComments} changed={sinceMine ? sinceMine.changes.length : null} />
       ) : null}
+      </ChangesProvider>
       </HelpRequestProvider>
     </UnsavedProvider>
   );

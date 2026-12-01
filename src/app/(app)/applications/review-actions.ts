@@ -5,7 +5,7 @@ import { prisma } from "@/server/db";
 import { requireUser } from "@/server/session";
 import { submitFacts } from "@/server/reviewState";
 import { addReviewer, cancelReview, declineReview, requestReview, reviewDialogData, setOwner, submitVerdict, type ReviewDialogData, type ReviewResult } from "@/server/reviews";
-import { submitNeedsReason, type SubmitFacts } from "@/lib/review";
+import { submitNeedsReason } from "@/lib/review";
 
 export type ReviewActionState = { ok: boolean; message?: string };
 
@@ -49,7 +49,7 @@ export async function setOwnerAction(applicationId: string, ownerId: string): Pr
   return done(await setOwner(await requireUser(), String(applicationId), String(ownerId)));
 }
 
-export type SubmitCheckData = SubmitFacts & { changedTitles: string[]; needsReason: boolean };
+export type SubmitCheckData = Awaited<ReturnType<typeof submitFacts>> & { needsReason: boolean };
 
 /** 제출 전 확인. 창을 열 때마다 새로 읽는다 */
 export async function loadSubmitCheck(applicationId: string): Promise<SubmitCheckData | null> {

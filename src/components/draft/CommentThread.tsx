@@ -1,9 +1,10 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { Check, MessageSquare, RotateCcw, Trash2 } from "lucide-react";
-import { addComment, deleteComment, setCommentResolved } from "@/app/(app)/applications/draft-actions";
+import { Check, MessageSquare, Reply, RotateCcw, Trash2 } from "lucide-react";
+import { addComment, addReply, deleteComment, setCommentResolved } from "@/app/(app)/applications/draft-actions";
 import { Avatar } from "@/components/ui/Avatar";
+import { ReplyInput, ReplyList, type ReplyView } from "./CommentReplies";
 
 export type CommentView = {
   id: string;
@@ -11,10 +12,11 @@ export type CommentView = {
   when: string;
   author: { id: string; name: string | null; email: string | null };
   resolved: { by: string; when: string } | null;
+  replies: ReplyView[];
 };
 
 /**
- * 섹션·칸 코멘트 (F5.2). 열린 코멘트가 있으면 펼쳐 둔다.
+ * 섹션·칸 코멘트와 답글 (F5.2). 해결은 첫 코멘트에만 한다. 열린 코멘트가 있으면 펼쳐 둔다.
  * 양식 전체를 감싼 폼 안에도 들어가므로 <form>과 name을 쓰지 않고, 입력이 바깥 폼의 "고침"으로 세이지 않게 막는다.
  * field는 칸 오른쪽에 말풍선 버튼만 두는 모양 (감싸는 쪽이 flex-wrap)
  */
@@ -26,6 +28,10 @@ export function CommentThread({ sectionId, title, comments, meId, field = false 
   const [adding, startAdd] = useTransition();
   const [body, setBody] = useState("");
   const [error, setError] = useState<string | null>(null);
+  // 쓰던 답글은 코멘트마다 남겨 둔다 (다른 코멘트에 답글을 열거나 접어도)
+  const [replyTo, setReplyTo] = useState<string | null>(null);
+  const [replies, setReplies] = useState<Record<string, string>>({});
+  const [issue, setIssue] = useState<{ id: string; message: string } | null>(null);
   const resolvedCount = comments.length - open.length;
   const visible = showResolved ? comments : open;
 
@@ -34,6 +40,23 @@ export function CommentThread({ sectionId, title, comments, meId, field = false 
       const r = await addComment(sectionId, body).catch(() => ({ ok: false, message: "코멘트를 달지 못했어요. 다시 해 주세요" }));
       if (r?.ok) setBody("");
       setError(r && !r.ok ? r.message : null);
+    });
+
+  const reply = (id: string) =>
+    startAdd(async () => {
+      const r = await addReply(id, replies[id] ?? "").catch(() => ({ ok: false, message: "답글을 달지 못했어요. 다시 해 주세요" }));
+      if (r?.ok) {
+        setReplies((cur) => ({ ...cur, [id]: "" }));
+        setReplyTo((cur) => (cur === id ? null : cur));
+      }
+      setIssue(r && !r.ok ? { id, message: r.message } : null);
+    });
+
+  /** threadId는 오류를 보여 줄 첫 코멘트 */
+  const remove = (id: string, threadId: string) =>
+    start(async () => {
+      const r = await deleteComment(id).catch(() => ({ ok: false, message: "지우지 못했어요. 다시 해 주세요" }));
+      setIssue(r && !r.ok ? { id: threadId, message: r.message } : null);
     });
 
   const toggle = field ? (
@@ -70,7 +93,29 @@ export function CommentThread({ sectionId, title, comments, meId, field = false 
               ) : null}
             </div>
             <p className={`m-0 text-[14px] leading-[1.6] break-words whitespace-pre-wrap ${c.resolved ? "text-ink-3" : "text-ink"}`}>{c.body}</p>
+            <ReplyList replies={c.replies} meId={meId} resolved={!!c.resolved} onDelete={(id) => remove(id, c.id)} />
+            {replyTo === c.id && !c.resolved ? (
+              <ReplyInput
+                label={`${c.author.name ?? c.author.email ?? "팀원"}님 코멘트에 답글`}
+                value={replies[c.id] ?? ""}
+                onChange={(v) => setReplies((cur) => ({ ...cur, [c.id]: v }))}
+                onSend={() => reply(c.id)}
+                onCancel={() => setReplyTo(null)}
+                sending={adding}
+              />
+            ) : null}
+            {issue?.id === c.id ? (
+              <span role="alert" className="text-[12px] text-urgent-text">
+                {issue.message}
+              </span>
+            ) : null}
             <div className="mt-1 flex gap-1">
+              {!c.resolved && replyTo !== c.id ? (
+                <button type="button" onClick={() => setReplyTo(c.id)} className="inline-flex h-8 items-center gap-1 rounded-full bg-surface px-3 text-[12px] font-semibold text-ink-2 hover:bg-surface-sunken">
+                  <Reply size={13} strokeWidth={2.2} aria-hidden="true" />
+                  답글
+                </button>
+              ) : null}
               <button
                 type="button"
                 onClick={() => start(() => setCommentResolved(c.id, !c.resolved))}
@@ -79,10 +124,10 @@ export function CommentThread({ sectionId, title, comments, meId, field = false 
                 {c.resolved ? <RotateCcw size={13} strokeWidth={2.2} aria-hidden="true" /> : <Check size={13} strokeWidth={2.4} aria-hidden="true" />}
                 {c.resolved ? "다시 열기" : "해결"}
               </button>
-              {c.author.id === meId ? (
+              {c.author.id === meId && !c.replies.length ? (
                 <button
                   type="button"
-                  onClick={() => start(() => deleteComment(c.id))}
+                  onClick={() => remove(c.id, c.id)}
                   aria-label="코멘트 지우기"
                   className="inline-flex size-8 items-center justify-center rounded-full text-ink-3 hover:bg-surface hover:text-ink"
                 >

@@ -1,6 +1,7 @@
 // 요청 줄 → 화면용 값 (서버 컴포넌트에서 만들어 클라이언트에 넘긴다)
 import { formatKstRelative } from "@/lib/format";
 import { kstYmd } from "@/lib/kst";
+import { daysUntil } from "@/lib/tracking";
 import { REQUEST_EVENT, requestHref, type RequestKind, type RequestStatus } from "@/lib/requests";
 import type { ReviewVerdict } from "@/lib/review";
 import type { RequestRow } from "@/server/requests";
@@ -29,17 +30,12 @@ export type RequestView = {
   history: { id: string; label: string; by: string; when: string; note: string | null }[];
 };
 
-const DAY = 86_400_000;
-const dayNo = (d: Date) => {
-  const { year, month, day } = kstYmd(d);
-  return Math.round(Date.UTC(year, month - 1, day) / DAY);
-};
 const WEEK = ["일", "월", "화", "수", "목", "금", "토"];
 
 export function dueLabel(dueAt: Date, now: Date) {
   const { month, day, year } = kstYmd(dueAt);
   const w = WEEK[new Date(Date.UTC(year, month - 1, day)).getUTCDay()];
-  const left = dayNo(dueAt) - dayNo(now);
+  const left = daysUntil(dueAt, now);
   const rel = left < 0 ? `${-left}일 지남` : left === 0 ? "오늘까지" : left === 1 ? "내일까지" : `D-${left}`;
   return {
     label: `${month}.${String(day).padStart(2, "0")}(${w}) · ${rel}`,

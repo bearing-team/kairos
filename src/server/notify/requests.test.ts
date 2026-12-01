@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mention, requestUpdateText, workRequestText } from "./messages";
+import { dueReminderText, mention, requestUpdateText, workRequestText } from "./messages";
 import { dueLabel } from "@/components/requests/view";
 import { requestHref } from "@/lib/requests";
 
@@ -38,6 +38,15 @@ describe("구성원 요청 Slack 문장", () => {
     expect(requestUpdateText({ ...base, action: "declined", url: null, sectionTitle: null, kind: "write", note: "바빠요" })).toBe("<@U1> 님, 이&lt;둘&gt;님이 창업도약패키지 작성 요청을 거절했어요\n> 바빠요");
     expect(requestUpdateText({ ...base, action: "canceled" })).toBe(`${head} 취소했어요`);
   });
+});
+
+it("기한 알림은 한 사람의 일을 모아서 한 번에", () => {
+  const item = { title: "창업<도약>", url: "https://kairos.example/d", kind: "review" as const, round: 2, sectionTitle: null, when: "하루 지남" };
+  expect(dueReminderText("<@U1>", [item, { ...item, title: "바우처", url: null, kind: "write", round: null, sectionTitle: "시장 분석", when: "내일까지" }]).split("\n")).toEqual([
+    "<@U1> 님, 기한을 확인할 요청이 2건 있어요",
+    "• <https://kairos.example/d|창업&lt;도약&gt;> 2차 리뷰 — *하루 지남*",
+    "• 바우처 ‘시장 분석’ 작성 요청 — *내일까지*",
+  ]);
 });
 
 describe("요청 기한·링크", () => {

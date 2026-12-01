@@ -538,6 +538,10 @@ model ReviewComment {
   section      DraftSection @relation(fields: [sectionId], references: [id], onDelete: Cascade)
   authorId     String
   author       User         @relation("CommentAuthor", fields: [authorId], references: [id], onDelete: Cascade)
+  /// 답글이면 첫 코멘트. 한 단계만 (답글의 답글은 없음). 해결은 첫 코멘트에만 한다
+  parentId     String?
+  parent       ReviewComment?  @relation("CommentReplies", fields: [parentId], references: [id], onDelete: Cascade)
+  replies      ReviewComment[] @relation("CommentReplies")
   body         String
   resolvedAt   DateTime?
   resolvedById String?
@@ -546,6 +550,7 @@ model ReviewComment {
   updatedAt    DateTime     @updatedAt
 
   @@index([sectionId, createdAt])
+  @@index([parentId])
 }
 
 // ── 구성원 요청 ─────────────────────────────
