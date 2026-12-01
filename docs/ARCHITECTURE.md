@@ -114,7 +114,7 @@ DraftSection
   content(markdown), needsCheck(JSON: 【확인 필요】 목록), generatedBy(ai|human)
 
 ReviewComment
-  draftSectionId, authorId, body, resolvedAt?
+  sectionId, authorId, body, resolvedAt?, parentId?(답글이면 첫 코멘트)
 
 RequiredDoc        제출 서류 체크리스트
   applicationId, name, libraryDocId?, status(ready|missing|na)
@@ -278,7 +278,7 @@ SyncRun            소싱 실행 기록 (source, startedAt, fetched, created, up
   - `drafting`으로: 담당자가 비어 있으면 바꾼 사람, 초안이 없으면 `ensureDraft()` + `after(runDraft)`
   - `drafting → review`는 여기서 거절한다. `requestReview()`로만 된다(6.3)
 - 보드 `/board` (`server/board.ts`, `components/board/BoardView.tsx`): 추천됨(신규·검토) / 초안 작성 / 리뷰 / 제출 완료. HTML5 드래그 → 낙관적 이동, 서버가 거절하면 원위치 + 토스트. 드래그 못 하는 사람용으로 카드마다 "옮기기" 메뉴. 놓을 수 없는 열은 드래그 중 표시 안 함
-- 리뷰 코멘트 `ReviewComment`(섹션 단위, 해결/다시 열기, 본인 것만 삭제). 양식 칸에도 단다. 양식 전체가 `<form>`이라 코멘트 입력은 `<form>` 없이 액션을 부른다. `Application.reviewers`는 마지막 차수의 리뷰어이고 따로 바꾸지 않는다
+- 리뷰 코멘트 `ReviewComment`(섹션 단위, 해결/다시 열기, 본인 것만 삭제, 답글은 6.5). 양식 칸에도 단다. 양식 전체가 `<form>`이라 코멘트 입력은 `<form>` 없이 액션을 부른다. `Application.reviewers`는 마지막 차수의 리뷰어이고 따로 바꾸지 않는다
 - 버전: 섹션마다 생성 시점 본문을 `DraftSection.aiContent`로 남겨 "AI 초안과 비교"(줄 단위 LCS, `lib/diff.ts`). 초안 전체 버전은 M4의 `Draft.version`(다시 만들면 새 버전)
 - 내보내기 (`server/export/`): DOCX(`docx` 패키지, 맑은 고딕, `【확인 필요】`는 노란 형광, "- " 줄은 글머리), MD, PDF는 인쇄용 페이지 `/print/drafts/[id]` → 브라우저 "PDF로 저장"(서버에 Chromium 두지 않음). 확인 필요가 남아 있으면 메뉴에서 알려 준다
 
@@ -311,6 +311,12 @@ SyncRun            소싱 실행 기록 (source, startedAt, fetched, created, up
 - 요청 창은 양식 `<form>` 밖의 `HelpRequestProvider`가 그린다(폼이 겹치지 않고, 창의 입력이 저장하지 않은 내용으로 잡히지 않게)
 - 내 차례 = 나에게 온 진행 중인 요청(리뷰 포함) + 내가 담당한 `review` 중 기다리는 중이 아닌 것. `myTurn()`과 배지 `myTurnCount()`가 같은 조건을 쓴다. 기다리는 일의 리뷰는 차수 하나로 묶는다. 담당한 초안은 공고 마감일을 기한으로 쓴다
 
+### 6.5 다시 볼 때 (M5 보완 3단계)
+- 바뀐 곳은 저장하지 않고 `reviewedContent`와 지금 내용을 비교한다(`src/lib/review.ts`의 `changedSince()`). 기준은 **내가 마지막으로 보낸 결과**(`lastReview()`)이고, 그때의 초안이 지금 초안일 때만 쓴다(`changedSinceReview()`). 처음 보거나 새 초안이면 전체를 보여 준다
+- 승인 뒤 바뀐 곳은 승인한 사람들의 내용을 합친다(`changedSinceAny()`). 같은 곳은 **가장 먼저 승인한 내용**과 비교해야 바뀐 것이 모두 보인다
+- 화면은 `components/review/Changes.tsx`. 주소를 바꾸거나 칸을 없애지 않고 `hidden`으로만 거른다(저장하지 않은 입력이 남게). 숨긴 칸으로 가는 `#sec-N` 링크를 누르면 전체를 펼친다. 비교는 `DiffView`(섹션·제출 전 확인)와 `BeforeAfter`(양식 칸). 결과를 보낼 때 확인하는 해시는 보기와 상관없이 초안 전체다
+- 답글 `ReviewComment.parentId`는 한 단계만이고 해결은 첫 코멘트에만 한다. 열린 코멘트를 세거나 읽는 조회에는 `parentId: null`을 넣는다. 해결된 코멘트에는 답글을 달 수 없고, 답글이 달린 코멘트는 지울 수 없다. 답글 달기와 지우기는 그 코멘트를 `FOR UPDATE`로 잠근 뒤 확인한다
+
 ## 7. 알림
 - Slack Incoming Webhook (env `SLACK_WEBHOOK_URL`)
 - 주간 다이제스트 포맷 (팀 요청: 링크·공고·마감만):
@@ -324,6 +330,7 @@ SyncRun            소싱 실행 기록 (source, startedAt, fetched, created, up
 - 마감 알림: 진행 중 공고 D-7/D-3/D-1, 하루 1회
 - **M3 반영**: 진행 중 = 초안 작성 중·리뷰 중. 구간마다 한 번(`DeadlineAlert @@unique([applicationId, bucket])`), 놓친 날은 다음 구간으로. 다이제스트 대상은 홈 "이번 주에 챙길 공고"와 같은 조건이고, 접수 시작 전이면 "12.19 마감 · 12.01 접수 시작". 발송 기록은 `Notification`(성공 시에만 `dedupeKey`). 링크는 원문 공고, 없으면 앱 상세(`APP_BASE_URL`). 리뷰 알림(F6.3, `Notification.kind=review`): 요청은 차수마다 리뷰어를 모두 멘션한 메시지 한 개, 결과·거절은 담당자와 요청한 사람에게, 취소는 리뷰어에게 묶어서. 자기가 한 일은 자기에게 알리지 않고 코멘트는 알리지 않는다. 작업은 `review-round`·`review-response`(`WorkRequestEvent` id)·`review-canceled`. 도움 요청(`Notification.kind=request`)은 보낼 때 `work-request`, 완료·거절·취소·다시 열기는 `request-update`(`WorkRequestEvent` id)로 상대방 한 명에게 알린다. 새 작업 종류라 웹과 워커를 같이 배포한다
 - **지원 일정 (M7-3)**: 매일 09:06 `notify-tracking` → `sendTrackingAlerts()`. 남은 일정은 `scheduleItems()`, 알릴 구간은 `trackingBucket()`(참석·할 일 7/3/1, 결과 발표 0 = 당일~2일 뒤 중 한 번, -3 = 3일 지남). 보낸 기록은 `TrackingAlert @@unique([applicationId, itemKey, date, bucket])`라서 날짜가 바뀌면 다시 알리고, 보내기에 실패하면 기록하지 않아 다음 실행에서 다시 본다. 참석자(같은 회사만)를 멘션하고 없으면 담당자. `recordOnly`도 알린다(`Notification.kind=tracking`, 링크는 `/history/[id]`). 다이제스트에는 D-7까지의 일정을 멘션 없이 더한다
+- **요청 기한 (M5 보완 3단계)**: 매일 09:05 `notify-due` → `sendDueReminders()`. 진행 중인 도움 요청과 리뷰의 기한 하루 전·당일·하루 지남(`dueReminder()`)을 받는 사람별로 묶는다. 답할 수 없는 리뷰(리뷰 중이 아니거나 지난 차수·이전 초안)는 뺀다. `Notification.dedupeKey = request-due:<받는 사람>:<날짜>`라서 수동으로 보내도 하루 한 번이다. 사람·날짜별 DB 잠금(`pg_try_advisory_xact_lock`)을 잡고 다시 읽은 뒤 보낸다. 한 사람에게 실패해도 나머지는 보내고, 실패한 사람에게는 같은 날 다시 실행할 때 다시 보낸다(자동으로 다시 실행하지는 않는다). 워커 일정이라 워커를 배포해야 나간다
 
 ## 8. 디렉토리 구조 (제안)
 
@@ -386,7 +393,7 @@ APP_BASE_URL=
 | **M2** | 하드필터 + LLM 점수, 홈 B안 완성(히어로·보조 카드·리스트·필터 탭), 공고 상세, 상태 변경 | 홈이 `design/reference/main-b.html`과 시각적으로 일치. 제외 사유가 보인다 |
 | **M3** | Slack 주간 다이제스트, 마감 알림 | 월요일 09:00 다이제스트가 팀 채널에 온다(수동 트리거로 확인) |
 | **M4** | 첨부 다운로드, 양식 파싱(성공률 측정 후 doc-worker 결정), 섹션별 초안, 확인 필요 표시, 제출 서류 체크리스트 | 실제 공고 1건으로 초안이 섹션별로 생성되고 `【확인 필요】`가 하이라이트된다 |
-| **M5** | 보드(C안 참고), 초안 에디터, 리뷰 코멘트·리뷰어·버전, 내보내기(DOCX/PDF) | 팀원이 리뷰 코멘트를 달고 해결 처리, DOCX로 내보낼 수 있다. 보완 ① 요청 → 수정 요청 → 2차 승인 → 제출까지 이어진다 (`REVIEW-PROCESS.md`, ② 도움 요청의 기록·알림과 "내 차례" 수가 맞는다, ③은 아직) |
+| **M5** | 보드(C안 참고), 초안 에디터, 리뷰 코멘트·리뷰어·버전, 내보내기(DOCX/PDF) | 팀원이 리뷰 코멘트를 달고 해결 처리, DOCX로 내보낼 수 있다. 보완 ① 요청 → 수정 요청 → 2차 승인 → 제출까지 이어진다 (`REVIEW-PROCESS.md`, ② 도움 요청의 기록·알림과 "내 차례" 수가 맞는다, ③ 다시 볼 때 바뀐 곳만 보이고 기한 알림은 사람마다 하루 한 번) |
 | **M6** | 행사. ① 주소·안내문으로 추가, 목록·상세, 상태·참석자·참가 방식 ② 추천, Slack 보고·알림 ③ 기업마당 행사정보 API·부산창업포털 수집, 뉴스레터 행사 옮기기 | ① LIPS 안내문과 컴업 주소로 행사 2건을 저장하고, 안내에 없는 신청 마감은 확인 필요로 보인다 |
 | **M7** | 지원 현황. ① 현황과 일정 ② 제출 서류 ③ 알림 ④ 입력 줄이기 (`APPLICATION-TRACKING.md`). M6의 남은 단계보다 ①을 먼저 만든다 | ① 실제 지원 2건의 단계와 다음 일정이 맞게 보이고, 결과를 되돌려도 제출일이 그대로이며, 과거 등록이 점수 대기가 되지 않는다 |
 

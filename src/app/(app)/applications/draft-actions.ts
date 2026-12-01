@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireUser, type CurrentUser } from "@/server/session";
-import { lockDraft } from "@/server/reviewState";
+import { lockDraft, type Db } from "@/server/reviewState";
 import { notifyCanceled } from "@/server/reviews";
 import { prisma } from "@/server/db";
 import { llmConfigured } from "@/server/llm";
@@ -144,21 +144,53 @@ export async function addComment(sectionId: string, body: string): Promise<Draft
   return { ok: true, message: "코멘트를 달았어요" };
 }
 
-/** 해결 처리 / 다시 열기 (같은 회사면 누구나) */
+/** 답글. 한 단계만이라 첫 코멘트에만 달 수 있다. 지우기·해결과 겹치지 않게 첫 코멘트를 잠그고 본다 */
+export async function addReply(commentId: string, body: string): Promise<DraftActionState> {
+  const user = await requireUser();
+  const parsed = CommentSchema.safeParse(body);
+  if (!parsed.success) return { ok: false, message: parsed.error.issues[0].message };
+  const error = await prisma.$transaction(async (tx) => {
+    const c = await lockComment(tx, user, commentId);
+    if (!c) return "코멘트를 찾지 못했어요. 지워졌을 수 있어요";
+    if (c.parentId) return "답글에는 답글을 달 수 없어요";
+    if (c.resolvedAt) return "해결된 코멘트예요. 다시 연 뒤 답글을 달아 주세요";
+    await tx.reviewComment.create({ data: { sectionId: c.sectionId, parentId: c.id, authorId: user.id, body: parsed.data } });
+    return null;
+  });
+  revalidatePath("/", "layout");
+  return error ? { ok: false, message: error } : { ok: true, message: "답글을 달았어요" };
+}
+
+/** 내 회사 코멘트만 잠그고 읽는다 */
+async function lockComment(tx: Db, user: CurrentUser, id: string) {
+  const where = { id: String(id), section: mySection(user) };
+  if (!(await tx.reviewComment.count({ where }))) return null;
+  await tx.$queryRaw`SELECT id FROM "ReviewComment" WHERE id = ${where.id} FOR UPDATE`;
+  return tx.reviewComment.findFirst({ where, select: { id: true, sectionId: true, parentId: true, authorId: true, resolvedAt: true, _count: { select: { replies: true } } } });
+}
+
+/** 해결 처리 / 다시 열기 (같은 회사면 누구나). 답글은 해결하지 않는다 */
 export async function setCommentResolved(commentId: string, resolved: boolean): Promise<void> {
   const user = await requireUser();
   await prisma.reviewComment.updateMany({
-    where: { id: commentId, section: mySection(user) },
+    where: { id: commentId, parentId: null, section: mySection(user) },
     data: resolved ? { resolvedAt: new Date(), resolvedById: user.id } : { resolvedAt: null, resolvedById: null },
   });
   revalidatePath("/", "layout");
 }
 
-/** 지우기는 쓴 사람만 */
-export async function deleteComment(commentId: string): Promise<void> {
+/** 지우기는 쓴 사람만. 답글이 달린 코멘트는 남의 답글까지 지워지므로 지울 수 없다 */
+export async function deleteComment(commentId: string): Promise<DraftActionState> {
   const user = await requireUser();
-  await prisma.reviewComment.deleteMany({ where: { id: commentId, authorId: user.id, section: mySection(user) } });
+  const error = await prisma.$transaction(async (tx) => {
+    const c = await lockComment(tx, user, commentId);
+    if (c?.authorId !== user.id) return c ? "쓴 사람만 지울 수 있어요" : null;
+    if (c._count.replies) return "답글이 달린 코멘트는 지울 수 없어요";
+    await tx.reviewComment.delete({ where: { id: c.id } });
+    return null;
+  });
   revalidatePath("/", "layout");
+  return error ? { ok: false, message: error } : { ok: true, message: "지웠어요" };
 }
 
 /** 양식 채우기 초안: 칸 값을 한꺼번에 저장 (f:<섹션 id> = 값, 고르는 칸은 여러 번) */

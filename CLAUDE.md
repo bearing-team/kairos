@@ -40,10 +40,10 @@ pnpm test             # vitest
 pnpm lint / pnpm typecheck / pnpm build
 pnpm sync [소스]      # 공고·행사 소싱 1회 (bizinfo | kstartup | boards | events, 생략하면 전부). 키 없는 소스는 건너뜀
 pnpm sync:probe       # 실제 API 응답을 fixtures/<소스>/live-YYYYMMDD.json으로 저장 (DB에 안 씀)
-pnpm worker           # pg-boss 워커(KST): 매일 08:00 기업마당, 08:05 K-Startup, 08:10 연결한 게시판, 08:20 행사 소스, 평일 매시 30분 점수 대기분, 월 09:00 다이제스트, 매일 09:05 마감 알림, 09:06 지원 일정 알림
+pnpm worker           # pg-boss 워커(KST): 매일 08:00 기업마당, 08:05 K-Startup, 08:10 연결한 게시판, 08:20 행사 소스, 평일 매시 30분 점수 대기분, 월 09:00 다이제스트, 매일 09:05 마감 알림·요청 기한 알림, 09:06 지원 일정 알림
 pnpm score [개수|all] # 하드필터 다시 + 점수 대기 공고 LLM 점수 (기본 SCORE_MAX_PER_RUN=30)
 pnpm boards:refill    # 접수 기간이 빈 게시판 공고를 다시 읽어(공고문 첨부 포함) 빈 칸만 채움
-pnpm notify <digest|deadline|tracking> [--dry-run]  # Slack 다이제스트·마감·지원 일정 알림 지금 보내기 (--dry-run은 출력만)
+pnpm notify <digest|deadline|tracking|due> [--dry-run]  # Slack 다이제스트·마감·지원 일정·요청 기한 알림 지금 보내기 (--dry-run은 출력만)
 pnpm draft <공고 id|application id>  # 첨부 받기 → 양식 읽기 → 섹션별 초안 (새 버전, 상태는 안 바꿈)
 pnpm forms:measure    # fixtures/forms/ 양식 샘플 파싱 측정 (샘플은 커밋 안 함)
 ```
@@ -91,6 +91,7 @@ pnpm forms:measure    # fixtures/forms/ 양식 샘플 파싱 측정 (샘플은 �
 - 다이제스트 대상은 홈 헤드라인과 같은 `focusWhere()`. 일정 발송은 `Notification.dedupeKey = digest:<그 주 월요일>`로 주 1회, 수동은 매번
 - 마감 알림은 초안 작성 중·리뷰 중만, 구간(7/3/1)마다 한 번(`DeadlineAlert`). 하루를 놓치면 다음 구간에서 보낸다. 발송 실패는 기록만 하고 다음 실행에서 다시
 - 지원 일정 알림(M7-3) `sendTrackingAlerts()`: 남은 일정은 `scheduleItems()`, 구간은 `trackingBucket()`에서만 정한다. `TrackingAlert`(일정 + 날짜 + 구간)마다 한 번이라 날짜가 바뀌면 다시 보낸다. `recordOnly` 지원도 알린다
+- 요청 기한 알림 `sendDueReminders()`: 하루 전·당일·하루 지남은 `dueReminder()`(`src/lib/requests.ts`)에서만 정한다. 받는 사람마다 묶고 `request-due:<받는 사람>:<날짜>`로 **수동 발송까지** 하루 한 번. 사람·날짜별 DB 잠금을 잡고 다시 읽은 뒤 보낸다
 - 앱: 회사 프로필 → "Slack 알림" 탭에서 미리보기·지금 보내기·보낸 기록
 - 로컬 확인은 가짜 웹훅(`SLACK_WEBHOOK_URL=http://127.0.0.1:<port>/…`)으로. 실제 팀 채널로 테스트 발송은 사람이 한다
 
@@ -112,13 +113,15 @@ pnpm forms:measure    # fixtures/forms/ 양식 샘플 파싱 측정 (샘플은 �
 - "로/으로"는 `withRo()` (`src/lib/format.ts`)
 - Tailwind 브레이크포인트는 **rem으로만** (`--breakpoint-xl: 75rem`, 임의 값도 `min-[87.5rem]:`). px로 쓰면 sm/md(rem)보다 앞에 정렬돼 덮어써진다
 
-## 리뷰 (M5 보완, 지금은 2단계까지)
-- 기획과 남은 단계는 `docs/REVIEW-PROCESS.md`, 구조는 ARCHITECTURE 6.3. 상태는 제출 전까지 `review` 하나고, 누구 차례인지는 마지막 차수(`ReviewRound`)로 `src/lib/review.ts`에서만 계산한다(DB에서 읽는 건 `src/server/reviewState.ts`)
+## 리뷰 (M5 보완, 3단계까지)
+- 기획은 `docs/REVIEW-PROCESS.md`, 구조는 ARCHITECTURE 6.3·6.5. 상태는 제출 전까지 `review` 하나고, 누구 차례인지는 마지막 차수(`ReviewRound`)로 `src/lib/review.ts`에서만 계산한다(DB에서 읽는 건 `src/server/reviewState.ts`)
 - 요청·리뷰어·결과·거절·담당자는 `src/server/reviews.ts`에서만 바꾼다. 리뷰어별 요청은 `WorkRequest(roundId)`, 기록은 `WorkRequestEvent`
 - **잠금 순서는 지원 → 초안.** 본문을 바꾸는 코드를 새로 쓰면 `reviewState.ts`의 `lockDraft()`로 초안 행을 잠근 트랜잭션에서 저장한다(보지 않은 내용이 승인되지 않게). 결과는 화면에서 본 내용의 해시가 지금과 같아야 저장된다
 - 답하지 않은 리뷰는 `setStatus()`(리뷰 중을 벗어날 때)와 `createDraft()`가 취소한다
 - "제출할 수 있어요"가 아닐 때 제출하려면 사유가 필수다. 제출할 때의 사실은 `submitFacts()`가 기록에 남긴다
 - 초안·섹션·코멘트·제출 서류를 읽거나 바꾸는 코드에는 `companyId` 확인을 넣는다. 양식은 이 화면에서 고친 칸만 저장한다
+- 바뀐 곳은 저장하지 않고 `reviewedContent`와 비교한다. 내 기준은 `lastReview()` + `changedSinceReview()`(지금 초안에서 내가 마지막으로 보낸 결과, 없으면 전체 보기). 화면(`Changes.tsx`)은 칸을 없애거나 주소를 바꾸지 않고 `hidden`으로만 거른다(저장하지 않은 입력이 남게). 섹션·칸을 새로 그리면 `useChange()`와 `id="sec-N"`을 같은 요소에 둔다
+- 답글(`ReviewComment.parentId`)은 한 단계만, 해결은 첫 코멘트에만. **코멘트를 세거나 읽는 코드를 새로 쓰면 `parentId: null`을 넣는다.** 답글 달기·지우기는 `lockComment()`로 잠근 트랜잭션에서
 - 화면은 `components/review/`. 초안 내용을 고치는 입력을 새로 만들면 `useMarkUnsaved()`로 알린다(저장 전에는 리뷰 요청을 막음)
 
 ## 구성원·요청

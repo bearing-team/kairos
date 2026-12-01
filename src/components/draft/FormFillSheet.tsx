@@ -5,8 +5,10 @@ import { Check, Download, LoaderCircle } from "lucide-react";
 import { saveFormFields, type DraftActionState } from "@/app/(app)/applications/draft-actions";
 import { buttonClass } from "@/components/ui/Button";
 import { submitWith } from "@/components/form/useFormAction";
+import { useChange } from "@/components/review/Changes";
 import { useMarkUnsaved } from "@/components/review/Unsaved";
 import { SectionHelpButton } from "@/components/requests/HelpRequest";
+import { BeforeAfter } from "./DiffView";
 import { CommentThread, type CommentView } from "./CommentThread";
 
 export type FillField = {
@@ -78,11 +80,12 @@ function Row({ f, meId }: { f: FillField; meId: string }) {
   const meta = f.field;
   const name = `f:${f.id}`;
   const generating = f.status === "generating";
+  const { hidden, before } = useChange(f.id);
   const long = !!meta?.hint && EXAMPLE.test(meta.hint);
   const placeholder = meta?.hint ? meta.hint.replace(EXAMPLE, "예: ").replace(/\n/g, " ") : meta?.prefix ? meta.prefix.replace(/[()]/g, "") : "";
 
   return (
-    <div id={`sec-${f.order}`} className="grid scroll-mt-8 grid-cols-1 border-b border-line-strong last:border-b-0 md:grid-cols-[180px_minmax(0,1fr)]">
+    <div id={`sec-${f.order}`} hidden={hidden} className="grid scroll-mt-8 grid-cols-1 border-b border-line-strong last:border-b-0 md:grid-cols-[180px_minmax(0,1fr)]">
       <div className="flex items-center bg-surface-sunken px-4 py-3 text-[14px] leading-[1.45] font-semibold text-ink md:justify-center md:text-center">
         <span>
           {f.title}
@@ -129,6 +132,7 @@ function Row({ f, meId }: { f: FillField; meId: string }) {
               </div>
             )}
           </Fragment>
+          {before !== undefined ? <BeforeAfter before={before} after={f.content} /> : null}
           {f.status === "failed" ? <span className="text-[12px] text-urgent-text">{f.error ?? "채우지 못했어요"}</span> : null}
           {!generating && f.needsCheck.length ? (
             <span className="w-fit rounded-md bg-check-bg px-2 py-0.5 text-[12px] leading-[1.6] font-semibold text-check-fg">확인 필요 · {f.needsCheck.join(" · ")}</span>

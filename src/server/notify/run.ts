@@ -1,4 +1,4 @@
-// 알림 발송: 다이제스트·마감 알림. 스크립트·워커·서버 액션이 같이 쓴다 (server-only 없음)
+// 알림 발송: 다이제스트·마감·지원 일정·요청 기한 알림. 스크립트·워커·서버 액션이 같이 쓴다 (server-only 없음)
 import { prisma } from "@/server/db";
 import { getCompany } from "@/server/company";
 import { focusWhere, openAnnouncementWhere } from "@/server/matches";
@@ -8,11 +8,11 @@ import { scheduleItems } from "@/lib/tracking";
 import { TRACKED } from "@/lib/transitions";
 import type { Prisma } from "@/generated/prisma/client";
 import {
-  deadlineAlertText, deadlineBucket, digestText, inDigest, mention, requestUpdateText, reviewCanceledText, reviewResponseText, reviewRoundText, trackingAlertText, trackingBucket,
-  workRequestText, type NotifyItem, type TrackingItem,
+  deadlineAlertText, deadlineBucket, digestText, dueReminderText, inDigest, mention, requestUpdateText, reviewCanceledText, reviewResponseText, reviewRoundText, trackingAlertText, trackingBucket,
+  workRequestText, type DueItem, type NotifyItem, type TrackingItem,
 } from "./messages";
-import { postSlack, slackConfigured } from "./slack";
-import { requestHref } from "@/lib/requests";
+import { postSlack, slackConfigured, webhookUrl } from "./slack";
+import { dueReminder, requestHref } from "@/lib/requests";
 import { draftCounts, type ReviewPhase } from "@/lib/review";
 import { openComments, personName, reviewStates } from "@/server/reviewState";
 
@@ -24,6 +24,8 @@ const appBaseUrl = () => {
   const domain = process.env.APP_PUBLIC_DOMAIN?.trim();
   return domain ? `https://${domain}` : null;
 };
+
+const mentionSelect = { select: { id: true, name: true, email: true, slackUserId: true } } as const;
 
 const itemSelect = {
   id: true,
@@ -171,6 +173,102 @@ export async function sendTrackingAlerts(opts: SendOpts = {}): Promise<SendResul
   });
 }
 
+// ── 요청 기한 ─────────────────────────────────────────
+
+/**
+ * 오늘 기한을 알릴 진행 중인 요청을 받는 사람별로 (기한이 빠른 순). 답할 수 없는 리뷰(리뷰 중이 아니거나 지난 차수·이전 초안)와
+ * 오늘 이미 알린 사람은 뺀다
+ */
+async function dueReminders(companyId: string, now: Date, toId?: string) {
+  const today = kstDayStart(now).getTime();
+  const rows = await prisma.workRequest.findMany({
+    where: {
+      companyId,
+      ...(toId ? { toId } : {}),
+      to: { companyId, passwordHash: { not: null } },
+      status: "open",
+      dueAt: { gte: new Date(today - DAY), lt: new Date(today + 2 * DAY) },
+      application: { companyId, announcement: { recordOnly: false } },
+    },
+    orderBy: [{ dueAt: "asc" }, { createdAt: "asc" }],
+    select: {
+      kind: true,
+      dueAt: true,
+      applicationId: true,
+      sectionTitle: true,
+      section: { select: { order: true, draft: { select: { version: true } } } },
+      to: mentionSelect,
+      round: { select: { id: true, number: true, draftId: true } },
+      application: {
+        select: {
+          status: true,
+          announcement: { select: { title: true } },
+          drafts: { orderBy: { version: "desc" }, take: 1, select: { id: true } },
+          reviewRounds: { orderBy: { number: "desc" }, take: 1, select: { id: true } },
+        },
+      },
+    },
+  });
+  const people = new Map<string, { to: (typeof rows)[number]["to"]; items: DueItem[] }>();
+  const base = appBaseUrl();
+  for (const r of rows) {
+    const when = r.dueAt && dueReminder(r.dueAt, now);
+    const a = r.application;
+    if (!when || (r.round && (a.status !== "review" || r.round.id !== a.reviewRounds[0]?.id || r.round.draftId !== a.drafts[0]?.id))) continue;
+    const p = people.get(r.to.id) ?? { to: r.to, items: [] };
+    p.items.push({ title: a.announcement.title, url: base ? `${base}${requestHref(r.applicationId, r.section)}` : null, kind: r.kind, round: r.round?.number ?? null, sectionTitle: r.sectionTitle, when });
+    people.set(r.to.id, p);
+  }
+  const list = [...people.values()].map((p) => ({ ...p, key: `request-due:${p.to.id}:${kstDateString(now)}`, text: dueReminderText(mention(p.to), p.items) }));
+  const sent = new Set((await prisma.notification.findMany({ where: { dedupeKey: { in: list.map((p) => p.key) } }, select: { dedupeKey: true } })).map((n) => n.dedupeKey));
+  return list.filter((p) => !sent.has(p.key));
+}
+
+export async function buildDueReminders(now = new Date()) {
+  const company = await getCompany();
+  const people = await dueReminders(company.id, now);
+  const mentions = Object.fromEntries(people.flatMap(({ to }) => (to.slackUserId ? [[to.slackUserId, personName(to)]] : []))) as Record<string, string>;
+  return { companyId: company.id, due: people, text: people.map((p) => p.text).join("\n"), mentions };
+}
+
+/**
+ * 사람마다 하루 한 번(수동도 같다). 사람·날짜로 잠그고 다시 읽은 뒤 보내서, 같이 실행돼도 두 번 가지 않고 그 사이 끝난 일은 빠진다.
+ * 한 사람에게 실패해도 나머지는 보낸다. 실패한 사람은 같은 날 다시 실행하면 다시 보낸다
+ */
+export async function sendDueReminders(opts: SendOpts = {}): Promise<SendResult> {
+  const now = opts.now ?? new Date();
+  const { companyId, due, text } = await buildDueReminders(now);
+  const total = due.reduce((n, p) => n + p.items.length, 0);
+  if (!due.length) return { sent: false, reason: "nothing", text, itemCount: 0 };
+  if (opts.dryRun) return { sent: false, reason: "dry-run", text, itemCount: total };
+  const hook = webhookUrl();
+  if ("error" in hook) return { sent: false, reason: "error", error: hook.error, text, itemCount: total };
+
+  const sent: { text: string; itemCount: number }[] = [];
+  const errors: string[] = [];
+  for (const p of due) {
+    try {
+      const r = await prisma.$transaction(
+        async (tx) => {
+          const [{ locked }] = await tx.$queryRaw<{ locked: boolean }[]>`SELECT pg_try_advisory_xact_lock(hashtextextended(${p.key}, 0)) AS locked`;
+          if (!locked) return null; // 다른 실행이 지금 보내는 중
+          const [fresh] = await dueReminders(companyId, now, p.to.id);
+          return fresh ? deliver("request", fresh.text, fresh.items.length, fresh.key, opts) : null;
+        },
+        { timeout: 30_000 }, // Slack 응답을 10초까지 기다린다
+      );
+      if (r?.sent) sent.push(r);
+      else if (r) errors.push(r.error ?? "보내지 못했어요");
+    } catch (e) {
+      console.error("[due] 기한 알림 실패", e);
+      errors.push("보내지 못했어요");
+    }
+  }
+  const itemCount = sent.reduce((n, r) => n + r.itemCount, 0);
+  if (errors.length) return { sent: false, reason: "error", error: `${sent.length}명에게 보냈고 ${errors.length}명에게는 못 보냈어요 (${errors[0]})`, text, itemCount };
+  return sent.length ? { sent: true, text: sent.map((r) => r.text).join("\n"), itemCount } : { sent: false, reason: "nothing", text: "", itemCount: 0 };
+}
+
 // ── 공통 ─────────────────────────────────────────────
 
 async function deliver(
@@ -202,7 +300,6 @@ export function describeSend(r: SendResult) {
   return { "dry-run": `미리보기 (${r.itemCount}건)`, "already-sent": "이번 주에는 이미 보냈어요", nothing: "보낼 알림이 없어요", error: `실패: ${r.error}` }[r.reason];
 }
 
-const mentionSelect = { select: { id: true, name: true, email: true, slackUserId: true } } as const;
 const draftUrl = (applicationId: string) => {
   const base = appBaseUrl();
   return base ? `${base}${requestHref(applicationId, null)}` : null;

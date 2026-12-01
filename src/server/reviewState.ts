@@ -1,7 +1,7 @@
 // 리뷰의 지금 상태 읽기 (바꾸는 건 reviews.ts). 워커의 Slack 알림에서도 쓰므로 server-only 없음
 import { createHash } from "node:crypto";
 import { prisma } from "@/server/db";
-import { changedSince, draftCounts, hasVerdict, isPending, parseSeen, phaseLine, reviewPhase, type ReviewPhase, type SubmitFacts } from "@/lib/review";
+import { changedSince, changedSinceAny, draftCounts, hasVerdict, isPending, parseSeen, phaseLine, reviewPhase, type Change, type ReviewPhase, type SectionLike, type SubmitFacts } from "@/lib/review";
 import type { ApplicationStatus } from "@/lib/status";
 import type { Prisma } from "@/generated/prisma/client";
 
@@ -82,13 +82,13 @@ export function reviewTurn(s: ReviewState): { line: string; people: Person[] } {
 
 export type OpenComments = { current: number; previous: { version: number; count: number }[] };
 
-/** 열린 코멘트: 최신 버전과 이전 버전을 나눠 센다 (보드와 초안 화면이 같이 쓴다) */
+/** 열린 코멘트(답글은 세지 않는다): 최신 버전과 이전 버전을 나눠 센다 (보드와 초안 화면이 같이 쓴다) */
 export async function openComments(applicationIds: string[], db: Db = prisma): Promise<Map<string, OpenComments>> {
   if (!applicationIds.length) return new Map();
   const drafts = await db.draft.findMany({
     where: { applicationId: { in: applicationIds } },
     orderBy: { version: "desc" },
-    select: { applicationId: true, version: true, sections: { select: { _count: { select: { comments: { where: { resolvedAt: null } } } } } } },
+    select: { applicationId: true, version: true, sections: { select: { _count: { select: { comments: { where: { parentId: null, resolvedAt: null } } } } } } },
   });
   const out = new Map<string, OpenComments>();
   for (const d of drafts) {
@@ -101,17 +101,35 @@ export async function openComments(applicationIds: string[], db: Db = prisma): P
 }
 
 /** 승인한 뒤 바뀐 곳 (승인한 사람이 여럿이면 합친다) */
-export function changedAfterApproval(round: Pick<Round, "requests">, sections: { id: string; title: string; content: string }[]): { id: string; title: string }[] {
-  const changed = new Map<string, { id: string; title: string }>();
-  for (const r of round.requests) {
-    const seen = hasVerdict(r, "approved") ? parseSeen(r.reviewedContent) : null;
-    if (seen) for (const c of changedSince(seen, sections)) changed.set(c.id, c);
-  }
-  return sections.filter((s) => changed.has(s.id)).map((s) => changed.get(s.id)!);
+export function changedAfterApproval(round: Pick<Round, "requests">, sections: SectionLike[]): Change[] {
+  const approved = round.requests.filter((r) => hasVerdict(r, "approved")).sort((a, b) => (a.respondedAt?.getTime() ?? 0) - (b.respondedAt?.getTime() ?? 0));
+  return changedSinceAny(
+    approved.flatMap((r) => {
+      const seen = parseSeen(r.reviewedContent);
+      return seen ? [seen] : [];
+    }),
+    sections,
+  );
+}
+
+/** 이 사람이 이 지원에서 마지막으로 보낸 리뷰 결과와 그때 본 내용 */
+export function lastReview(applicationId: string, companyId: string, userId: string) {
+  return prisma.workRequest.findFirst({
+    where: { applicationId, companyId, toId: userId, status: "done", verdict: { not: null }, roundId: { not: null } },
+    orderBy: { round: { number: "desc" } },
+    select: { reviewedContent: true, round: { select: { number: true, draftId: true } } },
+  });
+}
+
+/** 지난번에 본 뒤 바뀐 곳. 이 초안을 본 적이 없으면 null (새 초안은 칸이 모두 달라서 전체를 봐야 한다) */
+export function changedSinceReview(last: Awaited<ReturnType<typeof lastReview>>, draftId: string, sections: SectionLike[]): { round: number; changes: Change[] } | null {
+  if (last?.round?.draftId !== draftId) return null;
+  const seen = parseSeen(last.reviewedContent);
+  return seen && { round: last.round.number, changes: changedSince(seen, sections) };
 }
 
 /** 제출 전 확인: 화면에 보여 주고, 제출할 때 기록에도 남긴다 */
-export async function submitFacts(db: Db, applicationId: string, status: ApplicationStatus): Promise<SubmitFacts & { changedTitles: string[] }> {
+export async function submitFacts(db: Db, applicationId: string, status: ApplicationStatus): Promise<SubmitFacts & { changed: (Change & { after: string })[] }> {
   const [draft, round, docsMissing, comments] = await Promise.all([
     db.draft.findFirst({ where: { applicationId }, orderBy: { version: "desc" }, select: { id: true, sections: { orderBy: { order: "asc" }, select: { id: true, title: true, content: true, needsCheck: true } } } }),
     latestRound(db, applicationId),
@@ -130,7 +148,7 @@ export async function submitFacts(db: Db, applicationId: string, status: Applica
     changes: round?.requests.filter((r) => hasVerdict(r, "changes")).length ?? 0,
     pending: round?.requests.filter(isPending).length ?? 0,
     changedAfter: changed.length,
-    changedTitles: changed.map((c) => c.title),
+    changed: changed.map((c) => ({ ...c, after: sections.find((s) => s.id === c.id)!.content })),
     openComments: comments.get(applicationId)?.current ?? 0,
     empty: counts.empty,
     checks: counts.checks,

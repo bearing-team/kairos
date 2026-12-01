@@ -53,10 +53,20 @@ export function phaseLine(phase: ReviewPhase, o: { pending: string[]; changes: n
 export type SeenSection = { sectionId: string; content: string };
 export type SectionLike = { id: string; title: string; content: string };
 
+/** 바뀐 섹션·칸 하나. before는 그때 본 내용 (없던 칸이면 빈 글자) */
+export type Change = { id: string; title: string; before: string };
+
 /** 리뷰 결과를 보낸 뒤 바뀐 섹션·칸 (지금 있는 것 기준) */
-export function changedSince(seen: SeenSection[], now: SectionLike[]): { id: string; title: string }[] {
+export function changedSince(seen: SeenSection[], now: SectionLike[]): Change[] {
   const before = new Map(seen.map((s) => [s.sectionId, s.content]));
-  return now.filter((s) => before.get(s.id) !== s.content).map(({ id, title }) => ({ id, title }));
+  return now.filter((s) => before.get(s.id) !== s.content).map(({ id, title }) => ({ id, title, before: before.get(id) ?? "" }));
+}
+
+/** 본 사람이 여럿이면 합친다. 같은 곳은 가장 먼저 본 내용과 비교해야 바뀐 것이 모두 보인다 (seens는 오래된 순) */
+export function changedSinceAny(seens: SeenSection[][], now: SectionLike[]): Change[] {
+  const changed = new Map<string, Change>();
+  for (const seen of seens) for (const c of changedSince(seen, now)) if (!changed.has(c.id)) changed.set(c.id, c);
+  return now.flatMap((s) => changed.get(s.id) ?? []);
 }
 
 /** DB의 Json → SeenSection[]. 모양이 다르면 null */

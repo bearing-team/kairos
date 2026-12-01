@@ -6,10 +6,11 @@ import { AlertCircle, ChevronDown, PenLine, RotateCcw } from "lucide-react";
 import { regenerateSection, saveSection, type DraftActionState } from "@/app/(app)/applications/draft-actions";
 import { buttonClass } from "@/components/ui/Button";
 import { charCount } from "@/lib/needsCheck";
-import { lineDiff } from "@/lib/diff";
+import { useChange } from "@/components/review/Changes";
 import { useMarkUnsaved } from "@/components/review/Unsaved";
 import { SectionHelpButton } from "@/components/requests/HelpRequest";
 import { CheckText } from "./CheckText";
+import { DiffView } from "./DiffView";
 import { CommentThread, type CommentView } from "./CommentThread";
 
 export type SectionView = {
@@ -58,6 +59,7 @@ export function SectionCard({ s, llm, comments, meId }: { s: SectionView; llm: b
   const busy = s.status === "generating" || pending;
   const menu = useDismiss();
   useMarkUnsaved(s.id, editing && text !== s.content);
+  const { hidden, before } = useChange(s.id);
 
   const rewrite = (mode: (typeof REWRITE)[number]["mode"]) =>
     start(async () => {
@@ -66,7 +68,7 @@ export function SectionCard({ s, llm, comments, meId }: { s: SectionView; llm: b
     });
 
   return (
-    <section id={`sec-${s.order}`} aria-labelledby={`sec-${s.order}-t`} className="scroll-mt-8 rounded-xl border border-line bg-surface p-6">
+    <section id={`sec-${s.order}`} hidden={hidden} aria-labelledby={`sec-${s.order}-t`} className="scroll-mt-8 rounded-xl border border-line bg-surface p-6">
       <header className="flex flex-wrap items-start gap-x-4 gap-y-2">
         <h2 id={`sec-${s.order}-t`} className="m-0 min-w-0 flex-1 text-[18px] leading-[1.4] font-bold">
           {s.title}
@@ -157,16 +159,11 @@ export function SectionCard({ s, llm, comments, meId }: { s: SectionView; llm: b
               </p>
             ) : null}
             {comparing && edited ? (
-              <div className="flex flex-col rounded-lg border border-line p-3 text-[14px] leading-[1.7]" aria-label="AI 초안과 비교">
-                {lineDiff(s.aiContent!, s.content).map((l, i) => (
-                  <div
-                    key={i}
-                    className={`rounded px-2 whitespace-pre-wrap ${l.type === "add" ? "bg-[var(--status-submitted-bg)] text-[var(--status-submitted-fg)]" : l.type === "del" ? "bg-surface-subtle text-ink-3 line-through" : "text-ink-2"}`}
-                  >
-                    <span className="sr-only">{l.type === "add" ? "추가: " : l.type === "del" ? "삭제: " : ""}</span>
-                    {l.text || " "}
-                  </div>
-                ))}
+              <DiffView before={s.aiContent!} after={s.content} label="AI 초안과 비교" />
+            ) : before !== undefined ? (
+              <div className="flex flex-col gap-2">
+                <p className="m-0 text-[13px] text-ink-3">{!before ? "그때는 비어 있었어요" : !s.content ? "내용을 모두 지웠어요" : "초록색은 추가한 줄, 취소선은 지운 줄이에요"}</p>
+                <DiffView before={before} after={s.content} label="바뀐 내용" />
               </div>
             ) : s.content ? (
               <CheckText content={s.content} />
