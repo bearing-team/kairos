@@ -88,11 +88,11 @@ export async function submissionUploadUrl(key: string, sha256: string): Promise<
 }
 
 /** 잠깐만 쓸 수 있는 받기 주소 (S3) */
-export function submissionDownloadUrl(key: string, disposition: string): Promise<string> {
+export function submissionDownloadUrl(key: string, disposition: string, contentType: string): Promise<string> {
   const { client, bucket } = s3Client();
   return getSignedUrl(
     client,
-    new GetObjectCommand({ Bucket: bucket, Key: objectKey(checkedKey(key)), ResponseContentDisposition: disposition, ResponseContentType: "application/octet-stream" }),
+    new GetObjectCommand({ Bucket: bucket, Key: objectKey(checkedKey(key)), ResponseContentDisposition: disposition, ResponseContentType: contentType }),
     { expiresIn: DOWNLOAD_SECONDS },
   );
 }

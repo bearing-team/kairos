@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ancestors, checkSubmissionFile, formatSize, groupFiles, MAX_SUBMISSION_BYTES, restoreConflicts } from "./submissionFiles";
+import { ancestors, checkSubmissionFile, formatSize, groupFiles, isImage, MAX_SUBMISSION_BYTES, restoreConflicts, viewType } from "./submissionFiles";
 
 const f = (id: string, replacesId: string | null = null, removed = false) => ({ id, replacesId, removedAt: removed ? new Date() : null });
 const shape = (files: ReturnType<typeof f>[]) => groupFiles(files).current.map((c) => [c.file.id, ...c.previous.map((p) => p.id)]);
@@ -12,6 +12,12 @@ describe("checkSubmissionFile", () => {
     expect(checkSubmissionFile("a.pdf", 0)).toContain("빈 파일");
     expect(checkSubmissionFile("a.pdf.html", 10)).toContain("형식");
     expect(checkSubmissionFile("pdf", 10)).toContain("형식");
+  });
+  it("이미지와 PDF만 브라우저에서 바로 연다", () => {
+    expect(checkSubmissionFile("결과.webp", 10)).toBeNull();
+    expect([viewType("결과.PNG"), viewType("결과.webp"), viewType("안내.pdf")]).toEqual(["image/png", "image/webp", "application/pdf"]);
+    expect([viewType("a.hwp"), viewType("a.svg"), viewType("a.png.html"), viewType("png")]).toEqual([null, null, null, null]);
+    expect([isImage("a.jpg"), isImage("a.pdf"), isImage("a.zip")]).toEqual([true, false, false]);
   });
   it("크기를 읽기 쉽게", () => {
     expect([formatSize(512), formatSize(2048), formatSize(6.5 * 1024 * 1024)]).toEqual(["512B", "2KB", "6.5MB"]);

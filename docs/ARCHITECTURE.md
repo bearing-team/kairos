@@ -98,8 +98,8 @@ ApplicationStep    제출한 뒤의 단계 (최종 결과는 단계가 아니라
   applicationId, order, kind(document|presentation|site|agreement|other), label,
   eventDate?, eventTime?, eventText?, place?, url?, resultDate?, resultText?,
   state(pending|passed|failed|done|canceled), attendeeIds[], memo?
-SubmissionFile     제출한 파일과 초안 사본
-  applicationId, origin(submitted|draft_copy), stepId?, requiredDocId?, draftId?,
+SubmissionFile     제출한 파일, 초안 사본, 결과 안내문
+  applicationId, origin(submitted|draft_copy|result_notice), stepId?, requiredDocId?, draftId?,
   replacesId?(이전 파일), fileName, fileKey(무작위), size, sha256, uploadedById?,
   uploadedAt?(없으면 올리는 중), removedAt?(목록에서 뺌, 파일은 남음)
 TrackingAlert      지원 일정 알림을 보낸 기록 (applicationId + itemKey + date + bucket이 유일)
@@ -289,6 +289,7 @@ SyncRun            소싱 실행 기록 (source, startedAt, fetched, created, up
 - 이미 낸 지원: 있는 공고는 `recordExisting()`, 없는 공고는 `recordNew()`가 `Announcement.recordOnly=true`로 만든다. 주소가 같은 공고가 있으면 거기에 기록하고, 직접 입력끼리는 공고명·기관·제출일이 모두 같을 때만 중복으로 본다(주소는 기관 홈페이지일 수 있음)
 - `recordOnly`는 공고 목록·집계에서 빼고 제출 전으로 되돌릴 수 없다. `refreshMatches()`와 자동 점수는 `recordOnly`와 제출한 뒤의 공고(`TRACKED`)를 건너뛴다. 점수에 넣는 지원 기록은 제출일순이고, 결과를 기다리는 건의 피드백은 넣지 않는다
 - 보드의 "제출 완료" 열은 `submittedAt`이 최근 60일인 것만 보여 준다(과거 지원을 넣어도 쏟아지지 않게)
+- 결과 안내문(`origin=result_notice`)은 제출 파일과 같은 방법으로 올리고, 제출본·제출 서류·다시 낸 파일로는 다루지 않는다. `stepId`가 없으면 최종 결과. 모아 보기는 `/history/notices`(`listNotices()`). 받기 주소에 `?view=1`을 붙이면 이미지·PDF만 `inline`으로 연다(`viewType()`, 나머지는 늘 내려받기)
 - 제출 파일 올리기: `startUpload()`(행 + 올릴 주소) → 브라우저가 PUT → `finishUpload()`(크기·SHA-256 확인 → `uploadedAt`, 두 번 불러도 안전). S3는 서명 주소(올리기 10분, 받기 60초)로 브라우저와 직접 주고받고 `x-amz-checksum-sha256`을 서명 헤더에 넣는다(Amplify 응답 5.72MB 제한). 로컬은 `/api/submission-files/[id]`의 PUT·GET. 버킷 CORS는 `AppBaseUrl`만 허용
 - 받기 `/api/submission-files/[id]`: 같은 회사인지 확인한 뒤 S3면 302, 로컬이면 파일을 첨부로 보낸다. 키는 `submissions/<무작위>.<확장자>`이고 앱은 저장된 파일을 지우지 않는다
 - 올리기·초안 사본(`keepDraftCopy()`)은 추가만 하므로 버전을 보지 않고 Application 행을 `FOR UPDATE`로 잠근다. 고치기·빼기·다시 넣기는 `edit()`으로 버전을 확인한다. 형식·크기·이전 파일 묶기는 `src/lib/submissionFiles.ts`(순수)

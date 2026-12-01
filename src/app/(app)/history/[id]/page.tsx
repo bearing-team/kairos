@@ -5,6 +5,7 @@ import { ArrowLeft, ExternalLink } from "lucide-react";
 import type { TrackingRef } from "@/app/(app)/history/actions";
 import { PageHeaderSkeleton } from "@/components/layout/PageHeader";
 import { NoticeSchedule } from "@/components/tracking/NoticeSchedule";
+import { ResultNotices } from "@/components/tracking/ResultNotices";
 import { StepTrack } from "@/components/tracking/StepTrack";
 import { memberName, type Member } from "@/components/tracking/SubmissionFields";
 import { FinalDateDialog, MemoForm, PresetButtons, ResultDialog, RevertDialog, StepActions, StepDialog, SubmissionDialog, WithdrawDialog, type ResultValues, type StepValues } from "@/components/tracking/TrackingControls";
@@ -156,6 +157,7 @@ async function Detail({ params }: { params: Params }) {
           </section>
 
           <SubmittedFiles app={app} target={target} now={now} />
+          <ResultNotices app={app} target={target} now={now} />
 
           {hasResult ? (
             <section aria-labelledby="result" className="flex flex-col gap-3">

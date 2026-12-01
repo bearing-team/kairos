@@ -8,7 +8,7 @@ import { STEP_KINDS, STEP_STATES } from "@/lib/tracking";
 import { requireUser } from "@/server/session";
 import { parseKstDate } from "@/server/sources/dates";
 import { normalizeUrl } from "@/server/sources/fetchPage";
-import { finishUpload, keepDraftCopy, moveFile, setFileRemoved, startUpload, type UploadTarget } from "@/server/tracking/files";
+import { finishUpload, keepDraftCopy, moveFile, setFileRemoved, startUpload, UPLOAD_ORIGINS, type UploadOrigin, type UploadTarget } from "@/server/tracking/files";
 import { extractSchedule } from "@/server/tracking/notice";
 import {
   addMemo,
@@ -278,12 +278,13 @@ const FileSchema = z.object({ fileName: z.string().min(1).max(255), size: z.numb
 const PlaceSchema = z.object({ stepId: opt(100), requiredDocId: opt(100) });
 
 /** 올릴 곳 만들기. 파일 내용은 브라우저가 돌려받은 주소로 직접 보낸다 */
-export async function beginFileUpload(applicationId: string, file: z.infer<typeof FileSchema>): Promise<UploadTarget> {
+export async function beginFileUpload(applicationId: string, origin: UploadOrigin, file: z.infer<typeof FileSchema>): Promise<UploadTarget> {
   const me = await requireUser();
   const id = Id.safeParse(applicationId);
+  const o = z.enum(UPLOAD_ORIGINS).safeParse(origin);
   const f = FileSchema.safeParse(file);
-  if (!id.success || !f.success) return { ok: false, message: "파일 정보를 읽지 못했어요. 파일 이름이 너무 길면 줄여 주세요" };
-  return startUpload(me, id.data, f.data);
+  if (!id.success || !o.success || !f.success) return { ok: false, message: "파일 정보를 읽지 못했어요. 파일 이름이 너무 길면 줄여 주세요" };
+  return startUpload(me, id.data, o.data, f.data);
 }
 
 export async function completeFileUpload(fileId: string, place: { stepId: string; requiredDocId: string }, replacesId: string | null): Promise<TrackingState> {
