@@ -42,7 +42,7 @@
   --color-chip: #f1f2f6; /* 사이드바 카운트 배지 */
   --color-row-hover: #f8f9fc;
 
-  /* 소개 페이지 전용. 값은 src/app/(landing)/landing.css의 .landing 안에만 있다 */
+  /* 소개 페이지와 로그인·회원가입 화면 전용. 값은 src/app/(landing)/landing.css의 .landing 안에만 있다 */
   --color-landing-point: var(--landing-point);
   --color-landing-point-hover: var(--landing-point-hover);
   --color-landing-point-text: var(--landing-point-text);
@@ -62,6 +62,7 @@
   --color-landing-tint-2: var(--landing-tint-2);
   --color-landing-tint-3: var(--landing-tint-3);
   --color-landing-badge: var(--landing-badge);
+  --color-landing-field: var(--landing-field);
   --color-landing-line: var(--landing-line);
 
   --font-sans: var(--font-sans);

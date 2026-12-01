@@ -1,4 +1,4 @@
-import { CONTAINER, StartButton } from "./ui";
+import { CONTAINER, StartButton, Underlined } from "./ui";
 
 /** children은 오른쪽(모바일은 아래) 흐름 카드 */
 export function LandingHero({ children }: { children: React.ReactNode }) {
@@ -8,17 +8,7 @@ export function LandingHero({ children }: { children: React.ReactNode }) {
         <h1 className="m-0 text-[40px] leading-[1.2] font-medium tracking-[-0.045em] text-landing-title md:text-[66px]">
           맞는 지원사업을
           <br />
-          <span className="relative inline-block font-bold text-landing-ink">
-            자동으로
-            <svg
-              aria-hidden="true"
-              viewBox="0 0 200 16"
-              preserveAspectRatio="none"
-              className="absolute -bottom-1 left-0 h-2.5 w-full text-landing-point-line md:-bottom-1.5 md:h-3.5"
-            >
-              <path d="M2 11 C 55 3, 120 3, 198 9" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
-            </svg>
-          </span>
+          <Underlined line="-bottom-1 h-2.5 md:-bottom-1.5 md:h-3.5">자동으로</Underlined>
           <br />
           찾아드려요
         </h1>

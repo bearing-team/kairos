@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { CONTAINER, PRESS, SECTIONS } from "./ui";
+import { Brand, CONTAINER, PRESS, SECTIONS } from "./ui";
 
 const LINKS = [
   { href: `#${SECTIONS.how}`, label: "동작 방식" },
@@ -12,10 +12,7 @@ export function LandingNav() {
   return (
     <header className="absolute inset-x-0 top-0 z-10">
       <div className={`${CONTAINER} flex h-[84px] items-center justify-between gap-10`}>
-        <span className="flex items-center gap-2.5 text-[22px] font-extrabold tracking-[-0.03em] text-landing-ink">
-          <span aria-hidden="true" className="size-[26px] rounded-full border-[5px] border-landing-ink" />
-          Kairos
-        </span>
+        <Brand />
         <nav aria-label="소개 메뉴" className="hidden flex-1 justify-end gap-12 text-[15px] md:flex">
           {LINKS.map((l) => (
             <a key={l.href} href={l.href} className={`rounded-sm text-landing-nav hover:text-landing-point-text ${PRESS}`}>
