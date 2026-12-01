@@ -1,7 +1,7 @@
 /*
- * 소개 페이지(랜딩) 전용 값. .landing 안에서만 쓰고 대시보드 토큰(design/tokens.css)은 건드리지 않는다.
+ * 소개 페이지(랜딩)와 로그인·회원가입 화면 전용 값. .landing 안에서만 쓰고 대시보드 토큰(design/tokens.css)은 건드리지 않는다.
  * Tailwind 이름은 globals.css의 @theme inline에서 잇는다 (예: bg-landing-point)
- * 기준: design/reference/landing-d.html, DESIGN.md 5.9
+ * 기준: design/reference/landing-d.html, DESIGN.md 5.9·5.10
  */
 .landing {
   --landing-point: #6b45f0; /* 주요 버튼 */
@@ -28,6 +28,7 @@
   --landing-badge: #e9e4ff;
   --landing-arrow: #c9c5e6;
   --landing-arrow-head: #a9a4cf;
+  --landing-field: #c9c5e6; /* 입력칸 테두리 */
   --landing-line: rgba(36, 33, 79, 0.08);
   --landing-shadow: 0 14px 30px rgba(43, 39, 104, 0.12);
   --landing-selection: #e4dcff;

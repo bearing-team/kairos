@@ -3,13 +3,15 @@
 import Link from "next/link";
 import { useActionState } from "react";
 import { login, signup, type AuthState } from "@/app/login/actions";
-import { Field, TextInput } from "@/components/form/fields";
 import { submitWith } from "@/components/form/useFormAction";
+import { PRESS } from "@/components/landing/ui";
 import { HOME_PATH } from "@/lib/routes";
-import { buttonClass } from "@/components/ui/Button";
+import { AuthField } from "./AuthField";
+import type { AuthMode } from "./copy";
 
-export function AuthForm({ mode, next }: { mode: "login" | "signup"; next: string }) {
-  const [state, action, pending] = useActionState<AuthState, FormData>(mode === "signup" ? signup : login, null);
+export function AuthForm({ mode, next }: { mode: AuthMode; next: string }) {
+  const isSignup = mode === "signup";
+  const [state, action, pending] = useActionState<AuthState, FormData>(isSignup ? signup : login, null);
   const e = state?.errors ?? {};
   const q = next !== HOME_PATH ? `&next=${encodeURIComponent(next)}` : "";
 
@@ -17,48 +19,50 @@ export function AuthForm({ mode, next }: { mode: "login" | "signup"; next: strin
     <form action={action} onSubmit={submitWith(action)} className="flex flex-col gap-5" noValidate>
       <input type="hidden" name="next" value={next} />
       {state?.message ? (
-        <p role="alert" className="m-0 rounded-lg bg-[var(--status-review-bg)] px-4 py-3 text-[13px] leading-[1.6] text-urgent-text">
+        <p role="alert" className="m-0 rounded-[14px] bg-[var(--status-review-bg)] px-4 py-3 text-[14px] leading-[1.6] text-urgent-text">
           {state.message}
         </p>
       ) : null}
 
-      {mode === "signup" ? (
-        <Field label="이름" name="name" error={e.name}>
-          <TextInput name="name" autoComplete="name" required invalid={!!e.name} />
-        </Field>
-      ) : null}
-      <Field label="이메일" name="email" error={e.email}>
-        <TextInput name="email" type="email" autoComplete="email" required invalid={!!e.email} />
-      </Field>
-      <Field label="비밀번호" name="password" help={mode === "signup" ? "8자 이상" : undefined} error={e.password}>
-        <TextInput name="password" type="password" autoComplete={mode === "signup" ? "new-password" : "current-password"} required invalid={!!e.password} />
-      </Field>
-      {mode === "signup" ? (
-        <Field label="소속 회사" name="company" help="회사 프로필에 등록된 이름 (예: 베어링(주)). (주)·띄어쓰기는 달라도 괜찮아요" error={e.company}>
-          <TextInput name="company" autoComplete="organization" required invalid={!!e.company} />
-        </Field>
+      {isSignup ? <AuthField label="이름" name="name" autoComplete="name" required error={e.name} /> : null}
+      <AuthField label="이메일" name="email" type="email" autoComplete="email" required error={e.email} />
+      <AuthField
+        label="비밀번호"
+        name="password"
+        type="password"
+        autoComplete={isSignup ? "new-password" : "current-password"}
+        required
+        help={isSignup ? "8자 이상" : undefined}
+        error={e.password}
+      />
+      {isSignup ? (
+        <AuthField
+          label="소속 회사"
+          name="company"
+          autoComplete="organization"
+          required
+          placeholder="예: 베어링(주)"
+          help="회사 프로필에 등록된 이름을 넣어 주세요. (주)나 띄어쓰기는 달라도 괜찮아요"
+          error={e.company}
+        />
       ) : null}
 
-      <button type="submit" disabled={pending} className={buttonClass("primary", "lg", "w-full")}>
-        {pending ? (mode === "signup" ? "가입하는 중" : "로그인하는 중") : mode === "signup" ? "가입하고 시작하기" : "로그인"}
+      <button
+        type="submit"
+        disabled={pending}
+        className={`mt-1 flex h-[52px] w-full items-center justify-center rounded-full border-0 bg-landing-point px-6 text-[16px] font-semibold text-white hover:bg-landing-point-hover disabled:cursor-not-allowed disabled:opacity-60 disabled:active:scale-100 ${PRESS}`}
+      >
+        {pending ? (isSignup ? "가입하는 중" : "로그인하는 중") : isSignup ? "가입하고 시작하기" : "로그인"}
       </button>
 
-      <p className="m-0 text-center text-[13px] text-ink-3">
-        {mode === "signup" ? (
-          <>
-            이미 계정이 있나요?{" "}
-            <Link href={`/login?mode=login${q}`} className="font-semibold text-accent">
-              로그인
-            </Link>
-          </>
-        ) : (
-          <>
-            처음이신가요?{" "}
-            <Link href={`/login?mode=signup${q}`} className="font-semibold text-accent">
-              회원가입
-            </Link>
-          </>
-        )}
+      <p className="m-0 flex items-center justify-center gap-1 text-[14px] text-landing-sub">
+        {isSignup ? "이미 계정이 있나요?" : "처음이신가요?"}
+        <Link
+          href={`/login?mode=${isSignup ? "login" : "signup"}${q}`}
+          className={`flex min-h-11 items-center rounded-sm px-1 font-semibold text-landing-point-text hover:text-landing-ink ${PRESS}`}
+        >
+          {isSignup ? "로그인" : "회원가입"}
+        </Link>
       </p>
     </form>
   );

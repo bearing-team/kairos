@@ -9,6 +9,33 @@ export const PRESS = "transition-[color,background-color,scale] duration-[120ms]
 
 export const SECTIONS = { how: "how", features: "features", contact: "contact" } as const;
 
+/** 로고. 소개 페이지와 로그인·회원가입 화면이 같이 쓴다 */
+export function Brand() {
+  return (
+    <span className="flex items-center gap-2.5 text-[22px] font-extrabold tracking-[-0.03em] text-landing-ink">
+      <span aria-hidden="true" className="size-[26px] rounded-full border-[5px] border-landing-ink" />
+      Kairos
+    </span>
+  );
+}
+
+/** 큰 제목에서 한 군데만 강조 (굵게 + 손으로 그은 듯한 밑줄). 밑줄 크기와 위치는 line으로 정한다 */
+export function Underlined({ line, children }: { line: string; children: React.ReactNode }) {
+  return (
+    <span className="relative inline-block font-bold text-landing-ink">
+      {children}
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 200 16"
+        preserveAspectRatio="none"
+        className={`absolute left-0 w-full text-landing-point-line ${line}`}
+      >
+        <path d="M2 11 C 55 3, 120 3, 198 9" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
+      </svg>
+    </span>
+  );
+}
+
 export function StartButton({ className = "" }: { className?: string }) {
   return (
     <Link
