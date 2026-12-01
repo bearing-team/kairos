@@ -7,10 +7,10 @@ import { VerdictDialog, type VerdictMode } from "./VerdictDialog";
 const pill = "inline-flex h-10 items-center gap-1.5 rounded-full px-4 text-[14px] font-semibold whitespace-nowrap transition-colors duration-[120ms]";
 
 /** 답하지 않은 리뷰어에게만 보이는 아래쪽 바 (공고 상세의 TriageBar와 같은 자리·모양) */
-export function ReviewBar({ requestId, round, due, seen, comments }: { requestId: string; round: number; due: string | null; seen: string; comments: number }) {
+export function ReviewBar({ requestId, round, due, seen, comments, changed }: { requestId: string; round: number; due: string | null; seen: string; comments: number; changed: number | null }) {
   const [mode, setMode] = useState<VerdictMode | null>(null);
   const [note, setNote] = useState("");
-  const info = [`${round}차 리뷰`, due, comments ? `내 코멘트 ${comments}개` : ""].filter(Boolean).join(" · ");
+  const info = [`${round}차 리뷰`, due, changed === null ? "" : changed ? `바뀐 곳 ${changed}` : "바뀐 곳 없음", comments ? `내 코멘트 ${comments}개` : ""].filter(Boolean).join(" · ");
   return (
     <>
       <div className="pointer-events-none sticky bottom-20 z-30 flex justify-center md:bottom-6">

@@ -209,7 +209,7 @@ export async function submitVerdict(me: CurrentUser, requestId: string, input: {
     const sections = await tx.draftSection.findMany({ where: { draftId: round.draftId }, orderBy: { order: "asc" }, select: { id: true, content: true } });
     if (contentHash(sections) !== input.seen) refuse("그 사이 내용이 바뀌었어요. 창을 닫고 바뀐 내용을 확인한 뒤 다시 보내 주세요");
     if (input.verdict === "changes" && !input.summary) {
-      const mine = await tx.reviewComment.count({ where: { authorId: me.id, resolvedAt: null, createdAt: { gte: round.createdAt }, section: { draftId: round.draftId } } });
+      const mine = await tx.reviewComment.count({ where: { authorId: me.id, parentId: null, resolvedAt: null, createdAt: { gte: round.createdAt }, section: { draftId: round.draftId } } });
       if (!mine) refuse("무엇을 고치면 되는지 총평이나 코멘트를 남겨 주세요");
     }
     await tx.workRequest.update({

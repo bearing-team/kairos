@@ -1,5 +1,6 @@
 // 구성원 요청 표기와 규칙 (화면·Slack·서버 공통, 순수)
 import { kstDateString, kstDayStart } from "./kst";
+import { daysUntil } from "./tracking";
 
 export type RequestKind = "write" | "supplement" | "review" | "other";
 export type RequestStatus = "open" | "done" | "declined" | "canceled";
@@ -81,6 +82,11 @@ export function parseDue(due: string | null, now: Date): { ok: true; at: Date | 
 
 /** 기한이 지났거나 가까운 순서. 기한이 없으면 뒤로 */
 export const byDue = (a: { dueAt: Date | null }, b: { dueAt: Date | null }) => (a.dueAt?.getTime() ?? Infinity) - (b.dueAt?.getTime() ?? Infinity) || 0;
+
+/** 기한 알림을 보내는 날: 하루 전 · 당일 · 하루 지남 (KST). 그 밖의 날은 null */
+export function dueReminder(dueAt: Date, now: Date): string | null {
+  return { 1: "내일까지", 0: "오늘까지", [-1]: "하루 지남" }[daysUntil(dueAt, now)] ?? null;
+}
 
 /** 요청이 가리키는 초안 위치 (섹션이 이전 버전이면 그 버전으로) */
 export function requestHref(applicationId: string, section: { order: number; draft: { version: number } } | null) {

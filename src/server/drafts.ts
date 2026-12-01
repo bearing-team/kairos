@@ -35,9 +35,15 @@ export async function getDraftPage(applicationId: string, companyId: string, ver
           sections: {
             orderBy: { order: "asc" },
             include: {
+              // 첫 코멘트와 그 답글. 수를 셀 때 답글은 세지 않는다
               comments: {
+                where: { parentId: null },
                 orderBy: { createdAt: "asc" },
-                include: { author: { select: { id: true, name: true, email: true } }, resolvedBy: { select: { name: true, email: true } } },
+                include: {
+                  author: { select: { id: true, name: true, email: true } },
+                  resolvedBy: { select: { name: true, email: true } },
+                  replies: { orderBy: { createdAt: "asc" }, include: { author: { select: { id: true, name: true, email: true } } } },
+                },
               },
             },
           },

@@ -8,6 +8,7 @@ export const QUEUES = {
   notifyDigest: "notify-digest",
   notifyDeadline: "notify-deadline",
   notifyTracking: "notify-tracking",
+  notifyDue: "notify-due",
   // 웹이 맡긴 응답 뒤 작업 (BACKGROUND_JOBS=queue일 때, jobs/background.ts)
   background: "background",
 } as const;
@@ -21,6 +22,7 @@ export const SCHEDULES: { queue: string; cron: string }[] = [
   { queue: QUEUES.notifyDigest, cron: "0 9 * * 1" }, // 월요일 09:00 주간 다이제스트 (PRD F6.1)
   { queue: QUEUES.notifyDeadline, cron: "5 9 * * *" }, // 매일 09:05 마감 알림 D-7/D-3/D-1 (PRD F6.2)
   { queue: QUEUES.notifyTracking, cron: "6 9 * * *" }, // 매일 09:06 제출한 지원의 일정·결과 발표 (PRD F8.6). 마감 알림이 실패해도 따로 보낸다
+  { queue: QUEUES.notifyDue, cron: "5 9 * * *" }, // 매일 09:05 요청·리뷰 기한 (하루 전·당일·하루 지남, 사람마다 하루 한 번)
 ];
 
 export const TZ = "Asia/Seoul";

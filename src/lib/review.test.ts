@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { changedSince, defaultReviewDue, draftCounts, parseSeen, phaseLine, reviewPhase, submitFactsText, submitNeedsReason, type RoundLike, type SubmitFacts } from "./review";
+import { changedSince, changedSinceAny, defaultReviewDue, draftCounts, parseSeen, phaseLine, reviewPhase, submitFactsText, submitNeedsReason, type RoundLike, type SubmitFacts } from "./review";
 
 const open = { status: "open", verdict: null };
 const ok = { status: "done", verdict: "approved" as const };
@@ -52,9 +52,26 @@ describe("본 내용과 비교", () => {
       { id: "c", title: "C", content: "" },
     ];
     expect(changedSince(seen, now)).toEqual([
-      { id: "b", title: "B" },
-      { id: "c", title: "C" },
+      { id: "b", title: "B", before: "2" },
+      { id: "c", title: "C", before: "" },
     ]);
+  });
+  it("여러 사람이 봤으면 합치고, 같은 곳은 먼저 본 내용과 비교한다 (섹션 순서대로)", () => {
+    const seen = (a: string, b: string) => [
+      { sectionId: "a", content: a },
+      { sectionId: "b", content: b },
+    ];
+    const now = [
+      { id: "a", title: "A", content: "3" },
+      { id: "b", title: "B", content: "y" },
+    ];
+    // a는 둘 다 본 뒤 바뀌었고, b는 먼저 본 사람에게만 바뀌었다
+    expect(changedSinceAny([seen("1", "x"), seen("2", "y")], now)).toEqual([
+      { id: "a", title: "A", before: "1" },
+      { id: "b", title: "B", before: "x" },
+    ]);
+    expect(changedSinceAny([seen("3", "y")], now)).toEqual([]);
+    expect(changedSinceAny([], now)).toEqual([]);
   });
   it("저장된 모양이 다르면 쓰지 않는다", () => {
     expect(parseSeen([{ sectionId: "a", content: "1" }])).toHaveLength(1);

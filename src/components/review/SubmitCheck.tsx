@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { AlertCircle, CircleCheck } from "lucide-react";
 import { loadSubmitCheck, type SubmitCheckData } from "@/app/(app)/applications/review-actions";
 import { moveCard } from "@/app/(app)/applications/actions";
+import { DiffView } from "@/components/draft/DiffView";
 import { Field, TextInput } from "@/components/form/fields";
 import { OpenFormDialog } from "@/components/tracking/FormDialog";
 import { PHASE_LABEL } from "@/lib/review";
@@ -57,10 +58,11 @@ export function SubmitCheck({ data }: { data: SubmitCheckData | null | undefined
     data.checks ? `확인 필요 ${data.checks}곳` : "",
     data.docsMissing ? `준비 안 된 서류 ${data.docsMissing}개` : "",
   ].filter(Boolean);
-  const changed = data.changedTitles;
+  const changed = data.changed;
+  const titles = changed.map((c) => c.title);
   const lines = [
     { ok: !data.needsReason, text: reviewLine(data) },
-    ...(changed.length ? [{ ok: false, text: `승인 뒤 바뀐 곳: ${changed.slice(0, 5).join(", ")}${changed.length > 5 ? ` 외 ${changed.length - 5}곳` : ""}` }] : []),
+    ...(changed.length ? [{ ok: false, text: `승인 뒤 바뀐 곳: ${titles.slice(0, 5).join(", ")}${changed.length > 5 ? ` 외 ${changed.length - 5}곳` : ""}` }] : []),
     { ok: !left.length, text: left.length ? left.join(" · ") : "빈 칸·코멘트·서류에 남은 일이 없어요" },
   ];
   return (
@@ -83,6 +85,19 @@ export function SubmitCheck({ data }: { data: SubmitCheckData | null | undefined
           </li>
         ))}
       </ul>
+      {changed.length ? (
+        <details className="text-[13px]">
+          <summary className="cursor-pointer font-semibold text-accent">바뀐 곳 보기</summary>
+          <div className="mt-3 flex flex-col gap-3">
+            {changed.map((c) => (
+              <div key={c.id} className="flex flex-col gap-1.5 rounded-lg bg-surface p-3">
+                <span className="font-semibold text-ink">{c.title}</span>
+                <DiffView before={c.before} after={c.after} label={`${c.title} 바뀐 내용`} />
+              </div>
+            ))}
+          </div>
+        </details>
+      ) : null}
       {data.needsReason ? (
         <div className="flex flex-col gap-2 border-t border-line pt-3">
           <Field label="승인 없이 제출하는 이유" name="reason" help="지원 기록에 남아요">

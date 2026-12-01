@@ -9,7 +9,7 @@ import { ExclusionRules } from "@/components/company/ExclusionRules";
 import { prisma } from "@/server/db";
 import { getCompany } from "@/server/company";
 import { requireUser } from "@/server/session";
-import { buildDeadlineAlerts, buildDigest, buildTrackingAlerts, recentNotifications } from "@/server/notify/run";
+import { buildDeadlineAlerts, buildDigest, buildDueReminders, buildTrackingAlerts, recentNotifications } from "@/server/notify/run";
 import { slackConfigured, webhookUrl } from "@/server/notify/slack";
 import { SendNowButton } from "@/components/company/NotifyPanel";
 import { SlackPreview } from "@/components/company/SlackPreview";
@@ -113,7 +113,7 @@ async function CompanyContent({ searchParams }: { searchParams: Promise<{ tab?: 
 
 async function NotifySettings() {
   const now = new Date();
-  const [digest, deadline, tracking, log] = await Promise.all([buildDigest(now), buildDeadlineAlerts(now), buildTrackingAlerts(now), recentNotifications(10)]);
+  const [digest, deadline, tracking, due, log] = await Promise.all([buildDigest(now), buildDeadlineAlerts(now), buildTrackingAlerts(now), buildDueReminders(now), recentNotifications(10)]);
   const w = webhookUrl();
   const configured = slackConfigured();
   const card = "flex flex-col gap-4 rounded-xl border border-line bg-surface p-6";
@@ -173,6 +173,23 @@ async function NotifySettings() {
           <SlackPreview text={tracking.text} mentions={tracking.mentions} />
         ) : (
           <p className="m-0 rounded-lg bg-surface-subtle p-4 text-[14px] text-ink-3">오늘 보낼 지원 일정 알림이 없어요.</p>
+        )}
+      </section>
+
+      <section aria-labelledby="due" className={card}>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="flex flex-col gap-1">
+            <h2 id="due" className="m-0 text-[17px] font-bold">
+              요청 기한 알림
+            </h2>
+            <p className="m-0 text-[13px] text-ink-3">매일 오전 9시 5분 · 받은 리뷰와 도움 요청의 기한 하루 전·당일·하루 지났을 때 (사람마다 하루 한 번)</p>
+          </div>
+          <SendNowButton kind="due" label="오늘 알림 보내기" variant="soft" disabled={!configured || due.due.length === 0} />
+        </div>
+        {due.due.length ? (
+          <SlackPreview text={due.text} mentions={due.mentions} />
+        ) : (
+          <p className="m-0 rounded-lg bg-surface-subtle p-4 text-[14px] text-ink-3">오늘 보낼 요청 기한 알림이 없어요.</p>
         )}
       </section>
 
