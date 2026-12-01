@@ -1,10 +1,11 @@
 "use client";
 
-import { useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { Upload } from "lucide-react";
 import { beginFileUpload, changeFileRemoved, completeFileUpload, saveDraftCopy, saveFilePlace, type TrackingRef, type TrackingState } from "@/app/(app)/history/actions";
 import { Field } from "@/components/form/fields";
-import { ACCEPT, checkSubmissionFile, FILE_HELP } from "@/lib/submissionFiles";
+import { ACCEPT, checkSubmissionFile, FILE_HELP, fileExt, isImage } from "@/lib/submissionFiles";
+import type { UploadOrigin } from "@/server/tracking/files";
 import { FormDialog } from "./FormDialog";
 
 export type Option = { id: string; label: string };
@@ -28,7 +29,8 @@ function Select({ label, name, empty, options, value = "", error }: { label: str
   );
 }
 
-function PlaceFields({ places, value, errors }: { places: Places; value?: { stepId: string; requiredDocId: string }; errors: Record<string, string> }) {
+function PlaceFields({ origin, places, value, errors }: { origin: UploadOrigin; places: Places; value?: { stepId: string; requiredDocId: string }; errors: Record<string, string> }) {
+  if (origin === "result_notice") return <Select label="어느 결과인가요" name="stepId" empty="최종 결과" options={places.steps} value={value?.stepId} error={errors.stepId} />;
   return (
     <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
       <Select label="언제 냈나요" name="stepId" empty="처음 제출할 때" options={places.steps} value={value?.stepId} error={errors.stepId} />
@@ -45,10 +47,10 @@ async function sha256(file: File): Promise<string> {
 /** 다시 누르면 끝난 파일은 건너뛰고, 올리기만 된 파일은 마무리부터 한다 */
 type Progress = { fileId: string; done: boolean };
 
-async function uploadOne(applicationId: string, file: File, place: { stepId: string; requiredDocId: string }, replacesId: string | null, progress: Map<File, Progress>): Promise<TrackingState> {
+async function uploadOne(applicationId: string, origin: UploadOrigin, file: File, place: { stepId: string; requiredDocId: string }, replacesId: string | null, progress: Map<File, Progress>): Promise<TrackingState> {
   let p = progress.get(file);
   if (!p) {
-    const target = await beginFileUpload(applicationId, { fileName: file.name, size: file.size, sha256: await sha256(file) });
+    const target = await beginFileUpload(applicationId, origin, { fileName: file.name, size: file.size, sha256: await sha256(file) });
     if (!target.ok) return target;
     const res = await fetch(target.url, { method: "PUT", headers: { ...target.headers, "content-type": "application/octet-stream" }, body: file });
     if (!res.ok) return { ok: false, message: "파일을 올리지 못했어요. 잠시 뒤 다시 해 주세요" };
@@ -62,8 +64,45 @@ async function uploadOne(applicationId: string, file: File, place: { stepId: str
   return r;
 }
 
+const fileInputClass =
+  "w-full min-w-0 rounded-md border border-line-strong bg-surface p-2 text-[14px] file:mr-3 file:h-9 file:cursor-pointer file:rounded-full file:border-0 file:bg-accent-soft file:px-4 file:text-[13px] file:font-semibold file:text-accent";
+
+/** 파일 고르기. paste면 창이 열려 있는 동안 붙여 넣은 화면 캡처도 고른 파일에 더한다 */
+function FileInput({ multiple, paste }: { multiple: boolean; paste: boolean }) {
+  const ref = useRef<HTMLInputElement>(null);
+  const [names, setNames] = useState<string[]>([]);
+  useEffect(() => {
+    if (!paste) return;
+    const onPaste = (e: ClipboardEvent) => {
+      const input = ref.current;
+      const pasted = [...(e.clipboardData?.files ?? [])].filter((f) => isImage(f.name));
+      if (!input || !pasted.length) return;
+      e.preventDefault();
+      const all = new DataTransfer();
+      for (const f of input.files ?? []) all.items.add(f);
+      // 캡처한 화면은 이름이 모두 image.png라서 구분되게 바꾼다
+      for (const f of pasted) all.items.add(/^image\.\w+$/.test(f.name) ? new File([f], `결과 안내 캡처 ${all.items.length + 1}.${fileExt(f.name)}`, { type: f.type }) : f);
+      input.files = all.files;
+      setNames([...all.files].map((f) => f.name));
+    };
+    document.addEventListener("paste", onPaste);
+    return () => document.removeEventListener("paste", onPaste);
+  }, [paste]);
+  return (
+    <>
+      <input ref={ref} id="files" name="files" type="file" required multiple={multiple} accept={ACCEPT} onChange={(e) => setNames([...(e.target.files ?? [])].map((f) => f.name))} className={fileInputClass} />
+      {paste ? (
+        <p role="status" className="m-0 text-[13px] leading-[1.6] break-all text-ink-2 empty:hidden">
+          {names.join(", ")}
+        </p>
+      ) : null}
+    </>
+  );
+}
+
 /** replaces가 있으면 그 파일을 다시 낸 파일로 바꾼다 (한 개만, 단계·서류는 이어받음) */
-export function UploadDialog({ applicationId, places, replaces, className }: { applicationId: string; places: Places; replaces?: { id: string; fileName: string }; className?: string }) {
+export function UploadDialog({ applicationId, origin = "submitted", places, replaces, className }: { applicationId: string; origin?: UploadOrigin; places: Places; replaces?: { id: string; fileName: string }; className?: string }) {
+  const notice = origin === "result_notice";
   const progress = useRef(new Map<File, Progress>());
   const [step, setStep] = useState("");
 
@@ -81,7 +120,7 @@ export function UploadDialog({ applicationId, places, replaces, className }: { a
         setStep(`${files.length}개 중 ${i + 1}번째 파일을 올리고 있어요`);
         let r: TrackingState;
         try {
-          r = await uploadOne(applicationId, f, place, replaces?.id ?? null, progress.current);
+          r = await uploadOne(applicationId, origin, f, place, replaces?.id ?? null, progress.current);
         } catch {
           r = { ok: false, message: "연결이 끊겨 올리지 못했어요. 다시 눌러 주세요" };
         }
@@ -105,31 +144,23 @@ export function UploadDialog({ applicationId, places, replaces, className }: { a
         ) : (
           <>
             <Upload size={14} strokeWidth={2.2} aria-hidden="true" />
-            파일 올리기
+            {notice ? "안내문 올리기" : "파일 올리기"}
           </>
         )
       }
       triggerLabel={replaces ? `${replaces.fileName}: 다시 낸 파일 올리기` : undefined}
       triggerClass={className ?? smallButton}
-      title={replaces ? "다시 낸 파일 올리기" : "제출한 파일 올리기"}
-      description={replaces ? `${replaces.fileName}은(는) 이전 파일로 남아요.` : "실제로 낸 파일을 올려 주세요."}
+      title={notice ? "결과 안내문 올리기" : replaces ? "다시 낸 파일 올리기" : "제출한 파일 올리기"}
+      description={replaces ? `${replaces.fileName}은(는) 이전 파일로 남아요.` : notice ? "기관에서 받은 선정·탈락 안내를 남겨요. 지원 상태는 바뀌지 않아요." : "실제로 낸 파일을 올려 주세요."}
       action={upload}
       submitLabel="올리기"
     >
       {(errors) => (
         <>
-          <Field label="파일" name="files" help={FILE_HELP}>
-            <input
-              id="files"
-              name="files"
-              type="file"
-              required
-              multiple={!replaces}
-              accept={ACCEPT}
-              className="w-full min-w-0 rounded-md border border-line-strong bg-surface p-2 text-[14px] file:mr-3 file:h-9 file:cursor-pointer file:rounded-full file:border-0 file:bg-accent-soft file:px-4 file:text-[13px] file:font-semibold file:text-accent"
-            />
+          <Field label="파일" name="files" help={notice ? `${FILE_HELP}. 캡처한 화면은 여기에 바로 붙여 넣어도 돼요 (⌘V, Ctrl+V)` : FILE_HELP}>
+            <FileInput multiple={!replaces} paste={notice} />
           </Field>
-          {replaces ? null : <PlaceFields places={places} errors={errors} />}
+          {replaces ? null : <PlaceFields origin={origin} places={places} errors={errors} />}
           <p className="m-0 rounded-md bg-surface-subtle px-4 py-3 text-[13px] leading-[1.6] text-ink-2">신분증이나 주민등록번호가 든 파일은 올리지 마세요. 올린 파일은 목록에서 빼도 저장소에 남아요.</p>
           <p role="status" className="m-0 text-[13px] text-ink-2 empty:hidden">
             {step}
@@ -140,7 +171,7 @@ export function UploadDialog({ applicationId, places, replaces, className }: { a
   );
 }
 
-export function FilePlaceDialog({ target, file, places }: { target: TrackingRef; file: { id: string; fileName: string; stepId: string; requiredDocId: string }; places: Places }) {
+export function FilePlaceDialog({ target, origin = "submitted", file, places }: { target: TrackingRef; origin?: UploadOrigin; file: { id: string; fileName: string; stepId: string; requiredDocId: string }; places: Places }) {
   return (
     <FormDialog
       trigger="고치기"
@@ -151,7 +182,7 @@ export function FilePlaceDialog({ target, file, places }: { target: TrackingRef;
       action={saveFilePlace.bind(null, target, file.id)}
       submitLabel="저장하기"
     >
-      {(errors) => <PlaceFields places={places} value={file} errors={errors} />}
+      {(errors) => <PlaceFields origin={origin} places={places} value={file} errors={errors} />}
     </FormDialog>
   );
 }

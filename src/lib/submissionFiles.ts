@@ -1,11 +1,16 @@
 // 제출 파일: 올릴 수 있는 형식·크기, 이전 파일 묶기 (화면·서버 공통, 순수)
 
-export const SUBMISSION_EXTS = ["pdf", "hwp", "hwpx", "doc", "docx", "ppt", "pptx", "xls", "xlsx", "zip", "jpg", "jpeg", "png"] as const;
+export const SUBMISSION_EXTS = ["pdf", "hwp", "hwpx", "doc", "docx", "ppt", "pptx", "xls", "xlsx", "zip", "jpg", "jpeg", "png", "webp"] as const;
 export const MAX_SUBMISSION_BYTES = 50 * 1024 * 1024;
 export const ACCEPT = SUBMISSION_EXTS.map((e) => `.${e}`).join(",");
 export const FILE_HELP = "PDF, HWP, 워드, 파워포인트, 엑셀, ZIP, 이미지 · 파일마다 50MB까지";
 
 export const fileExt = (name: string) => (/\.([^.]+)$/.exec(name.trim())?.[1] ?? "").toLowerCase();
+
+/** 브라우저에서 바로 열어도 되는 형식. 스크립트가 들어갈 수 있는 HTML·SVG는 넣지 않는다 */
+const VIEW_TYPES: Record<string, string> = { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", pdf: "application/pdf" };
+export const viewType = (name: string): string | null => VIEW_TYPES[fileExt(name)] ?? null;
+export const isImage = (name: string) => viewType(name)?.startsWith("image/") ?? false;
 
 /** 올릴 수 없으면 이유 */
 export function checkSubmissionFile(name: string, size: number): string | null {

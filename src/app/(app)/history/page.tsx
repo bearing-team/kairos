@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import Link from "next/link";
-import { Plus } from "lucide-react";
+import { Files, Plus } from "lucide-react";
 import { PageHeader, PageHeaderSkeleton } from "@/components/layout/PageHeader";
 import { memberName } from "@/components/tracking/SubmissionFields";
 import { DueRow, TrackingRow } from "@/components/tracking/TrackingRow";
@@ -71,10 +71,16 @@ async function History({ searchParams }: { searchParams: SP }) {
         eyebrow="지원 현황"
         title={headline(all, due)}
         actions={
-          <Link href="/history/new" className={buttonClass("primary", "md", "w-full md:w-auto")}>
-            <Plus size={16} strokeWidth={2.2} aria-hidden="true" />
-            제출한 지원 추가
-          </Link>
+          <div className="flex w-full flex-col gap-2 md:w-auto md:flex-row">
+            <Link href="/history/notices" className={buttonClass("soft", "md", "w-full md:w-auto")}>
+              <Files size={16} strokeWidth={2.2} aria-hidden="true" />
+              결과 안내문 모아 보기
+            </Link>
+            <Link href="/history/new" className={buttonClass("primary", "md", "w-full md:w-auto")}>
+              <Plus size={16} strokeWidth={2.2} aria-hidden="true" />
+              제출한 지원 추가
+            </Link>
+          </div>
         }
       />
 

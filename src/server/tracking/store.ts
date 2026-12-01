@@ -38,6 +38,8 @@ export type TrackingTab = (typeof TRACKING_TABS)[number];
 const TAB_STATUSES: Record<TrackingTab, ApplicationStatus[]> = { waiting: ["submitted"], pass: ["result_pass"], fail: ["result_fail"], all: TRACKED };
 
 const stepOrder = [{ order: "asc" }, { createdAt: "asc" }] satisfies Prisma.ApplicationStepOrderByWithRelationInput[];
+/** 목록에 있는 결과 안내문 */
+const liveNotice = { origin: "result_notice", uploadedAt: { not: null }, removedAt: null } satisfies Prisma.SubmissionFileWhereInput;
 const listSelect = {
   id: true,
   status: true,
@@ -47,6 +49,7 @@ const listSelect = {
   announcement: { select: { title: true, organization: true, executingOrg: true } },
   steps: { orderBy: stepOrder },
   files: { where: { origin: "submitted", uploadedAt: { not: null } }, select: { id: true, replacesId: true, removedAt: true } },
+  _count: { select: { files: { where: liveNotice } } },
 } satisfies Prisma.ApplicationSelect;
 
 /** 회사의 제출한 지원 전부. "챙길 일정"은 탭·검색과 상관없이 전체에서, rows는 탭·검색 결과 */
@@ -56,7 +59,7 @@ export async function listTracking(me: CurrentUser, tab: TrackingTab, q: string,
     orderBy: [{ submittedAt: { sort: "desc", nulls: "last" } }, { createdAt: "desc" }],
     select: listSelect,
   });
-  const all = apps.map((a) => ({ ...a, schedule: scheduleItems(a, now), fileCount: groupFiles(a.files).current.length }));
+  const all = apps.map((a) => ({ ...a, schedule: scheduleItems(a, now), fileCount: groupFiles(a.files).current.length, noticeCount: a._count.files }));
   const needle = q.trim().toLowerCase();
   const found = needle ? all.filter((a) => [a.announcement.title, a.announcement.organization, a.announcement.executingOrg].some((v) => v?.toLowerCase().includes(needle))) : all;
   const inTab = (t: TrackingTab) => found.filter((a) => TAB_STATUSES[t].includes(a.status));
@@ -70,6 +73,21 @@ export async function listTracking(me: CurrentUser, tab: TrackingTab, q: string,
   return { all, rows, counts: Object.fromEntries(TRACKING_TABS.map((t) => [t, inTab(t).length])) as Record<TrackingTab, number> };
 }
 export type TrackingRowData = Awaited<ReturnType<typeof listTracking>>["rows"][number];
+
+/** 모든 지원의 결과 안내문, 최근에 올린 것부터 */
+export function listNotices(me: CurrentUser) {
+  return prisma.submissionFile.findMany({
+    where: { ...liveNotice, application: { companyId: me.companyId, status: { in: TRACKED } } },
+    orderBy: [{ uploadedAt: "desc" }, { createdAt: "desc" }],
+    select: {
+      id: true,
+      fileName: true,
+      uploadedAt: true,
+      step: { select: { label: true, state: true } },
+      application: { select: { id: true, status: true, announcement: { select: { title: true, organization: true, executingOrg: true } } } },
+    },
+  });
+}
 
 export function getTracking(me: CurrentUser, id: string) {
   return prisma.application.findFirst({
@@ -327,8 +345,8 @@ export function moveStep(me: CurrentUser, id: string, version: number, stepId: s
 export function deleteStep(me: CurrentUser, id: string, version: number, stepId: string): Promise<TrackingResult> {
   return edit(me, id, version, async (tx, app) => {
     const step = app.steps.find((s) => s.id === stepId) ?? refuse("단계를 찾지 못했어요");
-    // 단계를 지우면 파일이 "처음 제출" 때 낸 것처럼 보이게 된다
-    if (await tx.submissionFile.count({ where: { stepId, uploadedAt: { not: null }, removedAt: null } })) refuse("이 단계에 낸 파일이 있어요. 파일을 다른 단계로 옮기거나 목록에서 뺀 뒤 지워 주세요");
+    // 단계를 지우면 파일이 "처음 제출"이나 "최종 결과"의 것처럼 보이게 된다
+    if (await tx.submissionFile.count({ where: { stepId, uploadedAt: { not: null }, removedAt: null } })) refuse("이 단계에 보관한 파일이 있어요. 파일을 다른 단계로 옮기거나 목록에서 뺀 뒤 지워 주세요");
     await tx.applicationStep.delete({ where: { id: stepId } });
     return `단계 삭제: ${step.label}`;
   });

@@ -46,9 +46,9 @@ describe("제출 파일 저장소", () => {
     expect([...u.searchParams.keys()].map((k) => k.toLowerCase())).not.toContain("x-amz-checksum-crc32");
     expect(up.headers["x-amz-checksum-sha256"]).toBe(Buffer.from(sha256, "hex").toString("base64"));
 
-    const down = new URL(await submissionDownloadUrl(key, "attachment; filename*=UTF-8''a.pdf"));
+    const down = new URL(await submissionDownloadUrl(key, "attachment; filename*=UTF-8''a.pdf", "application/pdf"));
     expect(down.searchParams.get("response-content-disposition")).toContain("attachment");
-    expect(down.searchParams.get("response-content-type")).toBe("application/octet-stream");
+    expect(down.searchParams.get("response-content-type")).toBe("application/pdf");
     expect(down.searchParams.get("X-Amz-Expires")).toBe("60");
   });
 });

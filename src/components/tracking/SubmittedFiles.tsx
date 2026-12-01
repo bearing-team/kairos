@@ -9,7 +9,7 @@ import { memberName } from "./SubmissionFields";
 
 type F = TrackingDetail["files"][number];
 
-function FileLine({ f, now, extra, children }: { f: F; now: Date; extra?: string | null; children?: ReactNode }) {
+export function FileLine({ f, now, extra, children }: { f: F; now: Date; extra?: string | null; children?: ReactNode }) {
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
       <FileText size={18} strokeWidth={2} aria-hidden="true" className="flex-none text-ink-3" />
@@ -26,12 +26,12 @@ function FileLine({ f, now, extra, children }: { f: F; now: Date; extra?: string
   );
 }
 
-const summary = "w-fit cursor-pointer text-[13px] font-semibold text-ink-2";
+export const summary = "w-fit cursor-pointer text-[13px] font-semibold text-ink-2";
 const block = "flex flex-col gap-4 border-b border-line px-6 py-5 last:border-b-0";
 
 /** 제출한 서류: 낼 때마다의 파일(이전 파일 포함) → 체크리스트 → 초안 사본 → 뺀 파일 */
 export function SubmittedFiles({ app, target, now }: { app: TrackingDetail; target: TrackingRef; now: Date }) {
-  const { current, removed } = groupFiles(app.files);
+  const { current, removed } = groupFiles(app.files.filter((f) => f.origin !== "result_notice"));
   const submitted = current.filter((c) => c.file.origin === "submitted");
   const copies = current.filter((c) => c.file.origin === "draft_copy");
   const docName = new Map(app.requiredDocs.map((d) => [d.id, d.name]));

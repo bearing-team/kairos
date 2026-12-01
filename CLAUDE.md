@@ -144,6 +144,7 @@ pnpm forms:measure    # fixtures/forms/ 양식 샘플 파싱 측정 (샘플은 �
 - 저장은 `src/server/tracking/store.ts`에서만. 고칠 때는 `trackingVersion`을 확인한다(메모는 제외). 제출한 뒤에는 `excluded`가 아니라 `withdrawn`
 - `submittedAt`은 제출을 기록할 때와 사람이 제출 정보를 고칠 때만 바꾼다
 - 제출 파일 `SubmissionFile`은 `src/server/tracking/files.ts`에서만(올릴 자리 → 브라우저가 올림 → 크기·해시 확인). S3는 서명 주소로 브라우저와 직접 주고받고(Amplify 응답 5.72MB 제한, 버킷 CORS 필요), 로컬은 `/api/submission-files/[id]`. **화면에 보이거나 세는 조회에는 `uploadedAt`이 있는 것만** 쓴다. 저장된 파일은 지우지 않고 LLM에 보내지 않는다. 형식·크기·이전 파일 묶기는 `src/lib/submissionFiles.ts`
+- 결과 안내문(기관에서 받은 선정·탈락 안내)은 `SubmissionFile.origin=result_notice`. 올리기·빼기는 제출 파일과 같은 함수를 쓰지만 **제출본·제출 서류·파일 수에 넣지 않는다**(`stepId`가 없으면 최종 결과). 올려도 상태는 바뀌지 않는다. 상세는 `ResultNotices`, 모아 보기는 `/history/notices`(`listNotices()`). `?view=1`은 `viewType()`의 이미지·PDF만 브라우저에서 바로 연다(HTML·SVG는 넣지 않는다)
 - 이미 낸 지원 등록은 `transition()`을 거치지 않는 유일한 예외(`checkRecordSubmission` → `setStatus`)로, 초안·점수를 만들지 않는다. 없는 공고는 `Announcement.recordOnly=true`로 만든다. **공고를 조회하거나 세는 코드를 새로 쓰면 `recordOnly: false`를 넣는다**
 - 안내문에서 일정 찾기: `src/server/tracking/notice.ts`(`schedule-extract.v1`). LLM은 안내문의 글자를 옮기기만 하고, 날짜는 `src/lib/noticeDates.ts`만 정한다(안내문에 없거나 하나로 정할 수 없으면 비움). 안내문과 후보는 저장하지 않고, 사람이 단계 창에서 확인한 값만 저장한다. `notice.ts`는 tsx에서도 쓰므로 `server-only`를 붙이지 않는다
 - 회고(`lessonNote`)는 아직 초안에 넣지 않는다(이유와 다시 볼 조건은 `docs/APPLICATION-TRACKING.md` 8절)
