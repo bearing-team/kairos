@@ -12,10 +12,11 @@ import { normalizeUrl } from "@/server/sources/fetchPage";
 import { parseKstDate } from "@/server/sources/dates";
 import { upsertAnnouncements } from "@/server/sources/upsert";
 import { prisma } from "@/server/db";
+import { retryFailedScores } from "@/server/announcements";
 
 // ── URL로 추가 ─────────────────────────────
 
-export type ExtractState = { ok: true; result: ExtractResult } | { ok: false; message: string } | null;
+export type ExtractState = { ok: true; result: ExtractResult } | { ok: false; message: string; existingId?: string } | null;
 
 export async function extractUrl(_prev: ExtractState, fd: FormData): Promise<ExtractState> {
   await requireUser();
@@ -26,8 +27,8 @@ export async function extractUrl(_prev: ExtractState, fd: FormData): Promise<Ext
   } catch {
     return { ok: false, message: "올바른 주소를 넣어 주세요 (https://로 시작)" };
   }
-  const existing = await prisma.announcement.findFirst({ where: { OR: [{ url }, { source: "manual", externalId: url }] }, select: { title: true } });
-  if (existing) return { ok: false, message: `이미 있는 공고예요: ${existing.title}` };
+  const existing = await prisma.announcement.findFirst({ where: { OR: [{ url }, { source: "manual", externalId: url }] }, select: { id: true, title: true, duplicateOfId: true } });
+  if (existing) return { ok: false, message: `이미 있는 공고예요: ${existing.title}`, existingId: existing.duplicateOfId ?? existing.id };
   try {
     return { ok: true, result: await extractFromUrl(url) };
   } catch (e) {
@@ -124,4 +125,17 @@ export async function saveManualAnnouncement(_prev: SaveState, fd: FormData): Pr
   }
   revalidatePath("/", "layout");
   redirect(newId ? `/announcements/${newId}` : "/announcements?source=manual");
+}
+
+// ── 점수 실패 다시 매기기 ─────────────────────────────
+
+export type RetryState = { ok: boolean; message: string } | null;
+
+export async function retryScores(_prev: RetryState): Promise<RetryState> {
+  const user = await requireUser();
+  if (!llmConfigured()) return { ok: false, message: "ANTHROPIC_API_KEY가 없어 점수를 매길 수 없어요" };
+  const n = await retryFailedScores(user.companyId);
+  if (n) await runInBackground({ kind: "score-pending" });
+  revalidatePath("/announcements");
+  return { ok: true, message: n ? `${n}건을 다시 매기고 있어요. 잠시 뒤 새로 고쳐 주세요` : "다시 매길 공고가 없어요" };
 }
