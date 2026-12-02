@@ -2,8 +2,9 @@ import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { getLlm, MODELS } from "@/server/llm";
 import { SCORE_PROMPT_VERSION, ScoreSchema, scoreSystem, scoreUserMessage, type ScoreAnnouncement, type ScoreCompany, type ScoreHistory, type ScoreItemCard, type ScoreOutput } from "@/server/prompts/score.v1";
+import type { BlockFact } from "@/server/prompts/company-block";
 
-export type ScoreContext = { company: ScoreCompany; cards: (ScoreItemCard & { id: string })[]; history: ScoreHistory[]; now: Date };
+export type ScoreContext = { company: ScoreCompany; cards: (ScoreItemCard & { id: string })[]; history: ScoreHistory[]; facts?: BlockFact[]; now: Date };
 export type ScoreResult =
   | { ok: true; output: ScoreOutput; suggestedItemCardId: string | null; model: string; promptVersion: string }
   | { ok: false; error: string };
@@ -13,7 +14,7 @@ const clean = (xs: string[], max: number) => xs.map((s) => s.trim()).filter(Bool
 /** LLM 1회 호출. 스키마 검증 실패면 1번만 다시 시도 (ARCHITECTURE.md 11절) */
 export async function scoreAnnouncement(ctx: ScoreContext, a: ScoreAnnouncement, filterNotes: string[]): Promise<ScoreResult> {
   const model = MODELS.score();
-  const system = scoreSystem(ctx.company, ctx.cards, ctx.history, ctx.now);
+  const system = scoreSystem(ctx.company, ctx.cards, ctx.history, ctx.now, ctx.facts);
   const user = scoreUserMessage(a, filterNotes, ctx.now);
 
   for (let attempt = 1; attempt <= 2; attempt++) {

@@ -7,7 +7,7 @@ import { buttonClass } from "@/components/ui/Button";
 import { CompanyForm } from "@/components/company/CompanyForm";
 import { ExclusionRules } from "@/components/company/ExclusionRules";
 import { prisma } from "@/server/db";
-import { getCompany } from "@/server/company";
+import { companyOf } from "@/server/company";
 import { requireUser } from "@/server/session";
 import { buildDeadlineAlerts, buildDigest, buildDueReminders, buildTrackingAlerts, recentNotifications } from "@/server/notify/run";
 import { slackConfigured, webhookUrl } from "@/server/notify/slack";
@@ -21,11 +21,15 @@ import { companyMembers } from "@/server/requests";
 import { logout } from "@/app/login/actions";
 import { Avatar } from "@/components/ui/Avatar";
 import { MyProfileForm } from "@/components/company/MyProfileForm";
+import { CompanyFacts } from "@/components/company/CompanyFacts";
+import { ProfileCompleteness } from "@/components/company/ProfileCompleteness";
+import { profileCompleteness } from "@/lib/companyProfile";
 
-type Tab = "basic" | "items" | "rules" | "members" | "notify" | "keys";
+type Tab = "basic" | "items" | "facts" | "rules" | "members" | "notify" | "keys";
 const TABS: { key: Tab; label: string }[] = [
   { key: "basic", label: "기본 정보" },
   { key: "items", label: "아이템 카드" },
+  { key: "facts", label: "실적·재무" },
   { key: "rules", label: "제외 규칙" },
   { key: "members", label: "구성원" },
   { key: "notify", label: "Slack 알림" },
@@ -44,7 +48,14 @@ async function CompanyContent({ searchParams }: { searchParams: Promise<{ tab?: 
   const me = await requireUser();
   const { tab: rawTab } = await searchParams;
   const tab: Tab = TABS.some((t) => t.key === rawTab) ? (rawTab as Tab) : "basic";
-  const company = await getCompany();
+  // 탭 개수와 완성도에 필요한 것만 한 번에 (DB가 멀어서 Promise.all)
+  const [company, cards, factKinds, ruleCount] = await Promise.all([
+    companyOf(me.companyId),
+    prisma.itemCard.findMany({ where: { companyId: me.companyId }, select: { traction: true } }),
+    prisma.companyFact.findMany({ where: { companyId: me.companyId }, select: { kind: true } }),
+    prisma.exclusionRule.count({ where: { companyId: me.companyId } }),
+  ]);
+  const counts: Partial<Record<Tab, number>> = { items: cards.length, facts: factKinds.length, rules: ruleCount };
 
   return (
     <>
@@ -60,7 +71,15 @@ async function CompanyContent({ searchParams }: { searchParams: Promise<{ tab?: 
           ) : undefined
         }
       />
-      <LinkTabs label="회사 프로필 탭" current={tab} items={TABS.map((t) => ({ ...t, href: `/company?tab=${t.key}` }))} />
+      <LinkTabs
+        label="회사 프로필 탭"
+        current={tab}
+        items={TABS.map((t) => ({ key: t.key, label: counts[t.key] ? `${t.label} ${counts[t.key]}` : t.label, href: `/company?tab=${t.key}` }))}
+      />
+
+      {tab === "basic" ? (
+        <ProfileCompleteness data={profileCompleteness({ ...company, itemCards: cards, factKinds: factKinds.map((f) => f.kind) })} />
+      ) : null}
 
       {tab === "basic" ? (
         <CompanyForm
@@ -91,6 +110,8 @@ async function CompanyContent({ searchParams }: { searchParams: Promise<{ tab?: 
       ) : null}
 
       {tab === "items" ? <ItemCards companyId={company.id} /> : null}
+
+      {tab === "facts" ? <FactsTab companyId={company.id} /> : null}
 
       {tab === "rules" ? (
         <ExclusionRules
@@ -192,6 +213,15 @@ async function NotifySettings() {
           <p className="m-0 rounded-lg bg-surface-subtle p-4 text-[14px] text-ink-3">오늘 보낼 요청 기한 알림이 없어요.</p>
         )}
       </section>
+
+      {log.length === 0 ? (
+        <section aria-labelledby="sent-log" className={card}>
+          <h2 id="sent-log" className="m-0 text-[17px] font-bold">
+            보낸 기록
+          </h2>
+          <p className="m-0 text-[14px] text-ink-3">아직 보낸 알림이 없어요. 보내면 성공·실패가 여기 남아요.</p>
+        </section>
+      ) : null}
 
       {log.length ? (
         <section aria-labelledby="sent-log" className={card}>
@@ -335,11 +365,12 @@ async function ItemCards({ companyId }: { companyId: string }) {
       </section>
     );
   }
-  const preview: { key: "problem" | "solution" | "customer" | "differentiation"; label: string }[] = [
+  const preview: { key: "problem" | "solution" | "customer" | "differentiation" | "traction"; label: string }[] = [
     { key: "problem", label: "문제" },
     { key: "solution", label: "해결" },
     { key: "customer", label: "고객" },
     { key: "differentiation", label: "차별점" },
+    { key: "traction", label: "성과" },
   ];
   return (
     <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
@@ -354,7 +385,7 @@ async function ItemCards({ companyId }: { companyId: string }) {
             {preview.map((p) => (
               <div key={p.key} className="contents">
                 <dt className="font-semibold text-ink-3">{p.label}</dt>
-                <dd className="m-0 line-clamp-2 text-ink-2">{it[p.key] ?? "—"}</dd>
+                <dd className={`m-0 line-clamp-2 ${it[p.key] ? "text-ink-2" : "text-ink-3"}`}>{it[p.key] ?? "비어 있어요"}</dd>
               </div>
             ))}
           </dl>
@@ -362,4 +393,14 @@ async function ItemCards({ companyId }: { companyId: string }) {
       ))}
     </div>
   );
+}
+
+async function FactsTab({ companyId }: { companyId: string }) {
+  const now = new Date();
+  const facts = await prisma.companyFact.findMany({
+    where: { companyId },
+    orderBy: { createdAt: "asc" },
+    select: { id: true, kind: true, label: true, value: true, asOf: true, note: true, updatedAt: true },
+  });
+  return <CompanyFacts facts={facts.map(({ updatedAt, ...f }) => ({ ...f, updatedText: `${formatKstRelative(updatedAt, now)} 고침` }))} />;
 }

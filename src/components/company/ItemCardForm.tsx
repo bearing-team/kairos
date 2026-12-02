@@ -1,11 +1,13 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useRef } from "react";
 import Link from "next/link";
 import { saveItemCard, type FormState } from "@/app/(app)/company/actions";
 import { Field, FormMessage, TextArea, TextInput } from "@/components/form/fields";
 import { buttonClass } from "@/components/ui/Button";
 import { submitWith } from "@/components/form/useFormAction";
+import { useUnsavedGuard } from "@/components/company/useUnsavedGuard";
+import { UnsavedNote } from "@/components/company/UnsavedNote";
 
 export type ItemCardValues = {
   name: string;
@@ -20,8 +22,10 @@ export type ItemCardValues = {
 export function ItemCardForm({ id, values }: { id: string | null; values: ItemCardValues }) {
   const [state, action, pending] = useActionState<FormState, FormData>(saveItemCard.bind(null, id), null);
   const e = state?.errors ?? {};
+  const formRef = useRef<HTMLFormElement>(null);
+  const dirty = useUnsavedGuard(formRef, state?.ok ? state : null);
   return (
-    <form action={action} onSubmit={submitWith(action)} className="flex flex-col gap-6 rounded-xl border border-line bg-surface p-6 md:p-8">
+    <form ref={formRef} action={action} onSubmit={submitWith(action)} className="flex flex-col gap-6 rounded-xl border border-line bg-surface p-6 md:p-8">
       <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
         <Field label="아이템 이름" name="name" error={e.name} wide>
           <TextInput name="name" defaultValue={values.name} required invalid={!!e.name} />
@@ -58,7 +62,7 @@ export function ItemCardForm({ id, values }: { id: string | null; values: ItemCa
         <Link href="/company?tab=items" className="px-2 text-[14px] font-semibold text-ink-2 hover:text-ink">
           취소
         </Link>
-        <FormMessage state={state} />
+        {dirty && !pending && state?.ok !== false ? <UnsavedNote /> : <FormMessage state={state} />}
       </div>
     </form>
   );

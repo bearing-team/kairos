@@ -1,11 +1,13 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useRef } from "react";
 import { saveCompany, type FormState } from "@/app/(app)/company/actions";
 import { Field, FormMessage, Select, TextArea, TextInput } from "@/components/form/fields";
 import { buttonClass } from "@/components/ui/Button";
 import { submitWith } from "@/components/form/useFormAction";
 import { BIZ_TYPE_LABEL, REGIONS } from "@/lib/company";
+import { useUnsavedGuard } from "@/components/company/useUnsavedGuard";
+import { UnsavedNote } from "@/components/company/UnsavedNote";
 
 export type CompanyValues = {
   name: string;
@@ -32,8 +34,10 @@ export type CompanyValues = {
 export function CompanyForm({ values }: { values: CompanyValues }) {
   const [state, action, pending] = useActionState<FormState, FormData>(saveCompany, null);
   const e = state?.errors ?? {};
+  const formRef = useRef<HTMLFormElement>(null);
+  const dirty = useUnsavedGuard(formRef, state?.ok ? state : null);
   return (
-    <form action={action} onSubmit={submitWith(action)} className="flex flex-col gap-6 rounded-xl border border-line bg-surface p-6 md:p-8">
+    <form ref={formRef} action={action} onSubmit={submitWith(action)} className="flex flex-col gap-6 rounded-xl border border-line bg-surface p-6 md:p-8 [&_input]:scroll-mt-28 [&_select]:scroll-mt-28 [&_textarea]:scroll-mt-28">
       <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
         <Field label="법인명" name="name" error={e.name}>
           <TextInput name="name" defaultValue={values.name} required invalid={!!e.name} />
@@ -107,7 +111,7 @@ export function CompanyForm({ values }: { values: CompanyValues }) {
         <button type="submit" disabled={pending} className={buttonClass("primary", "md", "w-full md:w-auto")}>
           {pending ? "저장하는 중" : "기본 정보 저장하기"}
         </button>
-        <FormMessage state={state} />
+        {dirty && !pending && state?.ok !== false ? <UnsavedNote /> : <FormMessage state={state} />}
       </div>
     </form>
   );

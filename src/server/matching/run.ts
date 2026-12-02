@@ -179,7 +179,7 @@ async function runScoring({ limit = DEFAULT_SCORE_LIMIT(), matchIds }: { limit?:
   });
 
   const now = new Date();
-  const [cards, history] = await Promise.all([
+  const [cards, history, facts] = await Promise.all([
     prisma.itemCard.findMany({ where: { companyId: company.id }, orderBy: { createdAt: "asc" } }),
     prisma.application.findMany({
       where: { companyId: company.id, status: { in: ["submitted", "result_pass", "result_fail"] } },
@@ -187,11 +187,13 @@ async function runScoring({ limit = DEFAULT_SCORE_LIMIT(), matchIds }: { limit?:
       take: 10,
       select: { status: true, resultNote: true, announcement: { select: { title: true } } },
     }),
+    prisma.companyFact.findMany({ where: { companyId: company.id }, orderBy: { createdAt: "asc" }, select: { kind: true, label: true, value: true, asOf: true, note: true } }),
   ]);
   const ctx: ScoreContext = {
     company,
     cards,
     history: history.map((h) => ({ title: h.announcement.title, status: STATUS_STYLE[h.status].label, resultNote: h.status === "submitted" ? null : h.resultNote })),
+    facts,
     now,
   };
 
