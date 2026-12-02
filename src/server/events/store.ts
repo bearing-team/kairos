@@ -1,6 +1,6 @@
 // server-only를 붙이지 않는다: 매일 확인(sources.ts)을 워커에서도 쓴다
 import { Prisma } from "@/generated/prisma/client";
-import { checkEventTransition, eventDedupeKey, type EventOptionKind, type EventStatus } from "@/lib/events";
+import { checkEventTransition, eventDedupeKey, nextDeadline, type EventOptionKind, type EventStatus } from "@/lib/events";
 import { kstDateString, kstDayStart } from "@/lib/kst";
 import { prisma } from "@/server/db";
 import type { CurrentUser } from "@/server/session";
@@ -51,13 +51,50 @@ export async function listEvents(me: CurrentUser, tab: EventTab, now: Date) {
       where: tabWhere(me.companyId, tab, now),
       orderBy: [{ startDate: { sort: tab === "past" ? "desc" : "asc", nulls: "last" } }, { createdAt: "desc" }],
       take: 200,
-      include: { options: { select: { applyEnd: true, selected: true } } },
+      include: { options: { select: { applyEnd: true, applyText: true, selected: true } } },
     }),
     ...EVENT_TABS.map((t) => prisma.event.count({ where: tabWhere(me.companyId, t, now) })),
   ]);
   return { rows, counts: Object.fromEntries(EVENT_TABS.map((t, i) => [t, counts[i]])) as Record<EventTab, number> };
 }
 export type EventRowData = Awaited<ReturnType<typeof listEvents>>["rows"][number];
+
+const DAY = 86_400_000;
+const ATTENTION_MAX = 5;
+
+/**
+ * 목록 위 "먼저 챙길 일": 신청 마감이 7일 안 남은 검토 전·갈 예정 행사(고른 방식이 있으면 그 방식 기준),
+ * 끝났는데 다녀왔는지 정하지 않은 행사
+ */
+export async function eventAttention(me: CurrentUser, now: Date) {
+  const today = kstDayStart(now);
+  const [soon, ended] = await Promise.all([
+    prisma.event.findMany({
+      where: {
+        ...tabWhere(me.companyId, "all", now),
+        status: { in: ["pending", "going"] },
+        options: { some: { applyEnd: { gte: today, lt: new Date(today.getTime() + 8 * DAY) } } },
+      },
+      select: { id: true, title: true, status: true, options: { select: { label: true, applyEnd: true, applyText: true, selected: true } } },
+    }),
+    prisma.event.findMany({
+      where: { ...tabWhere(me.companyId, "past", now), status: { in: ["going", "registered"] } },
+      orderBy: [{ startDate: "desc" }],
+      take: ATTENTION_MAX + 1,
+      select: { id: true, title: true, startDate: true, endDate: true },
+    }),
+  ]);
+  const deadlines = soon
+    .flatMap((e) => {
+      const d = nextDeadline(e.options, now);
+      if (d.kind !== "date" || !d.urgent) return [];
+      const option = e.options.find((o) => o.applyEnd?.getTime() === d.date.getTime() && (o.selected || !e.options.some((x) => x.selected)));
+      return [{ id: e.id, title: e.title, status: e.status, deadline: d, option: option?.label ?? null }];
+    })
+    .sort((a, b) => a.deadline.daysLeft - b.deadline.daysLeft)
+    .slice(0, ATTENTION_MAX);
+  return { deadlines, ended: ended.slice(0, ATTENTION_MAX), moreEnded: ended.length > ATTENTION_MAX };
+}
 
 export function getEvent(me: CurrentUser, id: string) {
   return prisma.event.findFirst({

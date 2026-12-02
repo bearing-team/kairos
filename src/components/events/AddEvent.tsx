@@ -57,7 +57,7 @@ export function AddEvent() {
           target={null}
           values={toValues(state.result)}
           title="내용 확인"
-          notes={[...state.result.notes, "읽은 내용이에요. 틀린 곳을 고친 뒤 저장해 주세요."]}
+          notes={[...state.result.notes, state.result.isEvent === null ? "빈 칸을 채운 뒤 저장해 주세요." : "읽은 내용이에요. 틀린 곳을 고친 뒤 저장해 주세요."]}
         />
       ) : null}
     </div>

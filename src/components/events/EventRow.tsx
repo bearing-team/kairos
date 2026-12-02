@@ -2,7 +2,7 @@ import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 import { EventStatusChip } from "@/components/ui/StatusChip";
 import { eventDdayLabel } from "@/lib/dday";
-import { eventDateLabel, nextDeadline, weekday } from "@/lib/events";
+import { eventDateLabel, eventFollowUp, nextDeadline, weekday } from "@/lib/events";
 import { kstYmd } from "@/lib/kst";
 import { EVENT_STATUS_STYLE } from "@/lib/status";
 import type { EventRowData } from "@/server/events/store";
@@ -14,6 +14,7 @@ export function EventRow({ e, now }: { e: EventRowData; now: Date }) {
   const dday = eventDdayLabel(e.startDate, e.endDate, now);
   // 신청이 끝났거나 안 가는 행사, 지난 행사는 신청 마감을 재촉하지 않는다
   const showDeadline = (e.status === "pending" || e.status === "going") && dday !== "끝남";
+  const followUp = eventFollowUp(e, now);
   return (
     <li className="border-b border-line last:border-b-0">
       <Link
@@ -44,7 +45,9 @@ export function EventRow({ e, now }: { e: EventRowData; now: Date }) {
         </div>
         <div className="flex w-full flex-col gap-1 text-[12px] leading-[1.4] md:w-auto md:min-w-[200px] md:flex-[2]">
           <span className="font-semibold text-ink-2">{[eventDateLabel(e.startDate, e.endDate), dday].filter(Boolean).join(" · ")}</span>
-          {showDeadline ? <DeadlineText d={nextDeadline(e.options, now)} /> : null}
+          {showDeadline ? <DeadlineText d={nextDeadline(e.options, now)} going={e.status === "going"} /> : null}
+          {followUp === "attendance" ? <span className="font-semibold text-check-fg">다녀왔는지 표시해 주세요</span> : null}
+          {followUp === "record" ? <span className="text-ink-3">다녀온 기록 없음</span> : null}
         </div>
         <span className="hidden w-24 flex-none justify-end md:flex">
           <EventStatusChip status={e.status} />

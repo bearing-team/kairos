@@ -4,7 +4,7 @@ import { useOptimistic, useState, useTransition } from "react";
 import { changeEventStatus, saveAttendees, saveEventMemo, selectEventOption } from "@/app/(app)/events/actions";
 import { buttonClass } from "@/components/ui/Button";
 import { MemberPicker } from "@/components/ui/MemberPicker";
-import type { EventStatus } from "@/lib/events";
+import { primaryEventAction, type EventStatus } from "@/lib/events";
 
 const ACTION: Record<EventStatus, string> = { pending: "검토 전으로", going: "갈게요", registered: "신청 완료로 표시", attended: "다녀왔어요", skipped: "안 갈래요" };
 const SKIP_REASONS = ["일정이 맞지 않아요", "우리와 맞지 않아요", "거리가 멀어요", "참가 대상이 아니에요"];
@@ -17,8 +17,8 @@ function ErrorText({ message }: { message: string | null }) {
   ) : null;
 }
 
-/** next = 지금 바꿀 수 있는 상태. 앞 단계 하나를 주요 버튼으로, 안 감은 이유를 받는다 */
-export function EventStatusActions({ eventId, status, next }: { eventId: string; status: EventStatus; next: EventStatus[] }) {
+/** next = 지금 바꿀 수 있는 상태. 앞 단계 하나(끝난 행사는 "다녀왔어요")를 주요 버튼으로, 안 감은 이유를 받는다 */
+export function EventStatusActions({ eventId, status, next, ended }: { eventId: string; status: EventStatus; next: EventStatus[]; ended: boolean }) {
   const [skipping, setSkipping] = useState(false);
   const [reason, setReason] = useState("");
   const [msg, setMsg] = useState<string | null>(null);
@@ -34,8 +34,8 @@ export function EventStatusActions({ eventId, status, next }: { eventId: string;
       }
     });
 
-  const primary = status === "attended" ? null : (next.find((s) => s !== "skipped" && s !== "pending") ?? null);
-  const label = (s: EventStatus) => (s === "going" && status !== "pending" ? "갈 예정으로 바꾸기" : ACTION[s]);
+  const primary = primaryEventAction(status, next, ended);
+  const label = (s: EventStatus) => (s === "going" && status !== "pending" ? "갈 예정으로 바꾸기" : ended && s === "skipped" ? "못 갔어요" : ACTION[s]);
 
   if (skipping) {
     return (
@@ -60,7 +60,7 @@ export function EventStatusActions({ eventId, status, next }: { eventId: string;
           ))}
         </div>
         <label className="flex flex-col gap-2 text-[13px] font-semibold text-ink-2">
-          안 가는 이유
+          {ended ? "못 간 이유" : "안 가는 이유"}
           <textarea
             required
             rows={2}
@@ -144,11 +144,12 @@ export function OptionCheckbox({ eventId, optionId, label, selected }: { eventId
   );
 }
 
-export function EventMemo({ eventId, memo }: { eventId: string; memo: string }) {
+export function EventMemo({ eventId, memo, placeholder }: { eventId: string; memo: string; placeholder: string }) {
   // 쓰는 중일 때만 초안을 들고, 아니면 서버 값을 보여 준다
   const [draft, setDraft] = useState<string | null>(null);
   const value = draft ?? memo;
   const [msg, setMsg] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
   const [pending, start] = useTransition();
   return (
     <form
@@ -158,6 +159,7 @@ export function EventMemo({ eventId, memo }: { eventId: string; memo: string }) 
         start(async () => {
           const r = await saveEventMemo(eventId, value);
           setMsg(r.ok ? null : r.message);
+          setSaved(r.ok);
           if (r.ok) setDraft(null);
         });
       }}
@@ -167,14 +169,20 @@ export function EventMemo({ eventId, memo }: { eventId: string; memo: string }) 
         rows={4}
         maxLength={5000}
         value={value}
-        onChange={(ev) => setDraft(ev.target.value)}
-        placeholder="준비할 것, 만난 사람, 다음에 할 일을 남겨 두세요"
+        onChange={(ev) => {
+          setDraft(ev.target.value);
+          setSaved(false);
+        }}
+        placeholder={placeholder}
         className="w-full rounded-md border border-line-strong bg-surface px-4 py-3 text-[14px] leading-[1.7] outline-none focus:border-accent"
       />
       <div className="flex items-center gap-3">
         <button type="submit" disabled={pending || value === memo} className={buttonClass("soft", "sm")}>
-          {pending ? "저장하는 중" : "메모 저장"}
+          {pending ? "저장하는 중" : "저장"}
         </button>
+        <span role="status" className="text-[12px] text-ink-3">
+          {saved && !pending ? "저장했어요" : ""}
+        </span>
         <ErrorText message={msg} />
       </div>
     </form>

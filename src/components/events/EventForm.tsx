@@ -163,6 +163,11 @@ export function EventForm({ target, values: v, title, notes }: { target: { id: s
         <button type="submit" disabled={pending} className={buttonClass("primary", "md", "w-full md:w-auto")}>
           {pending ? "저장하는 중" : "행사 저장하기"}
         </button>
+        {target ? (
+          <Link href={`/events/${target.id}`} className={buttonClass("soft", "md", "w-full md:w-auto")}>
+            취소
+          </Link>
+        ) : null}
         {state ? (
           <p role="alert" className="m-0 text-[13px] text-urgent-text">
             {state.message}
