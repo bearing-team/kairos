@@ -86,6 +86,7 @@ model Company {
   contactEmail   String?
   itemCards      ItemCard[]
   exclusionRules ExclusionRule[]
+  facts          CompanyFact[]
   matches        Match[]
   applications   Application[]
   members        User[]
@@ -110,6 +111,33 @@ model ItemCard {
   links           String[]
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
+
+  @@index([companyId])
+}
+
+// 확인된 실적·재무 한 줄 (매출액·연구 인력·특허·정부과제 수행 등). 사람이 넣은 값만 초안·점수의 <company>에 들어간다
+enum CompanyFactKind {
+  finance // 재무 (매출액·영업이익·자본금·R&D 투자)
+  people // 인력 (상시 근로자·연구 인력·핵심 인력)
+  ip // 지식재산 (특허·상표·프로그램 등록)
+  project // 수행 실적 (정부과제·납품·PoC)
+  award // 수상·선정
+  investment // 투자 유치·보증
+  other
+}
+
+model CompanyFact {
+  id          String          @id @default(cuid())
+  companyId   String
+  company     Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  kind        CompanyFactKind
+  label       String // 항목 (예: 매출액, 특허 등록)
+  value       String // 값 그대로 (예: 3억 2천만 원, 제10-1234567호 …)
+  asOf        String? // 기준 시점, 글자 그대로 (예: 2025년 결산)
+  note        String? // 출처·메모 (예: 재무제표 기준)
+  updatedById String?
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
 
   @@index([companyId])
 }

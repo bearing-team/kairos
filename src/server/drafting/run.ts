@@ -200,10 +200,10 @@ export async function generateSections(draftId: string, opts: { sectionIds?: str
     },
   });
   const app = d.application;
-  const cards = await prisma.itemCard.findMany({ where: { companyId: app.company.id }, orderBy: { createdAt: "asc" } });
+  const [cards, facts] = await companyMaterials(app.company.id);
   const now = new Date();
   const system = draftSystem({
-    companyBlock: companyBlock(app.company, cards, cards.find((c) => c.id === app.match.suggestedItemCardId)?.name ?? null, now),
+    companyBlock: companyBlock(app.company, cards, cards.find((c) => c.id === app.match.suggestedItemCardId)?.name ?? null, now, facts),
     announcement: app.announcement,
     criteria: d.criteria,
     outline: d.sections.map((s) => s.title),
@@ -261,6 +261,14 @@ export async function generateSections(draftId: string, opts: { sectionIds?: str
   return { done, failed };
 }
 
+/** 초안 재료: 아이템 카드 + 확인된 실적·재무 (회사 프로필) */
+function companyMaterials(companyId: string) {
+  return Promise.all([
+    prisma.itemCard.findMany({ where: { companyId }, orderBy: { createdAt: "asc" } }),
+    prisma.companyFact.findMany({ where: { companyId }, orderBy: { createdAt: "asc" }, select: { kind: true, label: true, value: true, asOf: true, note: true } }),
+  ]);
+}
+
 type ContactCompany = {
   name: string;
   address: string | null;
@@ -311,7 +319,7 @@ async function fillFields(draftId: string, opts: { sectionIds?: string[]; instru
   await prisma.draftSection.updateMany({ where: { id: { in: targets.map((t) => t.id) } }, data: { status: "generating", error: null } });
   await prisma.draft.update({ where: { id: draftId }, data: { status: "generating" } });
 
-  const cards = await prisma.itemCard.findMany({ where: { companyId: app.company.id }, orderBy: { createdAt: "asc" } });
+  const [cards, facts] = await companyMaterials(app.company.id);
   const now = new Date();
   const model = MODELS.draft();
   let done = 0;
@@ -322,7 +330,7 @@ async function fillFields(draftId: string, opts: { sectionIds?: string[]; instru
       max_tokens: 16000,
       output_config: { effort: "medium", format: zodOutputFormat(FormFillSchema) },
       system: formFillSystem({
-        companyBlock: companyBlock(app.company, cards, cards.find((c) => c.id === app.match.suggestedItemCardId)?.name ?? null, now),
+        companyBlock: companyBlock(app.company, cards, cards.find((c) => c.id === app.match.suggestedItemCardId)?.name ?? null, now, facts),
         contactBlock: contactBlock(app.company),
         announcement: app.announcement,
         noticeText: app.announcement.attachments.map((x) => x.text).filter(Boolean).sort((x, y) => y!.length - x!.length)[0] ?? null,

@@ -9,3 +9,9 @@ export const getCompany = cache(async () => {
   const found = await findCompany();
   return found ?? prisma.company.create({ data: { name: "베어링(주)" } });
 });
+
+/**
+ * 로그인한 사람의 회사 (회사 프로필 화면·액션). `requireUser()`의 companyId로 읽는다.
+ * 지금은 회사가 하나라 getCompany()와 같지만, 화면에서 고치는 데이터는 항상 내 회사 것만
+ */
+export const companyOf = cache((companyId: string) => prisma.company.findUniqueOrThrow({ where: { id: companyId } }));
