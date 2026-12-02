@@ -5,7 +5,7 @@ import { createContext, useCallback, useContext, useEffect, useState, type React
 const Mark = createContext<(key: string, dirty: boolean) => void>(() => {});
 const Has = createContext(false);
 
-/** 초안 화면에서 저장하지 않은 입력이 있는지. 있으면 리뷰 요청·결과 보내기를 막는다 */
+/** 초안 화면에서 저장하지 않은 입력이 있는지. 있으면 리뷰 요청·결과 보내기를 막고, 화면을 떠날 때 묻는다 */
 export function UnsavedProvider({ children }: { children: ReactNode }) {
   const [keys, setKeys] = useState<ReadonlySet<string>>(new Set());
   const mark = useCallback((key: string, dirty: boolean) => {
@@ -17,9 +17,17 @@ export function UnsavedProvider({ children }: { children: ReactNode }) {
       return next;
     });
   }, []);
+  // 새로고침·탭 닫기·주소 이동 전에 브라우저가 한 번 묻는다 (앱 안 링크 이동은 섹션 글을 브라우저에 보관해 둔 것으로 대신)
+  const has = keys.size > 0;
+  useEffect(() => {
+    if (!has) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [has]);
   return (
     <Mark.Provider value={mark}>
-      <Has.Provider value={keys.size > 0}>{children}</Has.Provider>
+      <Has.Provider value={has}>{children}</Has.Provider>
     </Mark.Provider>
   );
 }

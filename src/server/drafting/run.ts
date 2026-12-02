@@ -15,15 +15,16 @@ import { getFile } from "./storage";
 import { cancelOpenReviews, lockApplication, lockDraft } from "@/server/reviewState";
 import type { Prisma } from "@/generated/prisma/client";
 import { pickTemplate, TEMPLATE_LABEL, TEMPLATES } from "./templates";
+import { aiErrorText, needsWriting, STALE_MS } from "@/lib/draftWork";
 
-const STALE_MS = 15 * 60 * 1000;
 const CONCURRENCY = 3;
 
+/** 화면에 보여 줄 실패 이유 (무엇 + 할 일) */
 function apiError(e: unknown): string {
-  if (e instanceof Anthropic.RateLimitError) return "요청 한도에 걸렸어요";
-  if (e instanceof Anthropic.AuthenticationError) return "ANTHROPIC_API_KEY가 올바르지 않아요";
-  if (e instanceof Anthropic.APIError) return `API 오류 (${e.status ?? "연결"})`;
-  return e instanceof Error ? e.message.slice(0, 200) : String(e);
+  if (e instanceof Anthropic.RateLimitError) return aiErrorText({ kind: "rate" });
+  if (e instanceof Anthropic.AuthenticationError) return aiErrorText({ kind: "auth" });
+  if (e instanceof Anthropic.APIError) return aiErrorText({ kind: "api", status: e.status ?? undefined });
+  return aiErrorText({ kind: "other", message: e instanceof Error ? e.message : String(e) });
 }
 
 /** 진행 중인(오래되지 않은) 초안이 있으면 그걸 돌려준다 → 버튼을 여러 번 눌러도 하나만 */
@@ -186,7 +187,7 @@ export async function generateSections(draftId: string, opts: { sectionIds?: str
     where: { id: draftId },
     select: {
       criteria: true,
-      sections: { orderBy: { order: "asc" }, select: { id: true, title: true, guidance: true, limitChars: true, status: true } },
+      sections: { orderBy: { order: "asc" }, select: { id: true, title: true, guidance: true, limitChars: true, status: true, content: true } },
       application: {
         select: {
           company: true,
@@ -211,7 +212,7 @@ export async function generateSections(draftId: string, opts: { sectionIds?: str
   });
   const model = MODELS.draft();
 
-  const targets = d.sections.filter((s) => (opts.sectionIds ? opts.sectionIds.includes(s.id) : s.status === "empty" || s.status === "failed"));
+  const targets = d.sections.filter((s) => (opts.sectionIds ? opts.sectionIds.includes(s.id) : needsWriting(s)));
   await prisma.draftSection.updateMany({ where: { id: { in: targets.map((t) => t.id) } }, data: { status: "generating", error: null } });
   await prisma.draft.update({ where: { id: draftId }, data: { status: "generating" } });
 
@@ -249,7 +250,8 @@ export async function generateSections(draftId: string, opts: { sectionIds?: str
         done++;
       } catch (e) {
         failed++;
-        await prisma.draftSection.update({ where: { id: s.id }, data: { status: "failed", error: apiError(e) } });
+        // 다시 쓰기에 실패하면 이전 글을 그대로 두고 이유만 남긴다 (빈 섹션 쓰기가 덮어쓰지 않게 done으로)
+        await prisma.draftSection.update({ where: { id: s.id }, data: { status: s.content.trim() ? "done" : "failed", error: apiError(e) } });
       }
     }
   };
@@ -292,7 +294,7 @@ async function fillFields(draftId: string, opts: { sectionIds?: string[]; instru
   const d = await prisma.draft.findUniqueOrThrow({
     where: { id: draftId },
     select: {
-      sections: { orderBy: { order: "asc" }, select: { id: true, key: true, title: true, guidance: true, status: true, field: true } },
+      sections: { orderBy: { order: "asc" }, select: { id: true, key: true, title: true, guidance: true, status: true, field: true, content: true } },
       formAttachment: { select: { fileName: true } },
       application: {
         select: {
@@ -304,7 +306,7 @@ async function fillFields(draftId: string, opts: { sectionIds?: string[]; instru
     },
   });
   const app = d.application;
-  const targets = d.sections.filter((s) => (opts.sectionIds ? opts.sectionIds.includes(s.id) : s.status === "empty" || s.status === "failed"));
+  const targets = d.sections.filter((s) => (opts.sectionIds ? opts.sectionIds.includes(s.id) : needsWriting(s)));
   if (!targets.length) return { done: 0, failed: 0 };
   await prisma.draftSection.updateMany({ where: { id: { in: targets.map((t) => t.id) } }, data: { status: "generating", error: null } });
   await prisma.draft.update({ where: { id: draftId }, data: { status: "generating" } });

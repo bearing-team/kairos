@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireUser, type CurrentUser } from "@/server/session";
-import { lockDraft, type Db } from "@/server/reviewState";
+import { lockApplication, lockDraft, type Db } from "@/server/reviewState";
 import { notifyCanceled } from "@/server/reviews";
 import { prisma } from "@/server/db";
 import { llmConfigured } from "@/server/llm";
@@ -11,9 +11,10 @@ import { transition } from "@/server/applications";
 import { activeDraft, createDraft } from "@/server/drafting/run";
 import { runInBackground } from "@/server/jobs/background";
 import { charCount, extractChecks } from "@/lib/needsCheck";
+import { STALE_MS } from "@/lib/draftWork";
 
-export type DraftActionState = { ok: boolean; message: string } | null;
-const STALE_MS = 15 * 60 * 1000;
+/** conflict: 편집을 시작한 뒤 다른 사람이 저장한 지금 내용 (저장하지 않았다) */
+export type DraftActionState = { ok: boolean; message: string; conflict?: { current: string } } | null;
 
 // 초안·섹션·서류는 모두 내 회사 것만
 const mine = (me: CurrentUser) => ({ application: { companyId: me.companyId } });
@@ -42,27 +43,36 @@ export async function startDraft(applicationId: string, _prev: DraftActionState)
   return { ok: true, message: "첨부 양식을 받아 초안을 쓰기 시작했어요" };
 }
 
-const SaveSchema = z.object({ content: z.string().max(50_000) });
+const SaveSchema = z.object({ content: z.string().max(50_000), base: z.string().max(50_000).nullable() });
+const normalize = (v: string) => v.replace(/\r\n/g, "\n");
 
-/** 사람이 고친 본문 저장. 확인 필요 목록은 본문에서 다시 센다 */
+/**
+ * 사람이 고친 본문 저장. 확인 필요 목록은 본문에서 다시 센다.
+ * base = 편집을 시작할 때 본 내용. 그 사이 다른 사람(또는 AI)이 바꿨으면 덮어쓰지 않고 지금 내용을 돌려준다
+ */
 export async function saveSection(sectionId: string, _prev: DraftActionState, fd: FormData): Promise<DraftActionState> {
   const user = await requireUser();
-  const parsed = SaveSchema.safeParse({ content: String(fd.get("content") ?? "") });
+  const base = fd.get("base");
+  const parsed = SaveSchema.safeParse({ content: String(fd.get("content") ?? ""), base: typeof base === "string" ? base : null });
   if (!parsed.success) return { ok: false, message: "본문이 너무 길어요" };
   const target = await prisma.draftSection.findFirst({ where: { id: sectionId, ...mySection(user) }, select: { draftId: true } });
   if (!target) return { ok: false, message: "섹션을 찾지 못했어요" };
-  const content = parsed.data.content.replace(/\r\n/g, "\n").trim();
+  const content = normalize(parsed.data.content).trim();
   const saved = await prisma.$transaction(async (tx) => {
     await lockDraft(tx, target.draftId); // 리뷰 결과 저장과 겹치지 않게
-    const s = await tx.draftSection.findUniqueOrThrow({ where: { id: sectionId }, select: { status: true, updatedAt: true } });
-    if (s.status === "generating" && Date.now() - s.updatedAt.getTime() < STALE_MS) return false;
+    const s = await tx.draftSection.findUniqueOrThrow({ where: { id: sectionId }, select: { status: true, updatedAt: true, content: true } });
+    if (s.status === "generating" && Date.now() - s.updatedAt.getTime() < STALE_MS) return "busy" as const;
+    if (parsed.data.base !== null && normalize(parsed.data.base) !== s.content && content !== s.content) return { current: s.content };
+    if (content === s.content) return "same" as const;
     await tx.draftSection.update({
       where: { id: sectionId },
       data: { content, needsCheck: extractChecks(content), generatedBy: "human", status: content ? "done" : "empty", error: null },
     });
-    return true;
+    return "saved" as const;
   });
-  if (!saved) return { ok: false, message: "AI가 이 섹션을 쓰는 중이에요" };
+  if (saved === "busy") return { ok: false, message: "AI가 이 섹션을 쓰는 중이에요. 끝나면 저장해 주세요" };
+  if (typeof saved === "object") return { ok: false, message: "그 사이 다른 사람이 이 섹션을 고쳤어요", conflict: saved };
+  if (saved === "same") return { ok: true, message: "바뀐 내용이 없어요" };
   revalidatePath("/applications/[id]/draft", "page");
   return { ok: true, message: `저장했어요 (${charCount(content).toLocaleString("ko-KR")}자)` };
 }
@@ -91,12 +101,46 @@ export async function regenerateSection(sectionId: string, mode: keyof typeof IN
 export async function generateMissing(draftId: string, _prev: DraftActionState): Promise<DraftActionState> {
   const user = await requireUser();
   if (!llmConfigured()) return { ok: false, message: "ANTHROPIC_API_KEY가 없어 초안을 쓸 수 없어요" };
-  const n = await prisma.draftSection.count({ where: { draftId, status: { in: ["empty", "failed"] }, ...mySection(user) } });
+  // 서버가 중간에 꺼져 '쓰는 중'으로 멈춘 섹션은 먼저 풀어 준다 (글이 있으면 그대로 두고 done)
+  const stale = { draftId, status: "generating" as const, updatedAt: { lt: new Date(Date.now() - STALE_MS) }, ...mySection(user) };
+  await prisma.draftSection.updateMany({ where: { ...stale, content: "" }, data: { status: "failed", error: "중간에 멈췄어요" } });
+  await prisma.draftSection.updateMany({ where: stale, data: { status: "done" } });
+  // 내용이 있는 섹션은 덮어쓰지 않는다 (needsWriting과 같은 조건)
+  const n = await prisma.draftSection.count({ where: { draftId, status: { in: ["empty", "failed"] }, content: "", ...mySection(user) } });
   if (!n) return { ok: false, message: "쓸 섹션이 없어요" };
   await prisma.draft.update({ where: { id: draftId }, data: { status: "generating" } });
   await runInBackground({ kind: "draft-sections", draftId });
   revalidatePath("/applications/[id]/draft", "page");
   return { ok: true, message: `${n}개 섹션을 쓰는 중이에요` };
+}
+
+/**
+ * 준비 단계에서 실패하거나 멈춘 초안을 같은 버전으로 다시 만든다 (버전이 계속 늘지 않게).
+ * 최신 버전이고 글이 있는 섹션이 없을 때만 (있으면 빈 섹션 쓰기로). 지원 → 초안 순서로 잠그고 다시 본다
+ */
+export async function retryDraft(draftId: string, _prev: DraftActionState): Promise<DraftActionState> {
+  const user = await requireUser();
+  const d = await prisma.draft.findFirst({ where: { id: draftId, ...mine(user) }, select: { applicationId: true } });
+  if (!d) return { ok: false, message: "초안을 찾지 못했어요" };
+  const error = await prisma.$transaction(async (tx) => {
+    await lockApplication(tx, d.applicationId);
+    await lockDraft(tx, draftId);
+    const latest = await tx.draft.findFirst({
+      where: { applicationId: d.applicationId },
+      orderBy: { version: "desc" },
+      select: { id: true, status: true, updatedAt: true, _count: { select: { sections: { where: { OR: [{ content: { not: "" } }, { comments: { some: {} } }] } } } } },
+    });
+    if (latest?.id !== draftId) return "이전 버전이에요. 최신 버전에서 해 주세요";
+    const stuck = (latest.status === "preparing" || latest.status === "generating") && Date.now() - latest.updatedAt.getTime() > STALE_MS;
+    if (latest.status !== "failed" && !stuck) return "이미 만드는 중이거나 다 만들었어요";
+    if (latest._count.sections) return "쓴 글이나 코멘트가 있어요. 빈 섹션 초안 쓰기로 이어서 써 주세요";
+    await tx.draft.update({ where: { id: draftId }, data: { status: "preparing", error: null } });
+    return null;
+  });
+  if (error) return { ok: false, message: error };
+  await runInBackground({ kind: "draft-run", draftId });
+  revalidatePath("/", "layout");
+  return { ok: true, message: "다시 만들고 있어요" };
 }
 
 const DOC_STATUS = ["ready", "missing", "na"] as const;

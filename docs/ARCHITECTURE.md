@@ -270,14 +270,17 @@ SyncRun            소싱 실행 기록 (source, startedAt, fetched, created, up
    - 규칙: 입력에 없는 사실·수치 금지 → `【확인 필요: 무엇】`. 과장어 금지. 분량을 10% 넘게 넘기면 한 번 줄여 달라고 다시
    - 출력 JSON `{ content, needsCheck[] }` → `needsCheck`는 본문에서 찾은 표시와 합친다(`lib/needsCheck.ts`)
    - 사람이 고치면 `generatedBy=human`, 확인 필요는 본문에서 다시 센다. 섹션별 다시 쓰기(다시/더 구체적으로/짧게/평가 기준 반영)
-6. 15분 넘게 preparing·generating이면 멈춘 것으로 보고 다시 만들 수 있다
+6. 15분 넘게 preparing·generating이면 멈춘 것으로 보고 다시 만들 수 있다(`STALE_MS`, `src/lib/draftWork.ts`). 준비 단계에서 실패·멈춘 최신 초안은 글·코멘트가 없을 때 `retryDraft()`로 **같은 버전**을 다시 만든다
+   - AI가 새로 쓸 섹션은 `needsWriting()`(비어 있거나, 글 없이 실패)만. 다시 쓰기에 실패하면 글을 그대로 두고 `status=done` + `error` (빈 섹션 쓰기가 사람이 쓴 글을 덮어쓰지 않게). 오류 문구는 `aiErrorText()`
+   - 사람 저장(`saveSection()`)은 편집을 시작할 때의 내용(`base`)이 지금과 다르면 저장하지 않고 지금 내용을 돌려준다(같은 `lockDraft()` 트랜잭션). 화면은 비교 후 [내 글로 저장]/[지금 저장된 글 불러오기]
+   - 편집 중인 글은 브라우저 `localStorage`(`kairos:section:<id>`)에만 잠시 보관하고(`components/draft/sectionBackup.ts`), 저장하지 않은 입력이 있으면 `beforeunload`로 묻는다
 7. 아직 안 한 것: 원본 양식에 채워 내보내기(F4.6), 문서 라이브러리 검색(RAG)
 
 ### 6.1 보드·리뷰·내보내기 (M5)
 - **상태 바꾸기는 한 곳**: `src/server/applications.ts`의 `transition()` — 전이 검사(`lib/transitions.ts`) → `setStatus()` → 부수 효과. 상태 버튼(`changeStatus`), 보드 드래그(`moveCard`, `expectFrom`으로 동시 변경 방지), "초안 만들기"가 모두 이걸 쓴다
   - `drafting`으로: 담당자가 비어 있으면 바꾼 사람, 초안이 없으면 `ensureDraft()` + `after(runDraft)`
   - `drafting → review`는 여기서 거절한다. `requestReview()`로만 된다(6.3)
-- 보드 `/board` (`server/board.ts`, `components/board/BoardView.tsx`): 추천됨(신규·검토) / 초안 작성 / 리뷰 / 제출 완료. HTML5 드래그 → 낙관적 이동, 서버가 거절하면 원위치 + 토스트. 드래그 못 하는 사람용으로 카드마다 "옮기기" 메뉴. 놓을 수 없는 열은 드래그 중 표시 안 함
+- 보드 `/board` (`server/board.ts`, `components/board/BoardView.tsx`): 추천됨(신규·검토) / 초안 작성 / 리뷰 / 제출 완료. 카드에 초안 만드는 중·실패(`draftWork()`), 리뷰 카드에 "요청 N일째 · 기한 지남"(`reviewAge()`). 거르기 [전체]/[내 차례](`?mine=1`, 지금 차례인 사람에 내가 있음). xl 미만은 열 280 가로 스크롤. HTML5 드래그 → 낙관적 이동, 서버가 거절하면 원위치 + 토스트. 드래그 못 하는 사람용으로 카드마다 "옮기기" 메뉴. 놓을 수 없는 열은 드래그 중 표시 안 함
 - 리뷰 코멘트 `ReviewComment`(섹션 단위, 해결/다시 열기, 본인 것만 삭제, 답글은 6.5). 양식 칸에도 단다. 양식 전체가 `<form>`이라 코멘트 입력은 `<form>` 없이 액션을 부른다. `Application.reviewers`는 마지막 차수의 리뷰어이고 따로 바꾸지 않는다
 - 버전: 섹션마다 생성 시점 본문을 `DraftSection.aiContent`로 남겨 "AI 초안과 비교"(줄 단위 LCS, `lib/diff.ts`). 초안 전체 버전은 M4의 `Draft.version`(다시 만들면 새 버전)
 - 내보내기 (`server/export/`): DOCX(`docx` 패키지, 맑은 고딕, `【확인 필요】`는 노란 형광, "- " 줄은 글머리), MD, PDF는 인쇄용 페이지 `/print/drafts/[id]` → 브라우저 "PDF로 저장"(서버에 Chromium 두지 않음). 확인 필요가 남아 있으면 메뉴에서 알려 준다

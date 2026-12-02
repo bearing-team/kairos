@@ -5,6 +5,7 @@ import { openAnnouncementWhere } from "@/server/matches";
 import { draftProgress } from "@/server/drafts";
 import { openComments, reviewStates, reviewTurn } from "@/server/reviewState";
 import type { ReviewPhase } from "@/lib/review";
+import { reviewAge, type DraftWork } from "@/lib/draftWork";
 import { ddayLabel, timeline, type Timeline } from "@/lib/dday";
 import { kstYmd } from "@/lib/kst";
 import type { ApplicationStatus } from "@/lib/status";
@@ -35,8 +36,10 @@ export type BoardCard = {
   openComments: number;
   /** 이전 버전에 남은 열린 코멘트 */
   previousComments: number;
-  /** 리뷰 열: 지금 단계와 누구 차례인지 */
-  review: { phase: ReviewPhase; line: string } | null;
+  /** 리뷰 열: 지금 단계와 누구 차례인지, 요청한 지 며칠째·기한 지남 */
+  review: { phase: ReviewPhase; line: string; age: { text: string; overdue: boolean } | null } | null;
+  /** 초안을 만드는 중이거나 실패함 (초안 작성·리뷰 열) */
+  draft: DraftWork;
   /** 지금 차례인 사람 */
   people: { id: string; name: string | null; email: string | null }[];
 };
@@ -88,7 +91,16 @@ export async function getBoard(now = new Date()) {
 
   const inProgress = [...drafting, ...review];
   const ids = inProgress.map((a) => a.id);
-  const [progress, comments, reviews] = await Promise.all([draftProgress(ids), openComments(ids), reviewStates(review.map((a) => a.id))]);
+  const reviewIds = review.map((a) => a.id);
+  const [progress, comments, reviews, rounds] = await Promise.all([
+    draftProgress(ids, now),
+    openComments(ids),
+    reviewStates(reviewIds),
+    reviewIds.length
+      ? prisma.reviewRound.findMany({ where: { applicationId: { in: reviewIds } }, orderBy: { number: "desc" }, distinct: ["applicationId"], select: { applicationId: true, createdAt: true, dueAt: true } })
+      : [],
+  ]);
+  const roundOf = new Map(rounds.map((r) => [r.applicationId, r]));
 
   const card = (a: Prisma.ApplicationGetPayload<{ select: typeof select }>): BoardCard => {
     const t = timeline(a.announcement.applyStart, a.announcement.applyEnd, now);
@@ -114,7 +126,18 @@ export async function getBoard(now = new Date()) {
       progress: p && p.total ? { done: p.done, total: p.total } : null,
       openComments: c?.current ?? 0,
       previousComments: c?.previous.reduce((n, p) => n + p.count, 0) ?? 0,
-      review: state && turn ? { phase: state.phase, line: turn.line } : null,
+      review:
+        state && turn
+          ? {
+              phase: state.phase,
+              line: turn.line,
+              age: (() => {
+                const r = roundOf.get(a.id);
+                return r && state.phase !== "outdated" ? reviewAge({ requestedAt: r.createdAt, dueAt: r.dueAt, waiting: state.phase === "waiting" }, now) : null;
+              })(),
+            }
+          : null,
+      draft: p?.work ?? null,
       people: turn ? turn.people : owner ? [owner] : [],
     };
   };

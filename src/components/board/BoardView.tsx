@@ -3,7 +3,8 @@
 import { useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRightLeft, MessageSquare } from "lucide-react";
+import { AlertCircle, ArrowRightLeft, LoaderCircle, MessageSquare } from "lucide-react";
+import { isMyTurn } from "@/lib/draftWork";
 import { moveCard } from "@/app/(app)/applications/actions";
 import { ReviewRequestDialog } from "@/components/review/ReviewRequestDialog";
 import { SubmitReasonDialog } from "@/components/review/SubmitCheck";
@@ -22,8 +23,22 @@ type Toast = { id: number; text: string; ok: boolean; link?: { href: string; lab
 const canDrop = (c: BoardCard, col: Column) => !(c.outcome !== null && col.dropStatus === "submitted") && c.status !== col.dropStatus && allowedNext(c.status).includes(col.dropStatus);
 
 /** 칸반 (DESIGN.md 5.4). 드래그 또는 카드의 "옮기기"로 상태 변경 → 서버 검증, 실패면 원위치 + 토스트 */
-export function BoardView({ columns, initial, recommendedMore }: { columns: readonly Column[]; initial: Record<BoardColumnKey, BoardCard[]>; recommendedMore: number }) {
+export function BoardView({
+  columns,
+  initial,
+  recommendedMore,
+  meId,
+  mineFirst = false,
+}: {
+  columns: readonly Column[];
+  initial: Record<BoardColumnKey, BoardCard[]>;
+  recommendedMore: number;
+  meId: string;
+  /** 주소에 ?mine=1 이면 "내 차례"로 시작 */
+  mineFirst?: boolean;
+}) {
   const [cards, setCards] = useState(initial);
+  const [mine, setMine] = useState(mineFirst);
   const [dragging, setDragging] = useState<{ card: BoardCard; from: BoardColumnKey } | null>(null);
   const [over, setOver] = useState<BoardColumnKey | null>(null);
   const [dialog, setDialog] = useState<{ kind: "review" | "submit"; card: BoardCard } | null>(null);
@@ -57,7 +72,7 @@ export function BoardView({ columns, initial, recommendedMore }: { columns: read
     if (to.dropStatus === "submitted" && submitNeedsReason(card.status, card.review?.phase ?? "unassigned")) return setDialog({ kind: "submit", card });
     const before = cards;
     // 먼저 옮겨 보여 주고, 서버가 거절하면 되돌린다
-    setCards((c) => ({ ...c, [from]: c[from].filter((x) => x.id !== card.id), [to.key]: [{ ...card, status: to.dropStatus }, ...c[to.key]] }));
+    setCards((c) => ({ ...c, [from]: c[from].filter((x) => x.id !== card.id), [to.key]: [{ ...card, status: to.dropStatus, draft: to.dropStatus === "drafting" && !card.progress ? "working" : card.draft }, ...c[to.key]] }));
     start(async () => {
       const r = await moveCard(card.id, card.status, to.dropStatus);
       if (!r?.ok) {
@@ -71,11 +86,38 @@ export function BoardView({ columns, initial, recommendedMore }: { columns: read
     });
   };
 
+  const all = Object.values(cards).reduce((n, l) => n + l.length, 0);
+  const mineCount = Object.values(cards).reduce((n, l) => n + l.filter((c) => isMyTurn(c, meId)).length, 0);
+  const pick = (v: boolean) => {
+    setMine(v);
+    // 새로고침·공유해도 같은 보기로 (서버를 다시 읽지 않게 주소만 바꾼다)
+    const url = new URL(location.href);
+    if (v) url.searchParams.set("mine", "1");
+    else url.searchParams.delete("mine");
+    history.replaceState(history.state, "", url);
+  };
+  const tab = (on: boolean) => `h-9 rounded-full px-4 text-[14px] transition-colors duration-[120ms] ${on ? "bg-surface font-semibold text-ink shadow-sm" : "font-medium text-ink-2 hover:text-ink"}`;
+
   return (
     <>
-      <section aria-label="진행 보드" className="grid grid-cols-1 items-start gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="flex flex-wrap items-center gap-3">
+        <div role="group" aria-label="보드 거르기" className="inline-flex rounded-full bg-surface-sunken p-1">
+          <button type="button" aria-pressed={!mine} onClick={() => pick(false)} className={tab(!mine)}>
+            전체 {all + recommendedMore}
+          </button>
+          <button type="button" aria-pressed={mine} onClick={() => pick(true)} className={tab(mine)}>
+            내 차례 {mineCount}
+          </button>
+        </div>
+        {mine ? <span className="text-[13px] text-ink-3">초안 담당이거나 리뷰할 차례인 카드만 보고 있어요</span> : null}
+      </div>
+      {/* 좁은 화면은 열 280 고정 가로 스크롤 (DESIGN.md 7절) */}
+      <section
+        aria-label="진행 보드"
+        className="-mx-1 flex snap-x snap-mandatory items-start gap-4 overflow-x-auto px-1 pb-3 xl:mx-0 xl:grid xl:snap-none xl:grid-cols-4 xl:overflow-visible xl:px-0 xl:pb-0"
+      >
         {columns.map((col) => {
-          const list = cards[col.key];
+          const list = mine ? cards[col.key].filter((c) => isMyTurn(c, meId)) : cards[col.key];
           const droppable = dragging ? canDrop(dragging.card, col) : false;
           return (
             <div
@@ -96,7 +138,7 @@ export function BoardView({ columns, initial, recommendedMore }: { columns: read
                 setOver(null);
               }}
               className={[
-                "flex flex-col gap-3 rounded-[24px] border p-4 backdrop-blur-[24px] transition-colors duration-[120ms]",
+                "flex w-[280px] flex-none snap-start flex-col gap-3 rounded-[24px] border p-4 backdrop-blur-[24px] transition-colors duration-[120ms] xl:w-auto",
                 dragging && over === col.key ? (droppable ? "border-accent bg-accent-soft" : "border-line bg-surface-sunken") : "border-[var(--glass-column-border)] bg-[var(--glass-column)]",
                 dragging && !droppable && over !== col.key ? "opacity-70" : "",
               ].join(" ")}
@@ -106,7 +148,7 @@ export function BoardView({ columns, initial, recommendedMore }: { columns: read
                   <span aria-hidden="true" className="size-2 rounded-full" style={{ background: col.dot }} />
                   {col.label}
                 </h2>
-                <span className="text-[13px] font-semibold text-ink-2">{list.length + (col.key === "recommended" ? recommendedMore : 0)}</span>
+                <span className="text-[13px] font-semibold text-ink-2">{list.length + (col.key === "recommended" && !mine ? recommendedMore : 0)}</span>
               </div>
               {list.length ? (
                 list.map((c) => (
@@ -124,9 +166,9 @@ export function BoardView({ columns, initial, recommendedMore }: { columns: read
                   />
                 ))
               ) : (
-                <p className="m-0 px-2 py-6 text-center text-[13px] text-ink-3">{col.key === "recommended" ? "추천할 공고가 없어요" : "비어 있어요"}</p>
+                <p className="m-0 px-2 py-6 text-center text-[13px] text-ink-3">{mine ? "내 차례인 카드가 없어요" : col.key === "recommended" ? "추천할 공고가 없어요" : "비어 있어요"}</p>
               )}
-              {col.key === "recommended" && recommendedMore ? (
+              {col.key === "recommended" && recommendedMore && !mine ? (
                 <Link href="/announcements" className="px-2 text-[13px] font-semibold text-accent hover:text-accent-hover">
                   {recommendedMore}개 더 보기
                 </Link>
@@ -201,7 +243,23 @@ function Card({
       <span className="text-[12px] text-ink-3">
         {[c.organization, c.progress ? `초안 ${c.progress.done}/${c.progress.total}` : null, c.outcome].filter(Boolean).join(" · ")}
       </span>
-      {c.review ? <span className="text-[13px] leading-[1.5] font-semibold text-ink-2">{c.review.line}</span> : null}
+      {c.review ? (
+        <span className="flex flex-col gap-0.5">
+          <span className="text-[13px] leading-[1.5] font-semibold text-ink-2">{c.review.line}</span>
+          {c.review.age ? <span className={`text-[12px] leading-[1.5] ${c.review.age.overdue ? "font-semibold text-urgent-text" : "text-ink-3"}`}>{c.review.age.text}</span> : null}
+        </span>
+      ) : null}
+      {c.draft === "working" ? (
+        <span className="flex items-center gap-1.5 text-[13px] font-semibold text-[var(--status-drafting-fg)]">
+          <LoaderCircle size={14} strokeWidth={2.2} aria-hidden="true" className="animate-spin motion-reduce:animate-none" />
+          초안 만드는 중
+        </span>
+      ) : c.draft === "failed" ? (
+        <Link href={href} draggable={false} className="flex w-fit items-center gap-1.5 text-[13px] font-semibold text-urgent-text hover:underline hover:underline-offset-4">
+          <AlertCircle size={14} strokeWidth={2.2} aria-hidden="true" />
+          초안 만들기 실패 · 다시 시도
+        </Link>
+      ) : null}
       <div className="flex flex-col gap-1.5">
         <div aria-hidden="true" className="h-1 rounded-full bg-track">
           <div className="h-1 rounded-full" style={{ width: `${bar * 100}%`, background: barColor }} />

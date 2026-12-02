@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import { startDraft, generateMissing, type DraftActionState } from "@/app/(app)/applications/draft-actions";
+import { startDraft, generateMissing, retryDraft, type DraftActionState } from "@/app/(app)/applications/draft-actions";
 import { OpenFormDialog } from "@/components/tracking/FormDialog";
 import { UnsavedNotice } from "@/components/review/Unsaved";
 
@@ -22,7 +22,16 @@ export function StartDraftButton({ applicationId, label, className }: { applicat
 }
 
 export function GenerateMissingButton({ draftId, label, className }: { draftId: string; label: string; className: string }) {
-  const [state, action, pending] = useActionState<DraftActionState, FormData>(generateMissing.bind(null, draftId), null);
+  return <DraftActionButton action={generateMissing.bind(null, draftId)} label={label} className={className} />;
+}
+
+/** 준비 단계에서 실패한 초안을 같은 버전으로 다시 */
+export function RetryDraftButton({ draftId, className }: { draftId: string; className: string }) {
+  return <DraftActionButton action={retryDraft.bind(null, draftId)} label="다시 시도" className={className} />;
+}
+
+function DraftActionButton({ action: run, label, className }: { action: (prev: DraftActionState) => Promise<DraftActionState>; label: string; className: string }) {
+  const [state, action, pending] = useActionState<DraftActionState, FormData>(run, null);
   return (
     <form action={action} className="flex flex-col gap-1">
       <button type="submit" disabled={pending} className={className}>
