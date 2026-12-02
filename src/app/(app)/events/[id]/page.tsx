@@ -1,14 +1,14 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { AlertCircle, ArrowLeft, ExternalLink, Pencil } from "lucide-react";
+import { AlertCircle, ArrowLeft, CalendarCheck, ExternalLink, Pencil } from "lucide-react";
 import { DeadlineText } from "@/components/events/DeadlineText";
 import { AttendeePicker, EventMemo, EventStatusActions, OptionCheckbox } from "@/components/events/EventControls";
 import { PageHeaderSkeleton } from "@/components/layout/PageHeader";
 import { buttonClass } from "@/components/ui/Button";
 import { EventStatusChip } from "@/components/ui/StatusChip";
 import { eventDdayLabel } from "@/lib/dday";
-import { allowedEventNext, checkEventTransition, EVENT_OPTION_LABEL, eventDateLabel, nextDeadline } from "@/lib/events";
+import { allowedEventNext, checkEventTransition, EVENT_OPTION_LABEL, eventDateLabel, eventEnded, eventFollowUp, nextDeadline } from "@/lib/events";
 import { formatKstRelative } from "@/lib/format";
 import { EVENT_STATUS_STYLE } from "@/lib/status";
 import { getEvent } from "@/server/events/store";
@@ -32,8 +32,14 @@ async function Detail({ params }: { params: Params }) {
   if (!e) notFound();
 
   const now = new Date();
-  // 이유는 누를 때 받으므로 여기서는 빈 이유 때문에 "안 감"이 빠지지 않게 한다
-  const next = allowedEventNext(e.status).filter((to) => checkEventTransition(e.status, to, e.startDate, now, "-").ok);
+  const ended = eventEnded(e.startDate, e.endDate, now);
+  // 이유는 누를 때 받으므로 여기서는 빈 이유 때문에 "안 감"이 빠지지 않게 한다.
+  // 끝난 행사는 다녀왔는지만 정한다 (다녀옴에서 되돌리기는 남긴다)
+  const next = allowedEventNext(e.status).filter(
+    (to) => checkEventTransition(e.status, to, e.startDate, now, "-").ok && (!ended || e.status === "attended" || to === "attended" || to === "skipped"),
+  );
+  const followUp = eventFollowUp(e, now);
+  const attended = e.status === "attended";
   const noDeadline = e.options.filter((o) => !o.applyEnd && !o.applyText);
   const checks = [
     ...(!e.startDate ? ["행사일이 정해졌는지"] : []),
@@ -49,6 +55,22 @@ async function Detail({ params }: { params: Params }) {
     ] as const
   ).filter(([, v]) => v);
 
+  const memo = (
+    <section className="flex flex-col gap-3">
+      <div className="flex flex-col gap-1">
+        <h2 id="memo" className="m-0 text-[20px] font-bold">
+          {attended ? "다녀온 기록" : "메모"}
+        </h2>
+        {attended ? <p className="m-0 text-[13px] text-ink-3">다음에 비슷한 행사를 고를 때 참고해요.</p> : null}
+      </div>
+      <EventMemo
+        eventId={e.id}
+        memo={e.memo ?? ""}
+        placeholder={attended ? "누구를 만났는지, 무엇을 얻었는지, 이어서 할 일을 남겨 두세요" : "준비할 것, 만날 사람, 다음에 할 일을 남겨 두세요"}
+      />
+    </section>
+  );
+
   return (
     <>
       <Link href="/events" className="-mb-4 inline-flex w-fit items-center gap-1.5 text-[14px] font-semibold text-ink-2 hover:text-ink">
@@ -56,8 +78,9 @@ async function Detail({ params }: { params: Params }) {
         행사
       </Link>
 
-      <div className="flex flex-wrap items-start gap-6">
-        <div className="flex min-w-0 flex-[1_1_520px] flex-col gap-6">
+      {/* 좁은 화면: 행사 정보 → 참가 결정 → 소개·메모. 넓은 화면: 오른쪽에 참가 결정 고정 */}
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_360px] xl:grid-rows-[auto_1fr]">
+        <div className="flex min-w-0 flex-col gap-6 xl:col-start-1 xl:row-start-1">
           <header className="flex flex-col gap-3">
             <div className="flex flex-wrap items-center gap-2 text-[13px] font-semibold text-ink-2">
               <EventStatusChip status={e.status} />
@@ -76,11 +99,14 @@ async function Detail({ params }: { params: Params }) {
                   </div>
                 ))}
               </dl>
-            ) : null}
+            ) : (
+              <p className="m-0 text-[14px] text-ink-3">일시·장소 정보가 없어요. 고치기에서 채워 주세요.</p>
+            )}
             <div className="flex flex-wrap gap-2">
               {e.url ? (
                 <a href={e.url} target="_blank" rel="noreferrer" className={buttonClass("soft", "sm")}>
                   행사 페이지 <ExternalLink size={14} strokeWidth={2.2} aria-hidden="true" />
+                  <span className="sr-only">(새 창)</span>
                 </a>
               ) : null}
               <Link href={`/events/${e.id}/edit`} className={buttonClass("soft", "sm")}>
@@ -103,7 +129,7 @@ async function Detail({ params }: { params: Params }) {
                         {o.label} <span className="text-[12px] font-semibold text-ink-3">{EVENT_OPTION_LABEL[o.kind]}</span>
                       </span>
                       <span className="text-[13px]">
-                        {!o.applyEnd && o.applyText ? <span className="text-ink-2">신청 마감 {o.applyText}</span> : <DeadlineText d={nextDeadline([o], now)} />}
+                        <DeadlineText d={nextDeadline([o], now)} going={e.status === "going" && o.selected} />
                         {o.applyEnd && o.applyText ? <span className="text-ink-3"> · {o.applyText}</span> : null}
                       </span>
                       {o.note ? <span className="text-[13px] leading-[1.5] text-ink-3">{o.note}</span> : null}
@@ -111,7 +137,7 @@ async function Detail({ params }: { params: Params }) {
                     <div className="flex flex-wrap items-center gap-4">
                       <OptionCheckbox eventId={e.id} optionId={o.id} label={o.label} selected={o.selected} />
                       {o.applyUrl ? (
-                        <a href={o.applyUrl} target="_blank" rel="noreferrer" aria-label={`${o.label} 신청 페이지`} className={buttonClass("soft", "sm")}>
+                        <a href={o.applyUrl} target="_blank" rel="noreferrer" aria-label={`${o.label} 신청 페이지 (새 창)`} className={buttonClass("soft", "sm")}>
                           신청 페이지 <ExternalLink size={14} strokeWidth={2.2} aria-hidden="true" />
                         </a>
                       ) : null}
@@ -121,33 +147,20 @@ async function Detail({ params }: { params: Params }) {
               </ul>
             </section>
           ) : null}
-
-          {e.summary ? (
-            <section aria-labelledby="summary" className="flex flex-col gap-3">
-              <h2 id="summary" className="m-0 text-[20px] font-bold">
-                소개
-              </h2>
-              <div className="rounded-xl border border-line bg-surface p-6 text-[15px] leading-[1.75] break-words whitespace-pre-line text-ink-2">{e.summary}</div>
-            </section>
-          ) : null}
-
-          {e.sourceText ? (
-            <details className="rounded-xl border border-line bg-surface p-6">
-              <summary className="cursor-pointer text-[14px] font-semibold text-ink-2">받은 안내문 보기</summary>
-              <div className="mt-4 text-[14px] leading-[1.7] break-words whitespace-pre-wrap text-ink-2">{e.sourceText}</div>
-            </details>
-          ) : null}
-
-          <section className="flex flex-col gap-3">
-            <h2 id="memo" className="m-0 text-[20px] font-bold">
-              메모
-            </h2>
-            <EventMemo eventId={e.id} memo={e.memo ?? ""} />
-          </section>
         </div>
 
-        <aside aria-label="참가 결정" className="flex w-full flex-none flex-col gap-5 rounded-xl border border-line bg-surface p-6 xl:sticky xl:top-10 xl:w-[360px]">
-          {checks.length ? (
+        <aside
+          aria-label="참가 결정"
+          className="flex min-w-0 flex-col gap-5 self-start rounded-xl border border-line bg-surface p-6 xl:sticky xl:top-10 xl:col-start-2 xl:row-span-2 xl:row-start-1"
+        >
+          {followUp === "attendance" ? (
+            <p className="m-0 flex items-start gap-2 rounded-md bg-check-bg px-4 py-3 text-[14px] leading-[1.5] font-semibold text-check-fg">
+              <CalendarCheck size={16} strokeWidth={2.2} aria-hidden="true" className="mt-0.5 flex-none" />
+              행사가 끝났어요. 다녀왔는지 표시하고 기록을 남겨 주세요.
+            </p>
+          ) : null}
+
+          {checks.length && !ended ? (
             <section aria-labelledby="checks" className="flex flex-col gap-3">
               <h2 id="checks" className="m-0 text-[15px] font-bold">
                 확인 필요
@@ -165,13 +178,13 @@ async function Detail({ params }: { params: Params }) {
 
           <section aria-labelledby="attendees" className="flex flex-col gap-3">
             <h2 id="attendees" className="m-0 text-[15px] font-bold">
-              참석자
+              {attended ? "다녀온 사람" : "참석자"}
             </h2>
             <AttendeePicker eventId={e.id} users={members.map(({ id, name, email }) => ({ id, name, email }))} selected={e.attendeeIds} />
           </section>
 
           <div className="border-t border-line pt-5">
-            <EventStatusActions key={e.status} eventId={e.id} status={e.status} next={next} />
+            <EventStatusActions key={e.status} eventId={e.id} status={e.status} next={next} ended={ended} />
           </div>
 
           <section aria-labelledby="history" className="flex flex-col gap-2 border-t border-line pt-4">
@@ -189,6 +202,28 @@ async function Detail({ params }: { params: Params }) {
             </ol>
           </section>
         </aside>
+
+        <div className="flex min-w-0 flex-col gap-6 xl:col-start-1 xl:row-start-2">
+          {attended ? memo : null}
+
+          {e.summary ? (
+            <section aria-labelledby="summary" className="flex flex-col gap-3">
+              <h2 id="summary" className="m-0 text-[20px] font-bold">
+                소개
+              </h2>
+              <div className="rounded-xl border border-line bg-surface p-6 text-[15px] leading-[1.75] break-words whitespace-pre-line text-ink-2">{e.summary}</div>
+            </section>
+          ) : null}
+
+          {e.sourceText ? (
+            <details className="rounded-xl border border-line bg-surface p-6">
+              <summary className="cursor-pointer text-[14px] font-semibold text-ink-2">받은 안내문 보기</summary>
+              <div className="mt-4 text-[14px] leading-[1.7] break-words whitespace-pre-wrap text-ink-2">{e.sourceText}</div>
+            </details>
+          ) : null}
+
+          {attended ? null : memo}
+        </div>
       </div>
     </>
   );
