@@ -26,7 +26,8 @@ concurrency:
 
 jobs:
   deploy:
-    if: vars.AWS_WORKER_DEPLOY_ROLE_ARN != ''
+    # 미러 저장소(bearing-team/kairos)에도 이 파일이 그대로 복사되므로, 원본 저장소에서만 실행한다
+    if: github.repository == 'blast-dev-team/kairos' && vars.AWS_WORKER_DEPLOY_ROLE_ARN != ''
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
