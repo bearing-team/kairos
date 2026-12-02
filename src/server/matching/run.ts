@@ -5,6 +5,7 @@ import { STATUS_STYLE } from "@/lib/status";
 import { kstDayStart } from "@/lib/kst";
 import { isTracked, TRACKED } from "@/lib/transitions";
 import { hardFilter } from "./hardFilter";
+import { isNewsItem } from "@/lib/announcementList";
 import { scoreAnnouncement, type ScoreContext } from "./score";
 import { cancelOpenReviews } from "@/server/reviewState";
 import type { Prisma } from "@/generated/prisma/client";
@@ -19,7 +20,7 @@ export type RefreshResult = { checked: number; created: number; excluded: number
  * - 제출한 뒤의 공고와 기록용 공고(recordOnly)는 건드리지 않는다
  * - 통과했고 점수가 없거나 공고 내용이 바뀌었으면 점수 대기(pending)
  */
-export const NEWSLETTER_UNSCORED = ["뉴스", "투자", "기타"];
+export { NEWSLETTER_UNSCORED } from "@/lib/announcementList";
 
 export async function refreshMatches(opts: { announcementIds?: string[]; now?: Date } = {}): Promise<RefreshResult> {
   const now = opts.now ?? new Date();
@@ -52,7 +53,7 @@ export async function refreshMatches(opts: { announcementIds?: string[]; now?: D
     const app = a.applications[0];
     if (app && isTracked(app.status)) continue;
     // 뉴스레터의 뉴스·투자 소식은 목록에만 보이고 점수는 매기지 않는다 (지원할 공고가 아님)
-    const scorable = !(a.source === "newsletter" && a.category !== null && NEWSLETTER_UNSCORED.includes(a.category));
+    const scorable = !isNewsItem(a);
     const needsScore = f.passed && scorable && (!match || match.scoreStatus === "skipped" || (match.scoreStatus !== "pending" && match.scoreStatus !== "running" && match.scoredHash !== a.contentHash));
 
     if (!match) {

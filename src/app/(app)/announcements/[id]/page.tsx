@@ -2,7 +2,7 @@ import { Suspense, type ReactNode } from "react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { connection } from "next/server";
-import { AlertCircle, ArrowLeft, Check, ExternalLink, FileText, Paperclip } from "lucide-react";
+import { AlertCircle, CalendarX, Check, ExternalLink, FileText, Newspaper, Paperclip } from "lucide-react";
 import { PageHeaderSkeleton } from "@/components/layout/PageHeader";
 import { StatusChip } from "@/components/ui/StatusChip";
 import { TimelineBar } from "@/components/ui/TimelineBar";
@@ -13,6 +13,8 @@ import { ExcludeDialog } from "@/components/detail/ExcludeDialog";
 import { RescoreButton } from "@/components/detail/RescoreButton";
 import { MarkSeen } from "@/components/detail/MarkSeen";
 import { TriageBar } from "@/components/announcements/Triage";
+import { BackToList } from "@/components/announcements/ListMemory";
+import { isNewsItem } from "@/lib/announcementList";
 import { unsortedQueue } from "@/server/announcements";
 import { timeline } from "@/lib/dday";
 import { SOURCE_LABEL } from "@/lib/sources";
@@ -54,7 +56,9 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
   if (a.duplicateOf) redirect(`/announcements/${a.duplicateOf.id}`); // 중복이면 대표 공고로
 
   const now = new Date();
-  const unsorted = app?.status === "new" || app?.status === "triage";
+  // 뉴스·투자 소식은 분류하지 않는다 (목록의 "소식"에서만 보임)
+  const newsItem = isNewsItem(a);
+  const unsorted = !newsItem && (app?.status === "new" || app?.status === "triage");
   // 분류 대기열에서 지금 위치와 다음 공고 (마지막이면 앞에서 건너뛴 것으로 돌아간다)
   const inReview = app?.status === "review";
   const [queue, progress, docs, members, reviewState] = await Promise.all([
@@ -87,10 +91,7 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
     <>
       {app?.status === "new" ? <MarkSeen applicationId={app.id} /> : null}
 
-      <Link href="/announcements" className="-mb-4 inline-flex w-fit items-center gap-1.5 text-[14px] font-semibold text-ink-2 hover:text-ink">
-        <ArrowLeft size={16} strokeWidth={2} aria-hidden="true" />
-        전체 공고
-      </Link>
+      <BackToList />
 
       <div className="flex flex-wrap items-start gap-6">
         {/* 왼쪽: 공고 내용 */}
@@ -174,6 +175,26 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
 
         {/* 오른쪽: 판단 패널 */}
         <aside aria-label="적합도와 진행" className="flex w-full flex-none flex-col gap-5 rounded-xl border border-line bg-surface p-6 xl:sticky xl:top-10 xl:w-[360px]">
+          {t.phase === "closed" && app && !isTracked(app.status) ? (
+            <div role="status" className="flex items-start gap-2.5 rounded-lg bg-surface-subtle p-4">
+              <CalendarX size={18} strokeWidth={2} aria-hidden="true" className="mt-0.5 flex-none text-ink-3" />
+              <div className="flex flex-col gap-0.5">
+                <span className="text-[14px] font-semibold">접수가 끝난 공고예요</span>
+                <span className="text-[13px] leading-[1.5] text-ink-3">
+                  {t.daysAgo === 0 ? "오늘" : `${t.daysAgo}일 전에`} 마감됐어요. 연장·추가 모집이 있는지 원문을 확인해 주세요.
+                </span>
+              </div>
+            </div>
+          ) : null}
+          {newsItem ? (
+            <div className="flex items-start gap-2.5 rounded-lg bg-surface-subtle p-4">
+              <Newspaper size={18} strokeWidth={2} aria-hidden="true" className="mt-0.5 flex-none text-ink-3" />
+              <div className="flex flex-col gap-0.5">
+                <span className="text-[14px] font-semibold">{a.category} 소식이에요</span>
+                <span className="text-[13px] leading-[1.5] text-ink-3">뉴스레터에서 온 읽을거리라 점수를 매기지 않고 분류하지 않아요.</span>
+              </div>
+            </div>
+          ) : null}
           {match?.score !== null && match?.score !== undefined ? (
             <div className="flex items-center gap-5">
               <ScoreRing score={match.score} />
@@ -183,7 +204,7 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
                 {llmConfigured() ? <RescoreButton matchId={match.id} /> : null}
               </div>
             </div>
-          ) : (match && !match.hardFilterPassed) || a.recordOnly ? null : (
+          ) : (match && !match.hardFilterPassed) || a.recordOnly || newsItem ? null : (
             <div className="flex flex-col gap-2 rounded-lg bg-surface-subtle p-4">
               <span className="text-[14px] font-semibold">
                 {match?.scoreStatus === "failed" ? "점수를 매기지 못했어요" : match?.scoreStatus === "running" ? "점수를 매기는 중이에요" : "아직 점수가 없어요"}
@@ -264,7 +285,7 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
             </section>
           ) : null}
 
-          {app ? <Actions app={app} hasDraft={!!progress} review={review} unsorted={unsorted} submit={{ members, meId: me.id, today: kstDateString(now) }} /> : <p className="m-0 text-[13px] text-ink-3">아직 매칭 전이에요. 공고 관리하기에서 지금 가져오기를 누르면 규칙 검사를 해요.</p>}
+          {newsItem ? null : app ? <Actions app={app} hasDraft={!!progress} review={review} unsorted={unsorted} submit={{ members, meId: me.id, today: kstDateString(now) }} /> : <p className="m-0 text-[13px] text-ink-3">아직 매칭 전이에요. 공고 관리하기에서 지금 가져오기를 누르면 규칙 검사를 해요.</p>}
 
           {app?.events.length ? (
             <section aria-labelledby="history" className="flex flex-col gap-2 border-t border-line pt-4">
@@ -291,6 +312,7 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
           announcementId={a.id}
           status={app.status}
           position={idx >= 0 ? idx + 1 : null}
+          closed={t.phase === "closed"}
           total={queue.length}
           nextHref={nextId ? `/announcements/${nextId}` : null}
         />

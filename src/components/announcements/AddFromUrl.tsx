@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
+import Link from "next/link";
 import { Link2 } from "lucide-react";
 import { extractUrl, saveManualAnnouncement, type ExtractState, type SaveState } from "@/app/(app)/announcements/actions";
 import { Field, TextArea, TextInput } from "@/components/form/fields";
@@ -28,6 +29,11 @@ export function AddFromUrl() {
             </button>
           </div>
         </Field>
+        {extract && !extract.ok && extract.existingId ? (
+          <Link href={`/announcements/${extract.existingId}`} className="-mt-2 w-fit text-[13px] font-semibold text-accent hover:text-accent-hover">
+            그 공고 보기
+          </Link>
+        ) : null}
       </form>
 
       {result ? <ReviewForm key={result.page.url} result={result} /> : null}

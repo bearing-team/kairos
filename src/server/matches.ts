@@ -1,6 +1,7 @@
 import { prisma } from "@/server/db";
 import { getCompany } from "@/server/company";
 import { kstDayStart } from "@/lib/kst";
+import { NOT_NEWS_WHERE } from "@/lib/announcementList";
 import { FOCUS_STATUSES, TRACKED } from "@/lib/transitions";
 import type { Prisma } from "@/generated/prisma/client";
 
@@ -30,12 +31,12 @@ export const rowSelect = {
 } satisfies Prisma.ApplicationSelect;
 export type AppRow = Prisma.ApplicationGetPayload<{ select: typeof rowSelect }>;
 
-/** "이번 주에 챙길 공고" (ARCHITECTURE.md 5.3): 7일 이내 마감 또는 점수 85+, 상태 new|drafting|review. 홈 헤드라인과 Slack 다이제스트가 같이 쓴다 */
+/** "이번 주에 챙길 공고" (ARCHITECTURE.md 5.3): 7일 이내 마감 또는 점수 85+, 상태 new|drafting|review. 홈 헤드라인과 Slack 다이제스트가 같이 쓴다. 소식(뉴스·투자)은 지원할 공고가 아니라 뺀다 */
 export function focusWhere(companyId: string, now: Date): Prisma.ApplicationWhereInput {
   const weekEnd = new Date(kstDayStart(now).getTime() + 8 * DAY); // D-7 마감까지
   return {
     companyId,
-    announcement: openAnnouncementWhere(now),
+    announcement: { AND: [openAnnouncementWhere(now), NOT_NEWS_WHERE] },
     status: { in: FOCUS_STATUSES },
     OR: [{ announcement: { applyEnd: { lt: weekEnd } } }, { match: { score: { gte: 85 } } }],
   };

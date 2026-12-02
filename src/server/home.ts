@@ -10,6 +10,7 @@ import { myTurn } from "@/server/requests";
 import { unsortedQueue } from "@/server/announcements";
 import type { CurrentUser } from "@/server/session";
 import { kstDayStart } from "@/lib/kst";
+import { NOT_NEWS_WHERE } from "@/lib/announcementList";
 import { eventDdayLabel, timeline } from "@/lib/dday";
 import { eventDateLabel, nextDeadline, type Deadline } from "@/lib/events";
 import { isDueSoon, needsAttention, scheduleItems, scheduleText, type ScheduleItem } from "@/lib/tracking";
@@ -19,6 +20,9 @@ import { HERO_STATUSES, IN_PROGRESS, UNSORTED } from "@/lib/transitions";
 import type { ApplicationStatus, Prisma } from "@/generated/prisma/client";
 
 const DAY = 86_400_000;
+
+/** 홈에 올리는 공고: 마감 안 된 대표 공고 중 소식(뉴스레터의 뉴스·투자)은 뺀다. 공고 목록 기본 화면(`baseWhere`)과 같은 기준 */
+const homeOpen = (now: Date): Prisma.AnnouncementWhereInput => ({ AND: [openAnnouncementWhere(now), NOT_NEWS_WHERE] });
 
 // ── 추천 공고 탭 ─────────────────────────────
 
@@ -52,13 +56,13 @@ const byDeadline: Prisma.ApplicationOrderByWithRelationInput[] = [
 ];
 
 export async function getHomeData(me: CurrentUser, tab: HomeTab, now = new Date()) {
-  const open = openAnnouncementWhere(now);
+  const open = homeOpen(now);
   const base = { companyId: me.companyId, announcement: open } satisfies Prisma.ApplicationWhereInput;
   const focus = focusWhere(me.companyId, now);
 
   // DB까지 오가는 시간이 길어 한꺼번에 보낸다. 급한 공고·새 공고는 대표와 겹칠 수 있어 2개씩 읽고 대표를 뺀다
   const [todayNew, focusCount, hero, counts, urgentTop, freshTop, main, excluded] = await Promise.all([
-    prisma.announcement.count({ where: { duplicateOfId: null, recordOnly: false, firstSeenAt: { gte: kstDayStart(now) } } }),
+    prisma.announcement.count({ where: { AND: [{ duplicateOfId: null, recordOnly: false, firstSeenAt: { gte: kstDayStart(now) } }, NOT_NEWS_WHERE] } }),
     prisma.application.count({ where: focus }),
     prisma.application.findFirst({
       where: { ...base, status: { in: HERO_STATUSES }, match: { score: { not: null } } },
@@ -67,7 +71,7 @@ export async function getHomeData(me: CurrentUser, tab: HomeTab, now = new Date(
     }),
     prisma.application.groupBy({ by: ["status"], where: base, _count: { _all: true } }),
     prisma.application.findMany({
-      where: { ...base, status: { in: ["drafting", "review"] }, announcement: { ...open, applyEnd: { not: null } } },
+      where: { ...base, status: { in: ["drafting", "review"] }, announcement: { AND: [open, { applyEnd: { not: null } }] } },
       orderBy: { announcement: { applyEnd: "asc" } },
       take: 2,
       select: rowSelect,
@@ -211,7 +215,7 @@ function pickDue(dueAt: Date | null, now: Date, deadline = false) {
  * 마감 임박 id는 getHomeData()가 정하므로 약속으로 받아 조회를 먼저 보내 둔다
  */
 async function draftsCard(me: CurrentUser, now: Date, skip: Promise<string | null>): Promise<TodayCard> {
-  const where: Prisma.ApplicationWhereInput = { companyId: me.companyId, status: { in: ["drafting", "review"] }, announcement: openAnnouncementWhere(now) };
+  const where: Prisma.ApplicationWhereInput = { companyId: me.companyId, status: { in: ["drafting", "review"] }, announcement: homeOpen(now) };
   const [count, all, skipId] = await Promise.all([
     prisma.application.count({ where }),
     prisma.application.findMany({
@@ -327,7 +331,7 @@ async function triageCard(me: CurrentUser, now: Date) {
   const [queue, today] = await Promise.all([
     unsortedQueue(now),
     prisma.application.count({
-      where: { companyId: me.companyId, status: { in: UNSORTED }, announcement: { ...openAnnouncementWhere(now), firstSeenAt: { gte: kstDayStart(now) } } },
+      where: { companyId: me.companyId, status: { in: UNSORTED }, announcement: { AND: [homeOpen(now), { firstSeenAt: { gte: kstDayStart(now) } }] } },
     }),
   ]);
   return { count: queue.length, today, firstId: queue[0] ?? null };
