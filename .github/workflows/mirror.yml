@@ -1,0 +1,48 @@
+# main에 올라가면 같은 커밋을 bearing-team/kairos 의 main 으로 그대로 밀어 넣는다(강제 push — 미러 쪽 main 은 항상 원본과 같다).
+# 미러 쪽에서 직접 커밋하면 다음 동기화 때 덮어써지므로, 작업은 항상 이 저장소(blast-dev-team/kairos)에서만 한다.
+#
+# 인증: bearing-team/kairos 에 쓰기 권한 deploy key 를 등록하고, 그 개인 키를 이 저장소 secret MIRROR_DEPLOY_KEY 로 넣는다.
+#   ssh-keygen -t ed25519 -N "" -C "kairos-mirror" -f mirror_key
+#   gh repo deploy-key add mirror_key.pub -R bearing-team/kairos --allow-write -t "mirror from blast-dev-team"
+#   gh secret set MIRROR_DEPLOY_KEY -R blast-dev-team/kairos < mirror_key
+#   rm mirror_key mirror_key.pub
+name: mirror
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: mirror
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  mirror:
+    # 이 파일도 미러에 복사되므로, 원본 저장소에서만 동작한다
+    if: github.repository == 'blast-dev-team/kairos'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: bearing-team/kairos 로 push
+        env:
+          MIRROR_DEPLOY_KEY: ${{ secrets.MIRROR_DEPLOY_KEY }}
+        run: |
+          if [ -z "$MIRROR_DEPLOY_KEY" ]; then
+            echo "::error::secret MIRROR_DEPLOY_KEY 가 없습니다. mirror.yml 상단의 설정 방법을 참고하세요."
+            exit 1
+          fi
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$MIRROR_DEPLOY_KEY" > ~/.ssh/mirror_key
+          chmod 600 ~/.ssh/mirror_key
+          # GitHub 공식 호스트 키(https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/githubs-ssh-key-fingerprints)
+          echo "github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl" >> ~/.ssh/known_hosts
+          export GIT_SSH_COMMAND="ssh -i ~/.ssh/mirror_key -o IdentitiesOnly=yes"
+          git push --force git@github.com:bearing-team/kairos.git "${GITHUB_SHA}:refs/heads/main"
