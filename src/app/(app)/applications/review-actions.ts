@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/server/db";
 import { requireUser } from "@/server/session";
 import { submitFacts } from "@/server/reviewState";
-import { addReviewer, cancelReview, declineReview, requestReview, reviewDialogData, setOwner, submitVerdict, type ReviewDialogData, type ReviewResult } from "@/server/reviews";
+import { addReviewer, cancelReview, declineReview, delegateReview, requestReview, reviewDialogData, setOwner, submitVerdict, type ReviewDialogData, type ReviewResult } from "@/server/reviews";
 import { submitNeedsReason } from "@/lib/review";
 
 export type ReviewActionState = { ok: boolean; message?: string };
@@ -34,6 +34,12 @@ export async function sendVerdict(requestId: string, verdict: string, seen: stri
 
 export async function sendDecline(requestId: string, fd: FormData): Promise<ReviewActionState> {
   return done(await declineReview(await requireUser(), String(requestId), text(fd.get("summary"), 1000)));
+}
+
+export async function sendDelegate(requestId: string, fd: FormData): Promise<ReviewActionState> {
+  const toId = String(fd.get("toId") ?? "");
+  if (!toId) return { ok: false, message: "넘겨받을 사람을 골라 주세요" };
+  return done(await delegateReview(await requireUser(), String(requestId), toId, text(fd.get("note"), 1000)));
 }
 
 export async function addReviewerAction(applicationId: string, userId: string): Promise<ReviewActionState> {

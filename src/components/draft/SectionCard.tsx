@@ -50,7 +50,8 @@ function Counter({ n, limit }: { n: number; limit: number | null }) {
   );
 }
 
-export function SectionCard({ s, llm, comments, meId }: { s: SectionView; llm: boolean; comments: CommentView[]; meId: string }) {
+/** live = 최신 버전 (수정 제안을 달고 적용할 수 있다) */
+export function SectionCard({ s, llm, comments, meId, live }: { s: SectionView; llm: boolean; comments: CommentView[]; meId: string; live: boolean }) {
   const router = useRouter();
   const [editing, setEditing] = useState(false);
   const [comparing, setComparing] = useState(false);
@@ -302,7 +303,7 @@ export function SectionCard({ s, llm, comments, meId }: { s: SectionView; llm: b
           </div>
         )}
       </div>
-      <CommentThread sectionId={s.id} title={s.title} comments={comments} meId={meId} />
+      <CommentThread sectionId={s.id} title={s.title} comments={comments} meId={meId} current={live && !busy ? s.content : null} />
       {confirmMode ? (
         <OpenFormDialog
           title="직접 고친 글을 AI가 다시 쓸까요?"

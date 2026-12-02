@@ -38,6 +38,7 @@ model User {
   drafts            Draft[]
   comments          ReviewComment[]    @relation("CommentAuthor")
   resolvedComments  ReviewComment[]    @relation("CommentResolver")
+  appliedComments   ReviewComment[]    @relation("CommentApplier")
   createdAt         DateTime           @default(now())
   updatedAt         DateTime           @updatedAt
 
@@ -574,6 +575,13 @@ model ReviewComment {
   resolvedAt   DateTime?
   resolvedById String?
   resolvedBy   User?        @relation("CommentResolver", fields: [resolvedById], references: [id], onDelete: SetNull)
+  /// 수정 제안: 이 섹션·칸을 이 글로 바꾸자는 제안 (첫 코멘트에만, 고르는 칸은 없음). 적용하면 본문이 바뀌고 코멘트는 해결된다
+  suggestion     String?
+  /// 제안할 때 본 본문. 적용할 때 지금 본문과 다르면 다시 확인한다
+  suggestionBase String?
+  appliedAt      DateTime?
+  appliedById    String?
+  appliedBy      User?        @relation("CommentApplier", fields: [appliedById], references: [id], onDelete: SetNull)
   createdAt    DateTime     @default(now())
   updatedAt    DateTime     @updatedAt
 

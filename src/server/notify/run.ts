@@ -331,6 +331,36 @@ export async function sendReviewRound(roundId: string, toIds: string[], now = ne
   return deliver("review", text, r.requests.length, null, { manual: true, userId: from.id });
 }
 
+/** 리뷰 넘기기 알림: 넘겨받은 사람에게. 넘긴 사람과 남긴 말은 그때의 기록(event)으로 */
+export async function sendReviewHandoff(eventId: string, now = new Date()): Promise<SendResult | null> {
+  if (!slackConfigured()) return null;
+  const e = await prisma.workRequestEvent.findUnique({
+    where: { id: eventId },
+    select: {
+      note: true,
+      user: mentionSelect,
+      request: {
+        select: {
+          status: true,
+          applicationId: true,
+          to: mentionSelect,
+          round: { select: { number: true, dueAt: true, draft: { select: { sections: { select: { content: true, needsCheck: true } } } } } },
+          application: { select: { announcement: { select: { title: true, applyStart: true, applyEnd: true } } } },
+        },
+      },
+    },
+  });
+  const r = e?.request;
+  if (!e?.user || !r?.round || r.status !== "open") return null;
+  const { title, applyStart, applyEnd } = r.application.announcement;
+  const { empty, checks } = draftCounts(r.round.draft.sections);
+  const text = reviewRoundText(
+    { to: [mention(r.to)], from: personName(e.user), title, url: draftUrl(r.applicationId), round: r.round.number, message: e.note, dueAt: r.round.dueAt, applyStart, applyEnd, empty, checks, handoff: true },
+    now,
+  );
+  return deliver("review", text, 1, null, { manual: true, userId: e.user.id });
+}
+
 const NEXT_STEP: Partial<Record<ReviewPhase, string>> = {
   fixing: "모두 답했어요. 고친 뒤 다시 리뷰를 요청해 주세요",
   ready: "모두 답했어요. 이제 제출할 수 있어요",

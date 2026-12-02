@@ -34,6 +34,8 @@ import { ReviewBar } from "@/components/review/ReviewBar";
 import { OwnerSelect, ReviewPanel } from "@/components/review/ReviewPanel";
 import { ReviewRequestButton } from "@/components/review/ReviewRequestDialog";
 import { UnsavedProvider } from "@/components/review/Unsaved";
+import { ActivityLog } from "@/components/review/ActivityLog";
+import { applicationActivity } from "@/server/activity";
 import { nowHint, reviewerRows } from "@/components/review/view";
 import { prisma } from "@/server/db";
 import { changedAfterApproval, changedSinceReview, contentHash, lastReview, latestRound, openComments as countOpenComments, personName } from "@/server/reviewState";
@@ -55,13 +57,14 @@ async function Draft({ params, searchParams }: { params: Promise<{ id: string }>
   const { id } = await params;
   const { v } = await searchParams;
   // 같이 읽되, 우리 회사 지원이 아니면(data 없음) 나머지는 쓰지 않는다
-  const [data, reqs, allMembers, round, commentCounts, last] = await Promise.all([
+  const [data, reqs, allMembers, round, commentCounts, last, activity] = await Promise.all([
     getDraftPage(id, me.companyId, v ? Number(v) || undefined : undefined),
     applicationRequests(me, id),
     companyMembers(me.companyId),
     latestRound(prisma, id),
     countOpenComments([id]),
     lastReview(id, me.companyId, me.id),
+    applicationActivity(id, me.companyId),
   ]);
   if (!data) notFound();
   const { app, draft } = data;
@@ -82,12 +85,17 @@ async function Draft({ params, searchParams }: { params: Promise<{ id: string }>
       author: c.author,
       resolved: c.resolvedAt ? { by: who(c.resolvedBy), when: formatKstRelative(c.resolvedAt, now) } : null,
       replies: c.replies.map((r) => ({ id: r.id, body: r.body, when: formatKstRelative(r.createdAt, now), author: r.author })),
+      suggestion:
+        c.suggestion === null
+          ? null
+          : { text: c.suggestion, base: c.suggestionBase ?? "", applied: c.appliedAt ? { by: who(c.appliedBy), when: formatKstRelative(c.appliedAt, now) } : null },
     }));
   const openComments = sections.flatMap((sec) => sec.comments.filter((c) => !c.resolvedAt).map((c) => ({ sec, c })));
   // AI가 새로 쓸 섹션 (글이 남은 실패는 빼서 빈 섹션 쓰기가 덮어쓰지 않게)
   const missing = sections.filter(needsWriting).length;
   const checkOrders = sections.filter((s) => s.content.trim() && s.needsCheck.length).map((s) => s.order);
   const fill = draft?.templateSource === "fill";
+  const toc = sections.length > 0 && !fill;
   const unit = fill ? "칸" : "섹션";
   const helpers = allMembers.filter((u) => u.id !== me.id).map((u) => ({ id: u.id, name: personName(u), noSlack: !u.slackUserId }));
 
@@ -214,9 +222,9 @@ async function Draft({ params, searchParams }: { params: Promise<{ id: string }>
           <div className="mt-2 w-full max-w-[420px] border-t border-line pt-5">{requestPanel}</div>
         </section>
       ) : (
-        <div className="flex flex-col gap-6 xl:grid xl:grid-cols-[minmax(0,1fr)_320px] xl:items-start min-[87.5rem]:grid-cols-[180px_minmax(0,1fr)_300px]">
-          {/* 왼쪽: 섹션 목차 (넓은 화면만) */}
-          {sections.length && !fill ? (
+        <div className={`flex flex-col gap-6 xl:grid xl:grid-cols-[minmax(0,1fr)_320px] xl:items-start ${toc ? "min-[87.5rem]:grid-cols-[180px_minmax(0,1fr)_300px]" : ""}`}>
+          {/* 왼쪽: 섹션 목차 (넓은 화면만). 양식 채우기는 목차 없이 본문을 넓게 */}
+          {toc ? (
             <nav aria-label="섹션 목차" className="sticky top-10 hidden flex-col gap-1 min-[87.5rem]:flex">
               {sections.map((s) => (
                 <a key={s.id} href={`#sec-${s.order}`} className="flex items-start gap-2 rounded-md px-2 py-1.5 text-[13px] leading-[1.45] text-ink-2 hover:bg-surface-subtle">
@@ -229,9 +237,7 @@ async function Draft({ params, searchParams }: { params: Promise<{ id: string }>
                 </a>
               ))}
             </nav>
-          ) : (
-            <span className="hidden min-[87.5rem]:block" />
-          )}
+          ) : null}
 
           {/* 가운데: 섹션 */}
           <div className="flex min-w-0 flex-col gap-4">
@@ -288,10 +294,11 @@ async function Draft({ params, searchParams }: { params: Promise<{ id: string }>
                   fields={sections.map((s): FillField => ({ id: s.id, order: s.order, title: s.title, content: s.content, needsCheck: s.needsCheck, status: s.status, error: s.error, field: s.field as FillField["field"], comments: commentsOf(s) }))}
                   meId={me.id}
                   working={working}
+                  live={latest}
                 />
               ) : null
             ) : (
-              sections.map((s) => <SectionCard key={s.id} s={s} llm={llm} comments={commentsOf(s)} meId={me.id} />)
+              sections.map((s) => <SectionCard key={s.id} s={s} llm={llm} comments={commentsOf(s)} meId={me.id} live={latest} />)
             )}
           </div>
 
@@ -347,7 +354,7 @@ async function Draft({ params, searchParams }: { params: Promise<{ id: string }>
                           {sec.title} · {who(c.author)}
                           {c.replies.length ? ` · 답글 ${c.replies.length}개` : ""}
                         </span>
-                        <span className="line-clamp-2 text-[13px] leading-[1.5] text-ink-2">{c.body}</span>
+                        <span className="line-clamp-2 text-[13px] leading-[1.5] text-ink-2">{c.body || (c.suggestion !== null ? "수정 제안" : "")}</span>
                       </a>
                     </li>
                   ))}
@@ -416,6 +423,12 @@ async function Draft({ params, searchParams }: { params: Promise<{ id: string }>
               </section>
             ) : null}
 
+            {activity.items.length ? (
+              <div className="border-t border-line pt-5">
+                <ActivityLog items={activity.items} more={activity.more} now={now} />
+              </div>
+            ) : null}
+
             {app.drafts.length > 1 ? (
               <section aria-labelledby="versions" className="flex flex-col gap-2 border-t border-line pt-5">
                 <h2 id="versions" className="m-0 text-[15px] font-bold">
@@ -440,7 +453,9 @@ async function Draft({ params, searchParams }: { params: Promise<{ id: string }>
       )}
 
       {reviewing && !working ? (
-        <ReviewBar requestId={mineReq.id} round={round!.number} due={round!.dueAt ? dueLabel(round!.dueAt, now).label : null} seen={seen} comments={myComments} changed={sinceMine ? sinceMine.changes.length : null} />
+        <ReviewBar requestId={mineReq.id} round={round!.number} due={round!.dueAt ? dueLabel(round!.dueAt, now).label : null} seen={seen} comments={myComments} changed={sinceMine ? sinceMine.changes.length : null}
+          delegates={users.filter((u) => u.id !== me.id && u.id !== app.ownerId && !answering.has(u.id)).map((u) => ({ id: u.id, name: personName(u) }))}
+        />
       ) : null}
       </ChangesProvider>
       </HelpRequestProvider>

@@ -5,6 +5,7 @@ import { setStatus } from "@/server/matching/run";
 import { cancelOpenReviews, contentHash, latestRound, lockApplication, lockDraft, openComments, personName, type Db, type Round } from "@/server/reviewState";
 import { defaultReviewDue, draftCounts, hasVerdict, reviewPhase, type ReviewVerdict } from "@/lib/review";
 import { kstDateString } from "@/lib/kst";
+import { handoffCancelNote } from "@/lib/activity";
 import { parseDue } from "@/lib/requests";
 import { isTracked } from "@/lib/transitions";
 import { Prisma } from "@/generated/prisma/client";
@@ -134,6 +135,39 @@ const syncReviewers = async (tx: Db, round: Round) => {
   await tx.application.update({ where: { id: round.applicationId }, data: { reviewerIds: rows.map((r) => r.toId) } });
 };
 
+/**
+ * 이 차수에 toId의 리뷰 요청을 연다 (빠졌거나 거절했던 사람이면 다시 연다). 남긴 기록(event) id를 돌려준다.
+ * 리뷰어 더하기와 넘기기가 같이 쓴다
+ */
+async function openReviewFor(tx: Db, me: CurrentUser, app: LockedApp, round: Round, toId: string, note: string | null): Promise<string> {
+  if (toId === app.ownerId) refuse("담당자는 리뷰어가 될 수 없어요");
+  await assertMembers(tx, app.companyId, [toId]);
+  const prev = round.requests.find((r) => r.toId === toId);
+  if (prev && prev.status !== "canceled" && prev.status !== "declined") refuse("이미 이 차수의 리뷰어예요");
+  if (prev) {
+    await tx.workRequest.update({
+      where: { id: prev.id },
+      data: { status: "open", fromId: me.id, verdict: null, reply: null, respondedAt: null, reviewedContent: Prisma.DbNull },
+    });
+    return (await tx.workRequestEvent.create({ data: { requestId: prev.id, userId: me.id, action: "reopened", note }, select: { id: true } })).id;
+  }
+  const created = await tx.workRequest.create({
+    data: {
+      companyId: app.companyId,
+      applicationId: app.id,
+      kind: "review",
+      fromId: me.id,
+      toId,
+      message: summaryLine(app.announcement.title, round.message),
+      dueAt: round.dueAt,
+      roundId: round.id,
+      events: { create: { userId: me.id, action: "sent", note } },
+    },
+    select: { events: { select: { id: true } } },
+  });
+  return created.events[0].id;
+}
+
 /** 진행 중인 차수에 리뷰어 더하기 (모두 거절했을 때도) */
 export function addReviewer(me: CurrentUser, applicationId: string, toId: string): Promise<ReviewResult> {
   return change(me, applicationId, async (tx, app) => {
@@ -141,32 +175,32 @@ export function addReviewer(me: CurrentUser, applicationId: string, toId: string
     const phase = reviewPhase(round, round.draftId);
     if (phase !== "waiting" && phase !== "stalled") refuse("모두 답했어요. 더 보려면 다시 리뷰를 요청해 주세요");
     if (toId === me.id) refuse("나를 리뷰어로 더할 수 없어요");
-    if (toId === app.ownerId) refuse("담당자는 리뷰어가 될 수 없어요");
-    await assertMembers(tx, app.companyId, [toId]);
-    const prev = round.requests.find((r) => r.toId === toId);
-    if (prev && prev.status !== "canceled" && prev.status !== "declined") refuse("이미 리뷰어예요");
-    if (prev) {
-      await tx.workRequest.update({
-        where: { id: prev.id },
-        data: { status: "open", fromId: me.id, verdict: null, reply: null, respondedAt: null, reviewedContent: Prisma.DbNull, events: { create: { userId: me.id, action: "reopened" } } },
-      });
-    } else {
-      await tx.workRequest.create({
-        data: {
-          companyId: app.companyId,
-          applicationId: app.id,
-          kind: "review",
-          fromId: me.id,
-          toId,
-          message: summaryLine(app.announcement.title, round.message),
-          dueAt: round.dueAt,
-          roundId: round.id,
-          events: { create: { userId: me.id, action: "sent" } },
-        },
-      });
-    }
+    await openReviewFor(tx, me, app, round, toId, null);
     await syncReviewers(tx, round);
     return () => runInBackground({ kind: "review-round", roundId: round.id, toIds: [toId] });
+  });
+}
+
+/**
+ * 리뷰 넘기기 (전자결재의 대결, Workday의 위임): 내가 답하지 않은 리뷰를 다른 구성원에게.
+ * 내 요청은 취소되고 같은 차수에 그 사람의 요청이 열린다. 기한·차수 메시지는 그대로. 넘겨받은 사람에게만 알린다
+ */
+export async function delegateReview(me: CurrentUser, requestId: string, toId: string, note: string | null): Promise<ReviewResult> {
+  const target = await myRequest(me, requestId);
+  if (!target) return NOT_REVIEWER;
+  return change(me, target.applicationId, async (tx, app) => {
+    const round = await currentRound(tx, app);
+    const mine = round.requests.find((x) => x.id === requestId) ?? refuse("다음 차수가 시작돼서 이 리뷰는 넘길 수 없어요");
+    if (mine.status !== "open") refuse("이미 답했거나 끝난 리뷰예요");
+    if (toId === me.id) refuse("넘겨받을 사람을 골라 주세요");
+    const to = await tx.user.findFirst({ where: { id: toId, companyId: app.companyId }, select: { name: true, email: true } });
+    await tx.workRequest.update({
+      where: { id: mine.id, status: "open" },
+      data: { status: "canceled", reply: note, respondedAt: new Date(), events: { create: { userId: me.id, action: "canceled", note: handoffCancelNote(personName(to), note) } } },
+    });
+    const eventId = await openReviewFor(tx, me, app, round, toId, note);
+    await syncReviewers(tx, round);
+    return () => runInBackground({ kind: "review-handoff", eventId });
   });
 }
 

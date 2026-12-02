@@ -18,6 +18,15 @@ describe("리뷰 Slack 문구", () => {
     expect(t).not.toContain("확인 필요");
   });
 
+  it("넘기기: 넘긴 사람과 남긴 말을 쓴다", () => {
+    const t = reviewRoundText(
+      { ...base, to: ["<@U9>"], from: "김리뷰", message: "출장이라 대신 봐 주세요", dueAt: null, applyStart: null, applyEnd: null, empty: 0, checks: 0, handoff: true },
+      NOW,
+    );
+    expect(t.split("\n")[0]).toBe("<@U9> 님, 김리뷰님이 <https://app.test/d|R&amp;D &lt;공고&gt;> 2차 리뷰를 넘겼어요");
+    expect(t).toContain("> 출장이라 대신 봐 주세요");
+  });
+
   it("결과: 남은 사람이 있으면 남은 사람, 모두 답하면 다음 할 일", () => {
     const r = { ...base, to: ["<@U1>"], reviewer: "김리뷰", action: "changes" as const, note: "고쳐 주세요", comments: 3, pending: ["이리뷰"], next: "다음" };
     const head = "김리뷰님이 <https://app.test/d|R&amp;D &lt;공고&gt;> 2차 리뷰에서";
