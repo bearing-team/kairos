@@ -9,34 +9,44 @@ import type { AppRow } from "@/server/matches";
 
 const card = "animate-rise flex flex-1 flex-col gap-4 rounded-xl border border-line bg-surface p-6";
 
-/** "마감 임박": 진행 중(초안·리뷰) 중 D-day가 가장 가까운 것. turn은 리뷰 중일 때 누구 차례인지 */
-export function UrgentCard({ r, now, turn }: { r: AppRow; now: Date; turn: { line: string; people: { id: string; name: string | null; email: string | null }[] } | null }) {
+/** "마감 임박": 진행 중(초안·리뷰) 중 D-day가 가장 가까운 것. turn은 리뷰 중일 때 누구 차례인지. 누르면 초안 화면 */
+export function UrgentCard({
+  r,
+  now,
+  turn,
+  progress,
+}: {
+  r: AppRow;
+  now: Date;
+  turn: { line: string; people: { id: string; name: string | null; email: string | null }[] } | null;
+  progress: { done: number; total: number } | null;
+}) {
   const a = r.announcement;
   const t = timeline(a.applyStart, a.applyEnd, now);
   const person = turn?.people[0];
+  const href = `/applications/${r.id}/draft`;
+  const line = turn?.line ?? (progress && progress.total ? `초안 ${progress.done}/${progress.total} 채움` : "초안을 쓰고 있어요");
   return (
     <article className={card}>
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-3">
         <span className="text-[14px] font-semibold text-urgent-text">마감 임박</span>
         <span className="flex h-7 items-center rounded-full px-3 text-[13px] font-bold text-urgent-text" style={{ background: "var(--status-review-bg)" }}>
           {ddayLabel(t)}
         </span>
       </div>
       <div className="flex flex-col gap-1">
-        <span className="text-[17px] leading-[1.45] font-bold">{a.title}</span>
+        <Link href={href} className="line-clamp-3 text-[17px] leading-[1.45] font-bold hover:underline hover:underline-offset-4">
+          {a.title}
+        </Link>
         <span className="text-[13px] text-ink-3">{[a.organization, STATUS_STYLE[r.status].label].filter(Boolean).join(" · ")}</span>
       </div>
       <div className="mt-auto flex items-center justify-between gap-3">
-        {turn && person ? (
-          <div className="flex min-w-0 items-center gap-2">
-            <Avatar name={person.name} email={person.email} />
-            <span className="text-[13px] leading-[1.5] text-ink-2">{turn.line}</span>
-          </div>
-        ) : (
-          <span className="text-[13px] text-ink-2">{turn?.line ?? "초안을 쓰고 있어요"}</span>
-        )}
-        <Link href={`/announcements/${a.id}`} className="flex-none text-[13px] font-semibold text-accent hover:text-accent-hover">
-          열기
+        <div className="flex min-w-0 items-center gap-2">
+          {person ? <Avatar name={person.name} email={person.email} /> : null}
+          <span className="text-[13px] leading-[1.5] text-ink-2">{line}</span>
+        </div>
+        <Link href={href} className="flex-none text-[13px] font-semibold text-accent hover:text-accent-hover" aria-label={`${a.title} 초안 열기`}>
+          {r.status === "review" ? "리뷰 보기" : "초안 열기"}
         </Link>
       </div>
     </article>
@@ -55,7 +65,7 @@ export function NewMatchCard({ r, now }: { r: AppRow; now: Date }) {
     <article className={card}>
       <span className="text-[14px] font-semibold text-ink-2">새로 맞는 공고</span>
       <div className="flex flex-col gap-1">
-        <Link href={`/announcements/${a.id}`} className="text-[17px] leading-[1.45] font-bold hover:underline hover:underline-offset-4">
+        <Link href={`/announcements/${a.id}`} className="line-clamp-3 text-[17px] leading-[1.45] font-bold hover:underline hover:underline-offset-4">
           {a.title}
         </Link>
         <span className="text-[13px] text-ink-3">{[a.organization, when].filter(Boolean).join(" · ")}</span>

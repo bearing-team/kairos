@@ -35,5 +35,11 @@ describe("timeline", () => {
   it("기간 라벨", () => {
     expect(periodLabel(start, end)).toBe("11.20 – 12.08");
     expect(periodLabel(null, null)).toBeNull();
+    expect(periodLabel(null, end)).toBe("– 12.08");
+  });
+
+  it("시작·끝 연도가 다르면 연도를 붙인다", () => {
+    expect(periodLabel(kst("2026-08-01"), kst("2027-12-31"))).toBe("26.08.01 – 27.12.31");
+    expect(periodLabel(kst("2026-12-20"), kst("2027-01-10"))).toBe("26.12.20 – 27.01.10");
   });
 });

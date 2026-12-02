@@ -1,11 +1,11 @@
 import { prisma } from "@/server/db";
 import { getCompany } from "@/server/company";
-import { reviewStates, reviewTurn } from "@/server/reviewState";
 import { kstDayStart } from "@/lib/kst";
-import { FOCUS_STATUSES, HERO_STATUSES, IN_PROGRESS, TRACKED } from "@/lib/transitions";
-import type { ApplicationStatus, Prisma } from "@/generated/prisma/client";
+import { FOCUS_STATUSES, TRACKED } from "@/lib/transitions";
+import type { Prisma } from "@/generated/prisma/client";
 
 const DAY = 86_400_000;
+// 홈 화면 조회(히어로·리스트·오늘 할 일)는 src/server/home.ts
 
 /** 접수 중이거나 시작 전, 또는 날짜 없음. 다른 소스의 중복은 빼고 대표 공고만 */
 export function openAnnouncementWhere(now: Date): Prisma.AnnouncementWhereInput {
@@ -39,71 +39,6 @@ export function focusWhere(companyId: string, now: Date): Prisma.ApplicationWher
     status: { in: FOCUS_STATUSES },
     OR: [{ announcement: { applyEnd: { lt: weekEnd } } }, { match: { score: { gte: 85 } } }],
   };
-}
-
-const byScore: Prisma.ApplicationOrderByWithRelationInput[] = [
-  { match: { score: { sort: "desc", nulls: "last" } } },
-  { announcement: { applyEnd: { sort: "asc", nulls: "last" } } },
-];
-
-export const HOME_TABS = ["all", "new", "progress", "excluded"] as const;
-export type HomeTab = (typeof HOME_TABS)[number];
-const TAB_STATUSES: Record<HomeTab, ApplicationStatus[]> = {
-  all: ["new", ...IN_PROGRESS],
-  new: ["new"],
-  progress: IN_PROGRESS,
-  excluded: ["excluded"],
-};
-const HOME_LIST_LIMIT = 20;
-
-export async function getHomeData(tab: HomeTab, now = new Date()) {
-  const company = await getCompany();
-  const open = openAnnouncementWhere(now);
-  const base = { companyId: company.id, announcement: open } satisfies Prisma.ApplicationWhereInput;
-
-  // DB까지 오가는 시간이 길어 한꺼번에 보낸다. 급한 공고·새 공고는 대표와 겹칠 수 있어 2개씩 읽고 대표를 뺀다
-  const [todayNew, focusCount, hero, counts, urgentTop, freshTop, main, excluded] = await Promise.all([
-    prisma.announcement.count({ where: { duplicateOfId: null, recordOnly: false, firstSeenAt: { gte: kstDayStart(now) } } }),
-    prisma.application.count({ where: focusWhere(company.id, now) }),
-    prisma.application.findFirst({
-      where: { ...base, status: { in: HERO_STATUSES }, match: { score: { not: null } } },
-      orderBy: byScore,
-      select: { ...rowSelect, match: { select: { ...rowSelect.match.select, risks: true } } },
-    }),
-    prisma.application.groupBy({ by: ["status"], where: base, _count: { _all: true } }),
-    prisma.application.findMany({
-      where: { ...base, status: { in: ["drafting", "review"] }, announcement: { ...open, applyEnd: { not: null } } },
-      orderBy: { announcement: { applyEnd: "asc" } },
-      take: 2,
-      select: rowSelect,
-    }),
-    prisma.application.findMany({
-      where: { ...base, status: "new", createdAt: { gte: new Date(now.getTime() - DAY) }, match: { score: { not: null } } },
-      orderBy: byScore,
-      take: 2,
-      select: rowSelect,
-    }),
-    prisma.application.findMany({ where: { ...base, status: { in: TAB_STATUSES[tab] } }, orderBy: byScore, take: HOME_LIST_LIMIT, select: rowSelect }),
-    tab === "all" ? prisma.application.findMany({ where: { ...base, status: "excluded" }, orderBy: byScore, take: 5, select: rowSelect }) : [],
-  ]);
-  const urgent = urgentTop.find((r) => r.id !== hero?.id) ?? null;
-  const fresh = freshTop.find((r) => r.id !== hero?.id) ?? null;
-
-  // 리스트: "전체"는 진행 가능한 것 먼저, 남는 자리에 제외된 것 (B안처럼 흐리게 맨 아래)
-  const list = [...main, ...excluded.slice(0, HOME_LIST_LIMIT - main.length)];
-
-  const n = (ss: ApplicationStatus[]) => counts.filter((c) => ss.includes(c.status)).reduce((s, c) => s + c._count._all, 0);
-  const tabCounts: Record<HomeTab, number> = {
-    all: n([...TAB_STATUSES.all, "excluded"]),
-    new: n(TAB_STATUSES.new),
-    progress: n(TAB_STATUSES.progress),
-    excluded: n(TAB_STATUSES.excluded),
-  };
-
-  const state = urgent?.status === "review" ? (await reviewStates([urgent.id])).get(urgent.id) : undefined;
-  const urgentTurn = state ? reviewTurn(state) : null;
-
-  return { todayNew, focusCount, hero, urgent, fresh, list, tabCounts, urgentTurn, listLimit: HOME_LIST_LIMIT };
 }
 
 /** 사이드바 "관심 공고" 배지 = 마감 안 된 관심 공고 수 */

@@ -42,11 +42,13 @@ export function ddayLabel(t: Timeline): string {
   }
 }
 
-/** "11.20 – 12.08" */
+/** "11.20 – 12.08". 시작·끝 연도가 다르면 "26.08.01 – 27.12.31" (D-394가 "12.31"로만 보이지 않게) */
 export function periodLabel(applyStart: Date | null, applyEnd: Date | null): string | null {
+  const withYear = !!applyStart && !!applyEnd && kstYmd(applyStart).year !== kstYmd(applyEnd).year;
   const f = (d: Date) => {
-    const { month, day } = kstYmd(d);
-    return `${String(month).padStart(2, "0")}.${String(day).padStart(2, "0")}`;
+    const { year, month, day } = kstYmd(d);
+    const md = `${String(month).padStart(2, "0")}.${String(day).padStart(2, "0")}`;
+    return withYear ? `${String(year % 100).padStart(2, "0")}.${md}` : md;
   };
   if (!applyStart && !applyEnd) return null;
   return `${applyStart ? f(applyStart) : ""} – ${applyEnd ? f(applyEnd) : ""}`.trim();
