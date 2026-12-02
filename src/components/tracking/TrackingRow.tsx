@@ -7,10 +7,11 @@ import { needsAttention, scheduleText, trackDday, trackNodes, type ScheduleItem 
 import type { TrackingRowData } from "@/server/tracking/store";
 import { StepTrack } from "./StepTrack";
 
-/** "12.08(화)" */
-export function shortDate(d: Date) {
-  const { month, day } = kstYmd(d);
-  return `${String(month).padStart(2, "0")}.${String(day).padStart(2, "0")}(${weekday(d)})`;
+/** "12.08(화)", 올해가 아니면 "2025.04.10(목)" */
+export function shortDate(d: Date, now = new Date()) {
+  const { year, month, day } = kstYmd(d);
+  const md = `${String(month).padStart(2, "0")}.${String(day).padStart(2, "0")}(${weekday(d)})`;
+  return year === kstYmd(now).year ? md : `${year}.${md}`;
 }
 
 /** 다음 일정 한 줄. 확인할 것과 7일 이내 일정은 주황 */
@@ -37,13 +38,19 @@ export function TrackingRow({ a }: { a: TrackingRowData }) {
             <span className="min-w-0 text-[16px] leading-[1.45] font-bold break-words">{a.announcement.title}</span>
             <StatusChip status={a.status} className="flex-none md:hidden" />
           </div>
-          <span className="text-[13px] leading-[1.5] text-ink-3">
+          <span className="text-[13px] leading-[1.5] break-words text-ink-3">
             {[a.announcement.organization ?? a.announcement.executingOrg, a.submittedAt ? `${kstDateString(a.submittedAt).replaceAll("-", ".")} 제출` : "제출일 확인 필요", a.fileCount ? `파일 ${a.fileCount}개` : null, a.noticeCount ? `결과 안내문 ${a.noticeCount}개` : null].filter(Boolean).join(" · ")}
           </span>
+          {a.status === "result_pass" && a.awardText ? <span className="line-clamp-1 text-[13px] leading-[1.5] font-semibold break-all text-ink-2">{a.awardText}</span> : null}
         </div>
         <div className="flex w-full min-w-0 flex-col gap-1.5 text-[12px] leading-[1.4] md:w-auto md:flex-[2] md:basis-[280px]">
           <StepTrack nodes={trackNodes(a)} urgent={!!next && (next.urgent || needsAttention(next))} />
-          {next ? <NextSchedule item={next} /> : a.status === "result_pass" ? <span className="text-ink-3">남은 일정 없음</span> : null}
+          {next ? (
+            <NextSchedule item={next} />
+          ) : a.status === "result_pass" ? (
+            // 협약을 끝낸 건지 안 챙긴 건지 구분되게
+            <span className="text-ink-3">{a.steps.some((s) => s.kind === "agreement") ? "남은 일정 없음" : "협약 일정을 넣지 않았어요"}</span>
+          ) : null}
         </div>
         <span className="hidden w-24 flex-none justify-end md:flex">
           <StatusChip status={a.status} />
@@ -79,6 +86,27 @@ export function DueRow({ a, item, attendees }: { a: TrackingRowData; item: Sched
           </span>
         </span>
         {item.daysLeft !== null && !attention ? <span className={`flex-none text-[13px] font-bold ${item.urgent ? "text-urgent-text" : "text-ink-2"}`}>{trackDday(item.daysLeft)}</span> : null}
+        <ChevronRight size={18} strokeWidth={2} aria-hidden="true" className="hidden flex-none text-ink-disabled transition-colors group-hover:text-ink-2 md:block" />
+      </Link>
+    </li>
+  );
+}
+
+/** "날짜를 모르는 일정" 한 줄: 지원 하나에 문구만 있거나 아무것도 모르는 일정을 모아서. D-day는 없다 */
+export function UndatedRow({ a, items }: { a: TrackingRowData; items: ScheduleItem[] }) {
+  return (
+    <li className="border-b border-line last:border-b-0">
+      <Link href={`/history/${a.id}`} className="group flex items-center gap-4 px-5 py-3.5 transition-colors duration-[120ms] hover:bg-row-hover md:px-6">
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span className="text-[14px] leading-[1.5] font-bold break-words">{a.announcement.title}</span>
+          <span className="flex flex-wrap gap-x-3 gap-y-0.5 text-[13px] leading-[1.5]">
+            {items.map((i) => (
+              <span key={i.key} className={i.type === "unknown" ? "font-semibold text-check-fg" : "text-ink-2"}>
+                {scheduleText(i)}
+              </span>
+            ))}
+          </span>
+        </span>
         <ChevronRight size={18} strokeWidth={2} aria-hidden="true" className="hidden flex-none text-ink-disabled transition-colors group-hover:text-ink-2 md:block" />
       </Link>
     </li>

@@ -4,7 +4,7 @@ import { Prisma } from "@/generated/prisma/client";
 import { kstDateString, kstDayStart } from "@/lib/kst";
 import type { ApplicationStatus } from "@/lib/status";
 import { groupFiles } from "@/lib/submissionFiles";
-import { allowedStepStates, finalDateChangeText, hasEvent, isEvaluation, scheduleItems, STEP_KIND_LABEL, STEP_STATE_LABEL, stepChangeText, type StepKind, type StepState } from "@/lib/tracking";
+import { allowedStepStates, finalDateChangeText, hasEvent, isEvaluation, scheduleItems, STEP_KIND_LABEL, STEP_STATE_LABEL, stepChangeText, trackingYear, yearSummaries, type StepKind, type StepState } from "@/lib/tracking";
 import { checkRecordSubmission, isTracked, TRACKED } from "@/lib/transitions";
 import { transition, type ResultInput, type SubmissionInput } from "@/server/applications";
 import { prisma } from "@/server/db";
@@ -44,6 +44,7 @@ const listSelect = {
   id: true,
   status: true,
   submittedAt: true,
+  awardText: true,
   finalResultDate: true,
   finalResultText: true,
   announcement: { select: { title: true, organization: true, executingOrg: true } },
@@ -52,8 +53,11 @@ const listSelect = {
   _count: { select: { files: { where: liveNotice } } },
 } satisfies Prisma.ApplicationSelect;
 
-/** 회사의 제출한 지원 전부. "챙길 일정"은 탭·검색과 상관없이 전체에서, rows는 탭·검색 결과 */
-export async function listTracking(me: CurrentUser, tab: TrackingTab, q: string, now: Date) {
+/**
+ * 회사의 제출한 지원 전부. "챙길 일정"·연도별 건수는 탭·검색·연도와 상관없이 전체에서,
+ * rows·counts는 연도(제출한 해, null이면 전체)·검색·탭 결과
+ */
+export async function listTracking(me: CurrentUser, tab: TrackingTab, q: string, now: Date, year: number | null = null) {
   const apps = await prisma.application.findMany({
     where: { companyId: me.companyId, status: { in: TRACKED } },
     orderBy: [{ submittedAt: { sort: "desc", nulls: "last" } }, { createdAt: "desc" }],
@@ -61,7 +65,8 @@ export async function listTracking(me: CurrentUser, tab: TrackingTab, q: string,
   });
   const all = apps.map((a) => ({ ...a, schedule: scheduleItems(a, now), fileCount: groupFiles(a.files).current.length, noticeCount: a._count.files }));
   const needle = q.trim().toLowerCase();
-  const found = needle ? all.filter((a) => [a.announcement.title, a.announcement.organization, a.announcement.executingOrg].some((v) => v?.toLowerCase().includes(needle))) : all;
+  const inYear = year === null ? all : all.filter((a) => trackingYear(a.submittedAt) === year);
+  const found = needle ? inYear.filter((a) => [a.announcement.title, a.announcement.organization, a.announcement.executingOrg].some((v) => v?.toLowerCase().includes(needle))) : inYear;
   const inTab = (t: TrackingTab) => found.filter((a) => TAB_STATUSES[t].includes(a.status));
   const rows = inTab(tab);
   if (tab === "waiting") {
@@ -70,7 +75,7 @@ export async function listTracking(me: CurrentUser, tab: TrackingTab, q: string,
     const time = (a: (typeof all)[number]) => a.schedule[0]?.date?.getTime() ?? Number.MAX_SAFE_INTEGER;
     rows.sort((a, b) => rank(a) - rank(b) || time(a) - time(b));
   }
-  return { all, rows, counts: Object.fromEntries(TRACKING_TABS.map((t) => [t, inTab(t).length])) as Record<TrackingTab, number> };
+  return { all, rows, years: yearSummaries(all), counts: Object.fromEntries(TRACKING_TABS.map((t) => [t, inTab(t).length])) as Record<TrackingTab, number> };
 }
 export type TrackingRowData = Awaited<ReturnType<typeof listTracking>>["rows"][number];
 
@@ -85,6 +90,30 @@ export function listNotices(me: CurrentUser) {
       uploadedAt: true,
       step: { select: { label: true, state: true } },
       application: { select: { id: true, status: true, announcement: { select: { title: true, organization: true, executingOrg: true } } } },
+    },
+  });
+}
+
+/** 결과가 나온 지원 중 심사 피드백이나 회고를 적은 것, 최근 결과부터. 사람이 읽는 화면 전용(초안·점수에 넣지 않는다) */
+export function listLessons(me: CurrentUser, q: string) {
+  const text = q ? { contains: q, mode: "insensitive" as const } : undefined;
+  return prisma.application.findMany({
+    where: {
+      companyId: me.companyId,
+      status: { in: ["result_pass", "result_fail", "withdrawn"] },
+      OR: [{ resultNote: { not: null } }, { lessonNote: { not: null } }],
+      ...(text ? { announcement: { OR: [{ title: text }, { organization: text }, { executingOrg: text }] } } : {}),
+    },
+    orderBy: [{ resultAt: { sort: "desc", nulls: "last" } }, { submittedAt: { sort: "desc", nulls: "last" } }],
+    take: 100,
+    select: {
+      id: true,
+      status: true,
+      submittedAt: true,
+      resultAt: true,
+      resultNote: true,
+      lessonNote: true,
+      announcement: { select: { title: true, organization: true, executingOrg: true } },
     },
   });
 }
@@ -113,6 +142,7 @@ export function searchRecordable(me: CurrentUser, q: string) {
       status: { notIn: TRACKED },
       announcement: {
         duplicateOfId: null,
+        recordOnly: false,
         OR: [{ title: { contains: q, mode: "insensitive" } }, { organization: { contains: q, mode: "insensitive" } }, { executingOrg: { contains: q, mode: "insensitive" } }],
       },
     },

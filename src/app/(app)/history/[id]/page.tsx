@@ -16,7 +16,7 @@ import { StatusChip } from "@/components/ui/StatusChip";
 import { formatKstRelative } from "@/lib/format";
 import { kstDateString } from "@/lib/kst";
 import { STATUS_STYLE } from "@/lib/status";
-import { hasEvent, isEvaluation, needsAttention, scheduleItems, scheduleText, STEP_STATE_LABEL, trackDday, trackNodes, type ScheduleItem } from "@/lib/tracking";
+import { afterAgreement, hasEvent, isEvaluation, needsAttention, scheduleItems, scheduleText, STEP_STATE_LABEL, trackDday, trackNodes, type ScheduleItem } from "@/lib/tracking";
 import { companyMembers } from "@/server/requests";
 import { requireUser } from "@/server/session";
 import { getTracking, type TrackingDetail } from "@/server/tracking/store";
@@ -210,6 +210,10 @@ async function Detail({ params }: { params: Params }) {
               </p>
             ) : next ? (
               <NextCard item={next} attendees={next.attendeeIds.flatMap((userId) => nameOf(userId) ?? [])} />
+            ) : afterAgreement(app) ? (
+              <p className="m-0 text-[14px] leading-[1.6] text-ink-2">협약까지 마쳤어요. 이후 보고·정산 일정은 Kairos에서 챙기지 않아요. 꼭 챙길 일정은 단계 추가에서 ‘기타’로 넣어 주세요.</p>
+            ) : selected && !agreements.length ? (
+              <p className="m-0 text-[14px] leading-[1.6] text-ink-2">협약 일정을 아직 넣지 않았어요.</p>
             ) : (
               <p className="m-0 text-[14px] text-ink-3">남은 일정이 없어요</p>
             )}
