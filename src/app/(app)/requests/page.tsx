@@ -4,7 +4,9 @@ import { LinkTabs } from "@/components/ui/LinkTabs";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { RequestCard } from "@/components/requests/RequestCard";
 import { OwnedCard, RoundCard } from "@/components/requests/TurnCards";
+import { RequestToastProvider } from "@/components/requests/RequestToast";
 import { toRequestView } from "@/components/requests/view";
+import { dueSummary } from "@/lib/requests";
 import { requireUser } from "@/server/session";
 import { closedWork, myTurn, waitingOn } from "@/server/requests";
 
@@ -28,10 +30,22 @@ async function Requests({ searchParams }: { searchParams: SP }) {
   const now = new Date();
   const card = (r: Parameters<typeof toRequestView>[0]) => <RequestCard key={r.id} r={toRequestView(r, me.id, now)} />;
   const count = (n: number) => (n ? ` ${n}` : "");
+  // 받은 일이 쌓였을 때 무엇부터 할지: 기한 지난 일·오늘까지인 일 (담당한 초안은 공고 마감)
+  const due = dueSummary([...mine.reviews, ...mine.helps, ...mine.owned], now);
+  const eyebrow =
+    due.overdue || due.today ? (
+      <>
+        {due.overdue ? <span className="font-semibold text-urgent-text">기한 지난 일 {due.overdue}개</span> : null}
+        {due.overdue && due.today ? " · " : null}
+        {due.today ? <span className="font-semibold text-ink-2">오늘까지 {due.today}개</span> : null}
+      </>
+    ) : (
+      "같은 회사 구성원과 주고받는 리뷰와 도움 요청"
+    );
 
   return (
-    <>
-      <PageHeader eyebrow="같은 회사 구성원과 주고받는 리뷰와 도움 요청" title={mine.count ? `지금 내 차례인 일이 ${mine.count}개 있어요` : "지금 내 차례인 일이 없어요"} />
+    <RequestToastProvider>
+      <PageHeader eyebrow={eyebrow} title={mine.count ? `지금 내 차례인 일이 ${mine.count}개 있어요` : "지금 내 차례인 일이 없어요"} />
       <LinkTabs
         label="요청"
         current={tab}
@@ -78,9 +92,9 @@ async function Requests({ searchParams }: { searchParams: SP }) {
       ) : closed.length ? (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">{closed.map((c) => (c.kind === "request" ? card(c.request) : <RoundCard key={c.round.id} r={c.round} now={now} />))}</div>
       ) : (
-        <EmptyState title="끝난 일이 없어요" />
+        <EmptyState title="끝난 일이 없어요" description="완료·거절·취소한 요청과 답이 끝난 리뷰가 최근 순서로 여기에 남아요." />
       )}
-    </>
+    </RequestToastProvider>
   );
 }
 

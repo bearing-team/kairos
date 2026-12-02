@@ -46,12 +46,13 @@ export async function sendRequest(applicationId: string, fd: FormData): Promise<
   return { ok: true, message: "요청을 보냈어요" };
 }
 
-export async function respondRequest(id: string, action: RequestAction, reply?: string, confirmed = false): Promise<RequestActionState> {
+/** due: 다시 열 때만 쓰는 새 기한(YYYY-MM-DD, 선택) */
+export async function respondRequest(id: string, action: RequestAction, reply?: string, confirmed = false, due?: string): Promise<RequestActionState> {
   const me = await requireUser();
   if (!["done", "declined", "canceled", "reopen"].includes(action)) return { ok: false, message: "요청이 올바르지 않아요. 새로고침해 주세요" };
   const text = reply?.trim().slice(0, 1000) || null;
   // 리뷰 요청은 거절만 여기서 한다 (결과는 초안 화면의 리뷰 바에서)
-  const r = action === "declined" && (await isReviewRequest(me, id)) ? await declineReview(me, id, text) : await updateRequest(me, id, action, text, confirmed === true);
+  const r = action === "declined" && (await isReviewRequest(me, id)) ? await declineReview(me, id, text) : await updateRequest(me, id, action, text, confirmed === true, typeof due === "string" && due ? due : null);
   if (!r.ok) return { ok: false, message: r.message, confirm: "confirm" in r && r.confirm === true };
   revalidatePath("/", "layout");
   return { ok: true, message: { done: "완료로 표시했어요", declined: "거절했어요", canceled: "요청을 취소했어요", reopen: "다시 열었어요" }[action] };

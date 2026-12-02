@@ -1,8 +1,8 @@
 // 요청 줄 → 화면용 값 (서버 컴포넌트에서 만들어 클라이언트에 넘긴다)
 import { formatKstRelative } from "@/lib/format";
-import { kstYmd } from "@/lib/kst";
+import { kstDateString, kstYmd } from "@/lib/kst";
 import { daysUntil } from "@/lib/tracking";
-import { REQUEST_EVENT, requestHref, type RequestKind, type RequestStatus } from "@/lib/requests";
+import { appStatusNote, REQUEST_EVENT, REQUEST_STATUS, requestHref, type RequestKind, type RequestStatus } from "@/lib/requests";
 import type { ReviewVerdict } from "@/lib/review";
 import type { RequestRow } from "@/server/requests";
 
@@ -21,8 +21,14 @@ export type RequestView = {
   from: { id: string; name: string | null; email: string | null };
   to: { id: string; name: string | null; email: string | null };
   created: string;
-  responded: string | null;
+  /** 끝난 요청이면 누가 언제 어떻게 끝냈는지 (기록이 없던 예전 요청은 받은·보낸 사람으로 짐작하지 않고 상태만) */
+  closed: { label: string; by: string | null; when: string | null } | null;
+  /** 지원이 초안 작성 중·리뷰 중이 아니면 알리는 한 줄 */
+  appNote: string | null;
   due: { label: string; urgent: boolean; overdue: boolean } | null;
+  /** 다시 열기 폼: 지금 기한(끝난 요청도) 표기와 고를 수 있는 첫날 (KST) */
+  dueText: string | null;
+  today: string;
   role: "to" | "from" | "other";
   /** 다시 열어서 진행 중이면, 다시 연 사람과 이유 */
   reopened: { by: string; note: string | null; when: string } | null;
@@ -49,6 +55,7 @@ export function toRequestView(r: RequestRow, meId: string, now: Date): RequestVi
     .filter((e) => e.action !== "sent")
     .map((e) => ({ id: e.id, label: REQUEST_EVENT[e.action], by: e.user ? (e.user.name ?? e.user.email ?? "구성원") : "자동", when: formatKstRelative(e.createdAt, now), note: e.note }));
   const last = history.at(-1);
+  const closedBy = r.status === "open" ? undefined : r.events.findLast((e) => e.action === r.status);
   return {
     id: r.id,
     kind: r.kind,
@@ -63,8 +70,18 @@ export function toRequestView(r: RequestRow, meId: string, now: Date): RequestVi
     from: r.from,
     to: r.to,
     created: formatKstRelative(r.createdAt, now),
-    responded: r.respondedAt ? formatKstRelative(r.respondedAt, now) : null,
+    closed:
+      r.status === "open"
+        ? null
+        : {
+            label: r.verdict ? REQUEST_STATUS.done.label : REQUEST_STATUS[r.status].label,
+            by: closedBy?.user ? (closedBy.user.name ?? closedBy.user.email ?? "구성원") : null,
+            when: closedBy ? formatKstRelative(closedBy.createdAt, now) : r.respondedAt ? formatKstRelative(r.respondedAt, now) : null,
+          },
+    appNote: r.status === "open" ? appStatusNote(r.application.status) : null,
     due: r.dueAt && r.status === "open" ? dueLabel(r.dueAt, now) : null,
+    dueText: r.dueAt ? dueLabel(r.dueAt, now).label : null,
+    today: kstDateString(now),
     role: r.to.id === meId ? "to" : r.from.id === meId ? "from" : "other",
     reopened: r.status === "open" && !r.round && last && r.events.at(-1)?.action === "reopened" ? { by: last.by, note: last.note, when: last.when } : null,
     history,
