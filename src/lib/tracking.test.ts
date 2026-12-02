@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ApplicationStatus } from "./status";
-import { finalDateChangeText, isDueSoon, scheduleItems, scheduleText, stepChangeText, trackNodes, type TrackApp, type TrackStep } from "./tracking";
+import { afterAgreement, finalDateChangeText, isDueSoon, isUndated, scheduleItems, scheduleText, stepChangeText, trackingYear, trackNodes, yearSummaries, type TrackApp, type TrackStep } from "./tracking";
 
 const kst = (s: string) => new Date(`${s}T00:00:00+09:00`);
 const now = new Date("2026-12-10T10:00:00+09:00");
@@ -108,5 +108,50 @@ describe("변경 기록", () => {
     expect(stepChangeText(before, { ...before, resultText: "1월 중" })).toBe("발표평가: 결과 발표일 미정 → 1월 중");
     expect(stepChangeText(before, before)).toBe("발표평가: 정보를 고쳤어요");
     expect(finalDateChangeText(app(), { finalResultDate: kst("2027-01-15"), finalResultText: null })).toBe("최종 결과 발표일 미정 → 2027-01-15");
+  });
+});
+
+describe("날짜를 모르는 일정", () => {
+  it("문구만 있거나 아무것도 모르는 일정만, 지난 일정·날짜 있는 일정은 빼고", () => {
+    const steps = [
+      step({ id: "a", eventText: "1월 초" }),
+      step({ id: "b", kind: "site", label: "현장평가", eventDate: kst("2026-12-15") }),
+      step({ id: "c", kind: "document", label: "서류평가", resultDate: kst("2026-12-08") }),
+    ];
+    expect(scheduleItems(app(steps), now).filter(isUndated).map((i) => `${i.type}:${i.label}`)).toEqual(["text:발표평가", "unknown:최종 결과 발표"]);
+    // 선정 뒤에는 협약·기타만, 미선정이면 없음
+    const agreement = step({ id: "d", kind: "agreement", label: "협약" });
+    expect(scheduleItems(app([agreement], { status: "result_pass" }), now).filter(isUndated).map((i) => i.label)).toEqual(["협약 마감"]);
+    expect(scheduleItems(app([agreement], { status: "result_fail" }), now).filter(isUndated)).toEqual([]);
+  });
+});
+
+describe("협약 이후", () => {
+  const agreement = (state: TrackStep["state"]) => step({ id: "g", kind: "agreement", label: "협약", state });
+  it("선정 + 협약이 모두 끝났고 남은 기타 일정이 없을 때만", () => {
+    expect(afterAgreement(app([agreement("done")], { status: "result_pass" }))).toBe(true);
+    expect(afterAgreement(app([agreement("pending")], { status: "result_pass" }))).toBe(false);
+    expect(afterAgreement(app([], { status: "result_pass" }))).toBe(false);
+    expect(afterAgreement(app([agreement("done"), step({ id: "o", kind: "other", label: "중간보고" })], { status: "result_pass" }))).toBe(false);
+    expect(afterAgreement(app([agreement("done")], { status: "withdrawn" }))).toBe(false);
+  });
+});
+
+describe("연도별 지원", () => {
+  it("제출한 해는 KST 기준", () => {
+    expect(trackingYear(new Date("2025-12-31T15:00:00Z"))).toBe(2026);
+    expect(trackingYear(new Date("2025-12-31T14:59:00Z"))).toBe(2025);
+    expect(trackingYear(null)).toBeNull();
+  });
+
+  it("해마다 상태별 건수, 최근 해부터, 제출일 없는 기록은 빼고", () => {
+    const a = (status: ApplicationStatus, d: string | null) => ({ status, submittedAt: d ? kst(d) : null });
+    expect(
+      yearSummaries([a("submitted", "2026-11-02"), a("result_pass", "2026-03-01"), a("withdrawn", "2026-01-01"), a("result_fail", "2025-06-10"), a("result_pass", "2025-03-02"), a("submitted", null)]),
+    ).toEqual([
+      { year: 2026, submitted: 3, waiting: 1, pass: 1, fail: 0, withdrawn: 1 },
+      { year: 2025, submitted: 2, waiting: 0, pass: 1, fail: 1, withdrawn: 0 },
+    ]);
+    expect(yearSummaries([])).toEqual([]);
   });
 });

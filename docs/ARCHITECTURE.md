@@ -294,6 +294,8 @@ SyncRun            소싱 실행 기록 (source, startedAt, fetched, created, up
 - 받기 `/api/submission-files/[id]`: 같은 회사인지 확인한 뒤 S3면 302, 로컬이면 파일을 첨부로 보낸다. 키는 `submissions/<무작위>.<확장자>`이고 앱은 저장된 파일을 지우지 않는다
 - 올리기·초안 사본(`keepDraftCopy()`)은 추가만 하므로 버전을 보지 않고 Application 행을 `FOR UPDATE`로 잠근다. 고치기·빼기·다시 넣기는 `edit()`으로 버전을 확인한다. 형식·크기·이전 파일 묶기는 `src/lib/submissionFiles.ts`(순수)
 - 안내문에서 일정 찾기(M7-4): `findNoticeSchedule()`(같은 회사·상태를 먼저 확인) → `src/server/tracking/notice.ts`의 `extractSchedule()`(`schedule-extract.v1`, 날짜·시간은 원문 글자 그대로) → `toCandidates()`가 안내문에 있는 값만 남긴다. 날짜는 `src/lib/noticeDates.ts`의 `readDate()`·`readTime()`(순수)만 정한다. 고칠 단계(`stepId`)는 진행 전인 같은 종류가 하나로 정해질 때만, 찾을 때 한 번 정한다. 새 테이블은 없고 안내문과 후보는 저장하지 않는다
+- 목록(2026-12-02): `listTracking(me, tab, q, now, year)`는 전부 읽은 뒤 메모리에서 연도(`trackingYear()`, 제출일의 KST 연도)·검색·탭으로 나눈다. "챙길 일정"·"날짜를 모르는 일정"(`isUndated()`)·연도별 건수(`yearSummaries()`)는 연도·탭과 상관없이 전체에서 계산한다
+- 피드백과 회고 `/history/lessons`: `listLessons()`(결과가 나온 지원 중 `resultNote`·`lessonNote`가 있는 것). 사람이 읽는 화면 전용이고 초안·점수 프롬프트에는 넣지 않는다(APPLICATION-TRACKING 8절)
 - 후보 저장: `components/tracking/NoticeSchedule.tsx`가 `mergeStep()`·`mergeDate()`(`src/lib/noticeSchedule.ts`)로 채운 창을 열고, 사람이 확인하면 기존 `saveTrackingStep`·`saveFinalResultDate`로 저장한다(입력 검사와 `trackingVersion` 확인이 그대로 적용된다)
 
 ### 6.3 리뷰 한 바퀴 (M5 보완 1단계, `REVIEW-PROCESS.md`)

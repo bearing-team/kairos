@@ -145,6 +145,40 @@ export const SOON_DAYS = 30;
 /** 목록 위 "챙길 일정": 정리하지 않은 것 전부 + 앞으로 30일 */
 export const isDueSoon = (i: ScheduleItem) => needsAttention(i) || (i.type === "date" && i.daysLeft !== null && i.daysLeft <= SOON_DAYS);
 
+/** 날짜를 아직 모르는 일정 (문구만 있거나 아무것도 모름). D-day·알림에는 쓰지 않고 목록에서 따로 모아 보여 준다 */
+export const isUndated = (i: ScheduleItem) => i.type === "text" || i.type === "unknown";
+
+/** 선정 뒤 협약 단계가 있고 모두 끝났는지 (이후 보고·정산은 다루지 않는다) */
+export const afterAgreement = (app: Pick<TrackApp, "status" | "steps">) => {
+  if (app.status !== "result_pass") return false;
+  const agreements = app.steps.filter((s) => s.kind === "agreement");
+  return agreements.length > 0 && agreements.every((s) => s.state !== "pending") && !app.steps.some((s) => s.kind === "other" && s.state === "pending");
+};
+
+// ── 연도별 성과 ─────────────────────────────
+
+/** 제출한 해 (KST). 제출일이 없으면 null */
+export const trackingYear = (submittedAt: Date | null) => (submittedAt ? kstYmd(submittedAt).year : null);
+
+export type YearSummary = { year: number; submitted: number; waiting: number; pass: number; fail: number; withdrawn: number };
+
+/** 제출한 해마다 건수, 최근 해부터. 제출일이 없는 기록은 넣지 않는다. 비율은 계산하지 않는다(건수가 적은 동안) */
+export function yearSummaries(apps: { status: ApplicationStatus; submittedAt: Date | null }[]): YearSummary[] {
+  const byYear = new Map<number, YearSummary>();
+  for (const a of apps) {
+    const year = trackingYear(a.submittedAt);
+    if (year === null) continue;
+    const s = byYear.get(year) ?? { year, submitted: 0, waiting: 0, pass: 0, fail: 0, withdrawn: 0 };
+    s.submitted++;
+    if (a.status === "submitted") s.waiting++;
+    else if (a.status === "result_pass") s.pass++;
+    else if (a.status === "result_fail") s.fail++;
+    else if (a.status === "withdrawn") s.withdrawn++;
+    byYear.set(year, s);
+  }
+  return [...byYear.values()].sort((a, b) => b.year - a.year);
+}
+
 /** 한 줄 설명: "서류평가 결과 발표일이 3일 지났어요" / "발표평가" */
 export function scheduleText(i: ScheduleItem): string {
   switch (i.type) {
