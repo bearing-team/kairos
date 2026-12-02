@@ -1,5 +1,6 @@
 // 구성원 요청 표기와 규칙 (화면·Slack·서버 공통, 순수)
-import { kstDateString, kstDayStart } from "./kst";
+import { kstDateString, kstDayStart, kstYmd } from "./kst";
+import { STATUS_STYLE, type ApplicationStatus } from "./status";
 import { daysUntil } from "./tracking";
 
 export type RequestKind = "write" | "supplement" | "review" | "other";
@@ -82,6 +83,34 @@ export function parseDue(due: string | null, now: Date): { ok: true; at: Date | 
 
 /** 기한이 지났거나 가까운 순서. 기한이 없으면 뒤로 */
 export const byDue = (a: { dueAt: Date | null }, b: { dueAt: Date | null }) => (a.dueAt?.getTime() ?? Infinity) - (b.dueAt?.getTime() ?? Infinity) || 0;
+
+/** 내 차례 위 요약: 기한이 지난 일과 오늘까지인 일 수 (KST) */
+export function dueSummary(items: { dueAt: Date | null }[], now: Date) {
+  let overdue = 0;
+  let today = 0;
+  for (const { dueAt } of items) {
+    if (!dueAt) continue;
+    const left = daysUntil(dueAt, now);
+    if (left < 0) overdue++;
+    else if (left === 0) today++;
+  }
+  return { overdue, today };
+}
+
+/** 지원이 초안 작성 중·리뷰 중이 아니면 카드에 한 줄로 알린다 (요청은 자동으로 닫지 않는다) */
+export function appStatusNote(status: ApplicationStatus): string | null {
+  if (status === "drafting" || status === "review") return null;
+  if (status === "submitted" || status === "result_pass" || status === "result_fail") return "이미 제출한 지원이에요. 필요 없으면 완료나 거절로 닫아 주세요";
+  const label = STATUS_STYLE[status].label;
+  const code = label.charCodeAt(label.length - 1) - 0xac00;
+  return `지금 지원 상태는 ‘${label}’${code >= 0 && code <= 11171 && code % 28 === 0 ? "예요" : "이에요"}`;
+}
+
+/** 다시 열면서 기한을 바꿨을 때 기록에 덧붙이는 말 */
+export function dueChangeNote(at: Date): string {
+  const { month, day } = kstYmd(at);
+  return `기한을 ${month}월 ${day}일로 정했어요`;
+}
 
 /** 기한 알림을 보내는 날: 하루 전 · 당일 · 하루 지남 (KST). 그 밖의 날은 null */
 export function dueReminder(dueAt: Date, now: Date): string | null {

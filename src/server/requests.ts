@@ -1,8 +1,9 @@
 import "server-only";
+import { cache } from "react";
 import { prisma } from "@/server/db";
 import { runInBackground } from "@/server/jobs/background";
 import type { CurrentUser } from "@/server/session";
-import { byDue, parseDue, requestActionError, type HelpKind, type RequestAction } from "@/lib/requests";
+import { byDue, dueChangeNote, parseDue, requestActionError, type HelpKind, type RequestAction } from "@/lib/requests";
 import { openComments, reviewStates, reviewTurn } from "@/server/reviewState";
 import type { Prisma } from "@/generated/prisma/client";
 
@@ -85,9 +86,12 @@ export async function isReviewRequest(me: CurrentUser, id: string) {
 /**
  * 도움 요청(과 차수가 없는 예전 리뷰 요청) 완료·거절·취소·다시 열기.
  * 요청 행을 잠그고 상태와 기록을 같이 저장한 뒤 상대방에게 알린다.
- * confirmed가 아니면, 비어 있는 칸의 작성 요청을 완료할 때 한 번 묻는다 (confirm)
+ * confirmed가 아니면, 비어 있는 칸의 작성 요청을 완료할 때 한 번 묻는다 (confirm).
+ * 다시 열 때 due(YYYY-MM-DD)를 주면 기한을 그날로 바꾸고 기록에 남긴다 (비우면 그대로)
  */
-export async function updateRequest(me: CurrentUser, id: string, action: RequestAction, note: string | null, confirmed = false): Promise<RequestResult> {
+export async function updateRequest(me: CurrentUser, id: string, action: RequestAction, note: string | null, confirmed = false, due: string | null = null): Promise<RequestResult> {
+  const newDue = action === "reopen" ? parseDue(due, new Date()) : ({ ok: true, at: null } as const);
+  if (!newDue.ok) return newDue;
   const result = await prisma.$transaction(async (tx): Promise<RequestResult & { eventId?: string }> => {
     // 다른 회사 요청은 잠그지도 않는다
     await tx.$queryRaw`SELECT id FROM "WorkRequest" WHERE id = ${id} AND "companyId" = ${me.companyId} FOR UPDATE`;
@@ -115,11 +119,12 @@ export async function updateRequest(me: CurrentUser, id: string, action: Request
           data: { requestId: id, userId: r.status === "canceled" ? r.fromId : r.toId, action: r.status, note: r.reply, createdAt: r.respondedAt ?? r.updatedAt },
         });
       }
-      await tx.workRequest.update({ where: { id }, data: { status: "open", reply: null, respondedAt: null } });
+      await tx.workRequest.update({ where: { id }, data: { status: "open", reply: null, respondedAt: null, ...(newDue.at ? { dueAt: newDue.at } : {}) } });
     } else {
       await tx.workRequest.update({ where: { id }, data: { status: action, reply: note, respondedAt: new Date() } });
     }
-    const event = await tx.workRequestEvent.create({ data: { requestId: id, userId: me.id, action: action === "reopen" ? "reopened" : action, note }, select: { id: true } });
+    const eventNote = newDue.at ? [note, dueChangeNote(newDue.at)].filter(Boolean).join("\n") : note;
+    const event = await tx.workRequestEvent.create({ data: { requestId: id, userId: me.id, action: action === "reopen" ? "reopened" : action, note: eventNote }, select: { id: true } });
     return { ok: true, eventId: event.id };
   });
   if (!result.ok) return result;
@@ -162,10 +167,11 @@ export type RequestRow = Prisma.WorkRequestGetPayload<{
 // 목록과 사이드바 배지가 같은 조건을 쓴다. 조건을 바꾸면 둘 다 같이 바뀐다
 
 /** 나에게 온 진행 중인 리뷰·도움 요청 */
-const receivedOpen = (me: CurrentUser): Prisma.WorkRequestWhereInput => ({ companyId: me.companyId, toId: me.id, status: "open" });
+type Me = Pick<CurrentUser, "companyId" | "id">;
+const receivedOpen = (me: Me): Prisma.WorkRequestWhereInput => ({ companyId: me.companyId, toId: me.id, status: "open" });
 
 /** 내가 담당한 리뷰 중 초안에서 담당자 차례인 것 (리뷰를 기다리는 중만 아니면 모두) */
-async function ownedTurns(me: CurrentUser) {
+async function ownedTurns(me: Me) {
   const apps = await prisma.application.findMany({
     where: { companyId: me.companyId, ownerId: me.id, status: "review", announcement: { recordOnly: false } },
     select: { id: true, announcement: { select: { title: true, applyEnd: true } } },
@@ -177,11 +183,13 @@ async function ownedTurns(me: CurrentUser) {
   });
 }
 
-/** 사이드바 배지 = "내 차례" 수 */
-export async function myTurnCount(me: CurrentUser) {
+/** 사이드바·하단 탭바 배지 = "내 차례" 수. 둘이 한 요청 안에서 같이 부르므로 한 번만 센다 */
+const turnCount = cache(async (companyId: string, id: string) => {
+  const me = { companyId, id };
   const [received, owned] = await Promise.all([prisma.workRequest.count({ where: receivedOpen(me) }), ownedTurns(me)]);
   return received + owned.length;
-}
+});
+export const myTurnCount = (me: CurrentUser) => turnCount(me.companyId, me.id);
 
 /** 내 차례: 리뷰할 초안 · 부탁받은 일 · 내가 담당한 초안. 배지와 수가 같아야 하므로 자르지 않는다 */
 export async function myTurn(me: CurrentUser) {

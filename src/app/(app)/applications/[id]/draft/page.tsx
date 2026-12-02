@@ -20,6 +20,7 @@ import { FormFillSheet, type FillField } from "@/components/draft/FormFillSheet"
 import type { CommentView } from "@/components/draft/CommentThread";
 import { HelpRequestButton, HelpRequestProvider } from "@/components/requests/HelpRequest";
 import { RequestCard } from "@/components/requests/RequestCard";
+import { RequestTarget } from "@/components/requests/RequestTarget";
 import { dueLabel, toRequestView } from "@/components/requests/view";
 import { applicationRequests, companyMembers } from "@/server/requests";
 import { kstDateString } from "@/lib/kst";
@@ -139,6 +140,7 @@ async function Draft({ params, searchParams }: { params: Promise<{ id: string }>
       <HelpRequestProvider applicationId={app.id} members={helpers} sections={latest ? sections.map((s) => ({ id: s.id, title: s.title, empty: !s.content.trim() })) : []} today={kstDateString(now)}>
       <ChangesProvider roundId={round?.id ?? null} mine={sinceMine} approval={changedAfter}>
       <DraftPoller active={working} />
+      <RequestTarget />
       <Link href={`/announcements/${a.id}`} className="-mb-4 inline-flex w-fit items-center gap-1.5 text-[14px] font-semibold text-ink-2 hover:text-ink">
         <ArrowLeft size={16} strokeWidth={2} aria-hidden="true" />
         공고 상세

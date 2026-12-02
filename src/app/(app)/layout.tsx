@@ -1,7 +1,8 @@
 import { Sidebar } from "@/components/layout/Sidebar";
 import { Suspense } from "react";
 import { TriageProvider } from "@/components/announcements/Triage";
-import { MobileTabBar, MobileTabBarList } from "@/components/layout/MobileTabBar";
+import { MobileTabBarList } from "@/components/layout/MobileTabBar";
+import { MobileTabBarWithCounts } from "@/components/layout/SidebarNavWithCounts";
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -13,7 +14,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         </TriageProvider>
       </main>
       <Suspense fallback={<MobileTabBarList pathname={null} />}>
-        <MobileTabBar />
+        <MobileTabBarWithCounts />
       </Suspense>
     </div>
   );
