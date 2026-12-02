@@ -30,7 +30,7 @@ export function FocusHeroCard({ r, now, progress }: { r: AppRow; now: Date; prog
               {a.title}
             </Link>
           </h2>
-          {meta ? <span className="text-[14px]">{meta}</span> : null}
+          {meta ? <span className="line-clamp-2 text-[14px] md:line-clamp-none">{meta}</span> : null}
         </div>
         <div className="flex flex-none flex-col items-end gap-0.5">
           <span className="text-[48px] leading-none font-extrabold tracking-[-0.04em] md:text-[56px]">{r.match.score}</span>
