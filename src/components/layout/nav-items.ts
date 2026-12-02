@@ -9,8 +9,8 @@ export type NavItem = {
   inTabBar: boolean;
 };
 
-/** 관심 공고 = 공고 목록의 관심 탭 (따로 화면을 두지 않는다) */
-export const INTERESTED_HREF = "/announcements?status=interested";
+/** 관심 공고 = 지원할지 정하는 화면 (docs/plans/interested.md). 전체 공고의 "관심" 상태 탭은 필터로 따로 남는다 */
+export const INTERESTED_HREF = "/interested";
 
 export const NAV_ITEMS: NavItem[] = [
   { href: HOME_PATH, label: "홈", shortLabel: "홈", icon: House, inTabBar: true },
@@ -23,9 +23,7 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/company", label: "회사 프로필", shortLabel: "프로필", icon: BriefcaseBusiness, inTabBar: true },
 ];
 
-/** status는 현재 주소의 ?status= (관심 공고와 전체 공고를 가르는 데만 쓴다) */
-export function isActive(pathname: string, href: string, status?: string | null) {
-  if (href === INTERESTED_HREF) return pathname === "/announcements" && status === "interested";
-  if (href === "/announcements" && pathname === href && status === "interested") return false;
+/** 경로로만 가른다. _status는 예전 호출(SidebarNav)과 맞추려고 남겨 둔 인자 */
+export function isActive(pathname: string, href: string, _status?: string | null) {
   return pathname === href || pathname.startsWith(`${href}/`);
 }
