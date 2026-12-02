@@ -41,6 +41,7 @@ export async function getDraftPage(applicationId: string, companyId: string, ver
                 include: {
                   author: { select: { id: true, name: true, email: true } },
                   resolvedBy: { select: { name: true, email: true } },
+                  appliedBy: { select: { name: true, email: true } },
                   replies: { orderBy: { createdAt: "asc" }, include: { author: { select: { id: true, name: true, email: true } } } },
                 },
               },

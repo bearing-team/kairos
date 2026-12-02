@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireUser, type CurrentUser } from "@/server/session";
 import { lockApplication, lockDraft, type Db } from "@/server/reviewState";
+import { applySuggestionFor } from "@/server/suggestions";
 import { notifyCanceled } from "@/server/reviews";
 import { prisma } from "@/server/db";
 import { llmConfigured } from "@/server/llm";
@@ -177,15 +178,44 @@ export async function removeRequiredDoc(docId: string): Promise<void> {
 
 const CommentSchema = z.string().trim().min(1, "내용을 넣어 주세요").max(4000, "너무 길어요");
 
-export async function addComment(sectionId: string, body: string): Promise<DraftActionState> {
+/** 수정 제안 (GitHub의 suggested changes): text = 바꾸자는 글, base = 제안할 때 본 본문 */
+export type SuggestionInput = { text: string; base: string } | null;
+
+/** 칸이면 5000자, 섹션이면 50000자 (saveFormFields·saveSection과 같게) */
+const suggestionLimit = (field: unknown) => (field ? 5000 : 50_000);
+const isChoice = (field: unknown) => (field as { kind?: string } | null)?.kind === "choice";
+
+/** 코멘트 달기. 수정 제안이 있으면 설명(body)은 비워도 된다 */
+export async function addComment(sectionId: string, body: string, suggestion: SuggestionInput = null): Promise<DraftActionState> {
   const user = await requireUser();
-  const parsed = CommentSchema.safeParse(body);
-  if (!parsed.success) return { ok: false, message: parsed.error.issues[0].message };
-  const s = await prisma.draftSection.findFirst({ where: { id: sectionId, ...mySection(user) }, select: { id: true } });
+  const text = String(body ?? "").trim();
+  if (!suggestion || text) {
+    const parsed = CommentSchema.safeParse(text);
+    if (!parsed.success) return { ok: false, message: parsed.error.issues[0].message };
+  }
+  const s = await prisma.draftSection.findFirst({ where: { id: sectionId, ...mySection(user) }, select: { id: true, content: true, field: true } });
   if (!s) return { ok: false, message: "섹션을 찾지 못했어요" };
-  await prisma.reviewComment.create({ data: { sectionId, authorId: user.id, body: parsed.data } });
+  let proposed: { suggestion: string; suggestionBase: string } | null = null;
+  if (suggestion) {
+    if (isChoice(s.field)) return { ok: false, message: "고르는 칸에는 수정 제안을 달 수 없어요. 코멘트로 남겨 주세요" };
+    const next = normalize(String(suggestion.text ?? "")).trim();
+    const base = normalize(String(suggestion.base ?? ""));
+    const limit = suggestionLimit(s.field);
+    if (next.length > limit || base.length > limit) return { ok: false, message: "제안한 글이 너무 길어요" };
+    if (next === base.trim()) return { ok: false, message: "지금 글과 같아요. 바꿀 곳을 고쳐 주세요" };
+    proposed = { suggestion: next, suggestionBase: base };
+  }
+  await prisma.reviewComment.create({ data: { sectionId, authorId: user.id, body: text, ...proposed } });
   revalidatePath("/", "layout");
-  return { ok: true, message: "코멘트를 달았어요" };
+  return { ok: true, message: proposed ? "수정 제안을 달았어요" : "코멘트를 달았어요" };
+}
+
+/** 수정 제안 적용. expected = 화면에서 본 지금 본문 (src/server/suggestions.ts) */
+export async function applySuggestion(commentId: string, expected: string): Promise<DraftActionState> {
+  const r = await applySuggestionFor(await requireUser(), String(commentId), String(expected ?? ""));
+  revalidatePath("/", "layout");
+  if (r.ok) return { ok: true, message: "제안을 적용했어요" };
+  return { ok: false, message: r.message, ...(r.current !== undefined ? { conflict: { current: r.current } } : {}) };
 }
 
 /** 답글. 한 단계만이라 첫 코멘트에만 달 수 있다. 지우기·해결과 겹치지 않게 첫 코멘트를 잠그고 본다 */
@@ -210,7 +240,7 @@ async function lockComment(tx: Db, user: CurrentUser, id: string) {
   const where = { id: String(id), section: mySection(user) };
   if (!(await tx.reviewComment.count({ where }))) return null;
   await tx.$queryRaw`SELECT id FROM "ReviewComment" WHERE id = ${where.id} FOR UPDATE`;
-  return tx.reviewComment.findFirst({ where, select: { id: true, sectionId: true, parentId: true, authorId: true, resolvedAt: true, _count: { select: { replies: true } } } });
+  return tx.reviewComment.findFirst({ where, select: { id: true, sectionId: true, parentId: true, authorId: true, resolvedAt: true, suggestion: true, appliedAt: true, _count: { select: { replies: true } } } });
 }
 
 /** 해결 처리 / 다시 열기 (같은 회사면 누구나). 답글은 해결하지 않는다 */
@@ -230,6 +260,7 @@ export async function deleteComment(commentId: string): Promise<DraftActionState
     const c = await lockComment(tx, user, commentId);
     if (c?.authorId !== user.id) return c ? "쓴 사람만 지울 수 있어요" : null;
     if (c._count.replies) return "답글이 달린 코멘트는 지울 수 없어요";
+    if (c.appliedAt) return "적용한 제안은 기록으로 남아서 지울 수 없어요";
     await tx.reviewComment.delete({ where: { id: c.id } });
     return null;
   });

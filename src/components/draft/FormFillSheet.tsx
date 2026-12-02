@@ -26,7 +26,7 @@ export type FillField = {
 const EXAMPLE = /^\(?\s*(예시|예)\s*[)\]:]\s*/;
 
 /** 양식 채우기 초안: 원본 양식의 표 모양대로 칸을 보여 주고 고치게 한다. 저장한 값으로 HWP를 받는다 */
-export function FormFillSheet({ draftId, title, fileName, fields, working, meId }: { draftId: string; title: string | null; fileName: string | null; fields: FillField[]; working: boolean; meId: string }) {
+export function FormFillSheet({ draftId, title, fileName, fields, working, meId, live }: { draftId: string; title: string | null; fileName: string | null; fields: FillField[]; working: boolean; meId: string; live: boolean }) {
   const [state, action, pending] = useActionState<DraftActionState, FormData>(saveFormFields.bind(null, draftId), null);
   const [dirty, setDirty] = useState(false);
   const [savedAt, setSavedAt] = useState<DraftActionState>(null);
@@ -46,7 +46,7 @@ export function FormFillSheet({ draftId, title, fileName, fields, working, meId 
 
       <div className="overflow-hidden rounded-lg border border-line-strong">
         {fields.map((f) => (
-          <Row key={f.id} f={f} meId={meId} />
+          <Row key={f.id} f={f} meId={meId} live={live} />
         ))}
       </div>
 
@@ -76,7 +76,7 @@ export function FormFillSheet({ draftId, title, fileName, fields, working, meId 
   );
 }
 
-function Row({ f, meId }: { f: FillField; meId: string }) {
+function Row({ f, meId, live }: { f: FillField; meId: string; live: boolean }) {
   const meta = f.field;
   const name = `f:${f.id}`;
   const generating = f.status === "generating";
@@ -139,7 +139,8 @@ function Row({ f, meId }: { f: FillField; meId: string }) {
           ) : null}
         </div>
         <SectionHelpButton sectionId={f.id} title={f.title} icon />
-        <CommentThread sectionId={f.id} title={f.title} comments={f.comments} meId={meId} field />
+        {/* 고르는 칸은 수정 제안 없이 코멘트만 */}
+        <CommentThread sectionId={f.id} title={f.title} comments={f.comments} meId={meId} field current={live && !generating && meta?.kind !== "choice" ? f.content : null} />
       </div>
     </div>
   );

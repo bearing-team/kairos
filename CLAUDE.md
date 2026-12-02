@@ -123,6 +123,9 @@ pnpm forms:measure    # fixtures/forms/ 양식 샘플 파싱 측정 (샘플은 �
 - 바뀐 곳은 저장하지 않고 `reviewedContent`와 비교한다. 내 기준은 `lastReview()` + `changedSinceReview()`(지금 초안에서 내가 마지막으로 보낸 결과, 없으면 전체 보기). 화면(`Changes.tsx`)은 칸을 없애거나 주소를 바꾸지 않고 `hidden`으로만 거른다(저장하지 않은 입력이 남게). 섹션·칸을 새로 그리면 `useChange()`와 `id="sec-N"`을 같은 요소에 둔다
 - 답글(`ReviewComment.parentId`)은 한 단계만, 해결은 첫 코멘트에만. **코멘트를 세거나 읽는 코드를 새로 쓰면 `parentId: null`을 넣는다.** 답글 달기·지우기는 `lockComment()`로 잠근 트랜잭션에서
 - 화면은 `components/review/`. 초안 내용을 고치는 입력을 새로 만들면 `useMarkUnsaved()`로 알린다(저장 전에는 리뷰 요청을 막음)
+- 수정 제안(`ReviewComment.suggestion`, GitHub suggested changes): 첫 코멘트에 바꿀 글 전체와 그때 본 본문(`suggestionBase`)을 둔다. 고르는 칸·이전 버전에는 없다. 적용은 `src/server/suggestions.ts`의 `applySuggestionFor()`만(초안 → 코멘트 순서로 잠그고, 화면에서 본 본문이 지금과 같을 때만 바꾸고 해결까지). 적용한 제안은 지우지 않는다. 저장하지 않은 입력이 있으면 화면이 적용을 막는다
+- 리뷰 넘기기(전자결재 대결) `delegateReview()`: 내 요청은 취소(`handoffCancelNote()` 문구), 같은 차수에 넘겨받은 사람 요청을 열고 Slack은 `review-handoff`(넘겨받은 사람에게만). 리뷰어 더하기와 같은 `openReviewFor()`를 쓴다
+- 진행 기록(초안 화면 오른쪽 아래): 새로 저장하지 않고 상태 변경·초안·차수·요청 기록·적용한 제안을 `src/server/activity.ts`가 모은다. 문구는 `src/lib/activity.ts`만
 
 ## 구성원·요청
 - 구성원 = 같은 `companyId`의 가입한 사용자(`passwordHash` 있음). 회사 프로필 → "구성원" 탭(목록, 내 이름·Slack 멤버 ID, 로그아웃)

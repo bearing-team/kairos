@@ -5,7 +5,7 @@ import { llmConfigured } from "@/server/llm";
 import { refreshMatches, scorePending } from "@/server/matching/run";
 import { checkBoard } from "@/server/sources/boards";
 import { generateSections, runDraft } from "@/server/drafting/run";
-import { sendRequestUpdate, sendReviewCanceled, sendReviewResponse, sendReviewRound, sendWorkRequest } from "@/server/notify/run";
+import { sendRequestUpdate, sendReviewCanceled, sendReviewHandoff, sendReviewResponse, sendReviewRound, sendWorkRequest } from "@/server/notify/run";
 
 export type BackgroundJob =
   | { kind: "draft-run"; draftId: string }
@@ -14,6 +14,7 @@ export type BackgroundJob =
   | { kind: "board-check"; boardId: string }
   | { kind: "review-round"; roundId: string; toIds: string[] }
   | { kind: "review-response"; eventId: string }
+  | { kind: "review-handoff"; eventId: string }
   | { kind: "review-canceled"; requestIds: string[]; byId: string | null }
   | { kind: "event-source-check"; sourceId: string }
   | { kind: "work-request"; requestId: string }
@@ -47,6 +48,9 @@ export async function runJob(job: BackgroundJob): Promise<void> {
       return;
     case "review-response":
       await sendReviewResponse(job.eventId);
+      return;
+    case "review-handoff":
+      await sendReviewHandoff(job.eventId);
       return;
     case "review-canceled":
       await sendReviewCanceled(job.requestIds, job.byId);

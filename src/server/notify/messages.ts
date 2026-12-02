@@ -119,11 +119,13 @@ const quote = (text: string | null) => (text?.trim() ? text.trim().split("\n").s
 
 /** 리뷰 요청 (F6.3): 리뷰어를 모두 멘션한 메시지 한 개. to는 mention() 결과 */
 export function reviewRoundText(
-  r: { to: string[]; from: string; title: string; url: string | null; round: number; message: string | null; dueAt: Date | null; applyStart: Date | null; applyEnd: Date | null; empty: number; checks: number },
+  r: { to: string[]; from: string; title: string; url: string | null; round: number; message: string | null; dueAt: Date | null; applyStart: Date | null; applyEnd: Date | null; empty: number; checks: number; handoff?: boolean },
   now: Date,
 ) {
   const facts = [r.dueAt ? `기한: ${md(r.dueAt)}까지` : "", `공고 ${deadlineText(r, now)}`, r.empty ? `빈 칸 ${r.empty}` : "", r.checks ? `확인 필요 ${r.checks}곳` : ""];
-  return [`${r.to.join(", ")} 님, ${esc(r.from)}님이 ${link(r.url, r.title)} ${r.round}차 리뷰를 요청했어요`, ...quote(r.message), facts.filter(Boolean).join(" · ")].join("\n");
+  // handoff = 다른 리뷰어가 넘긴 리뷰 (message는 넘기며 남긴 말)
+  const verb = r.handoff ? "리뷰를 넘겼어요" : "리뷰를 요청했어요";
+  return [`${r.to.join(", ")} 님, ${esc(r.from)}님이 ${link(r.url, r.title)} ${r.round}차 ${verb}`, ...quote(r.message), facts.filter(Boolean).join(" · ")].join("\n");
 }
 
 const RESPONSE = { approved: "승인했어요", changes: "수정을 요청했어요", declined: "리뷰하기 어렵다고 했어요" };
