@@ -88,6 +88,7 @@ async function Draft({ params, searchParams }: { params: Promise<{ id: string }>
   const missing = sections.filter(needsWriting).length;
   const checkOrders = sections.filter((s) => s.content.trim() && s.needsCheck.length).map((s) => s.order);
   const fill = draft?.templateSource === "fill";
+  const toc = sections.length > 0 && !fill;
   const unit = fill ? "칸" : "섹션";
   const helpers = allMembers.filter((u) => u.id !== me.id).map((u) => ({ id: u.id, name: personName(u), noSlack: !u.slackUserId }));
 
@@ -214,9 +215,9 @@ async function Draft({ params, searchParams }: { params: Promise<{ id: string }>
           <div className="mt-2 w-full max-w-[420px] border-t border-line pt-5">{requestPanel}</div>
         </section>
       ) : (
-        <div className="flex flex-col gap-6 xl:grid xl:grid-cols-[minmax(0,1fr)_320px] xl:items-start min-[87.5rem]:grid-cols-[180px_minmax(0,1fr)_300px]">
-          {/* 왼쪽: 섹션 목차 (넓은 화면만) */}
-          {sections.length && !fill ? (
+        <div className={`flex flex-col gap-6 xl:grid xl:grid-cols-[minmax(0,1fr)_320px] xl:items-start ${toc ? "min-[87.5rem]:grid-cols-[180px_minmax(0,1fr)_300px]" : ""}`}>
+          {/* 왼쪽: 섹션 목차 (넓은 화면만). 양식 채우기는 목차 없이 본문을 넓게 */}
+          {toc ? (
             <nav aria-label="섹션 목차" className="sticky top-10 hidden flex-col gap-1 min-[87.5rem]:flex">
               {sections.map((s) => (
                 <a key={s.id} href={`#sec-${s.order}`} className="flex items-start gap-2 rounded-md px-2 py-1.5 text-[13px] leading-[1.45] text-ink-2 hover:bg-surface-subtle">
@@ -229,9 +230,7 @@ async function Draft({ params, searchParams }: { params: Promise<{ id: string }>
                 </a>
               ))}
             </nav>
-          ) : (
-            <span className="hidden min-[87.5rem]:block" />
-          )}
+          ) : null}
 
           {/* 가운데: 섹션 */}
           <div className="flex min-w-0 flex-col gap-4">
