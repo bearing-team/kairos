@@ -10,7 +10,7 @@ const NEXT = { missing: "ready", ready: "na", na: "missing" } as const;
 const LABEL = { ready: "준비됨", missing: "미첨부", na: "해당 없음" } as const;
 
 /** 제출 서류 체크리스트 (DESIGN.md 5.3: 준비됨 초록 / 미첨부 흐림). 아이콘을 누르면 상태가 바뀐다 */
-export function RequiredDocs({ applicationId, docs, editable = true }: { applicationId: string; docs: Doc[]; editable?: boolean }) {
+export function RequiredDocs({ applicationId, docs, editable = true, drafted = false }: { applicationId: string; docs: Doc[]; editable?: boolean; drafted?: boolean }) {
   const [pending, start] = useTransition();
   const [addState, add, adding] = useActionState<DraftActionState, FormData>(addRequiredDoc.bind(null, applicationId), null);
   const ready = docs.filter((d) => d.status === "ready").length;
@@ -65,7 +65,7 @@ export function RequiredDocs({ applicationId, docs, editable = true }: { applica
           })}
         </ul>
       ) : (
-        <p className="m-0 text-[13px] text-ink-3">초안을 만들면 공고문에서 제출 서류를 찾아 채워요.</p>
+        <p className="m-0 text-[13px] leading-[1.6] text-ink-3">{drafted ? "공고문에서 제출 서류를 찾지 못했어요. 필요한 서류를 직접 넣어 주세요." : "초안을 만들면 공고문에서 제출 서류를 찾아 채워요."}</p>
       )}
       {editable ? (
         <form action={add} className="flex gap-2">

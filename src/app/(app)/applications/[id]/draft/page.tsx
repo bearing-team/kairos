@@ -9,7 +9,9 @@ import { buttonClass } from "@/components/ui/Button";
 import { SectionCard } from "@/components/draft/SectionCard";
 import { RequiredDocs } from "@/components/draft/RequiredDocs";
 import { DraftPoller } from "@/components/draft/DraftPoller";
-import { GenerateMissingButton, RestartDraftButton, StartDraftButton } from "@/components/draft/StartDraftButton";
+import { GenerateMissingButton, RestartDraftButton, RetryDraftButton, StartDraftButton } from "@/components/draft/StartDraftButton";
+import { CheckJump } from "@/components/draft/CheckJump";
+import { needsWriting } from "@/lib/draftWork";
 import { formatKstRelative } from "@/lib/format";
 import { requireUser } from "@/server/session";
 import { getDraftPage } from "@/server/drafts";
@@ -82,7 +84,9 @@ async function Draft({ params, searchParams }: { params: Promise<{ id: string }>
       replies: c.replies.map((r) => ({ id: r.id, body: r.body, when: formatKstRelative(r.createdAt, now), author: r.author })),
     }));
   const openComments = sections.flatMap((sec) => sec.comments.filter((c) => !c.resolvedAt).map((c) => ({ sec, c })));
-  const missing = sections.filter((s) => s.status === "empty" || s.status === "failed").length;
+  // AI가 새로 쓸 섹션 (글이 남은 실패는 빼서 빈 섹션 쓰기가 덮어쓰지 않게)
+  const missing = sections.filter(needsWriting).length;
+  const checkOrders = sections.filter((s) => s.content.trim() && s.needsCheck.length).map((s) => s.order);
   const fill = draft?.templateSource === "fill";
   const unit = fill ? "칸" : "섹션";
   const helpers = allMembers.filter((u) => u.id !== me.id).map((u) => ({ id: u.id, name: personName(u), noSlack: !u.slackUserId }));
@@ -162,7 +166,7 @@ async function Draft({ params, searchParams }: { params: Promise<{ id: string }>
               <span className="text-ink-2">
                 {filled}/{sections.length} {unit} 채움{empty ? ` · 빈 ${unit} ${empty}` : ""}
               </span>
-              {checks ? <span className="rounded-full bg-check-bg px-2.5 py-1 font-semibold text-check-fg">확인 필요 {checks}곳</span> : null}
+              {checks ? <CheckJump count={checks} orders={checkOrders} /> : null}
               {openComments.length ? <span className="rounded-full bg-[var(--status-review-bg)] px-2.5 py-1 font-semibold text-[var(--status-review-fg)]">열린 코멘트 {openComments.length}개</span> : null}
             </div>
           ) : null}
@@ -242,10 +246,20 @@ async function Draft({ params, searchParams }: { params: Promise<{ id: string }>
               </div>
             ) : null}
             {draft.status === "failed" ? (
-              <p role="alert" className="m-0 flex items-start gap-2 rounded-xl border border-line bg-surface p-5 text-[14px] text-urgent-text">
-                <AlertCircle size={18} strokeWidth={2.2} aria-hidden="true" className="mt-0.5 flex-none" />
-                초안을 만들지 못했어요. {draft.error ?? "중간에 멈췄어요."} 초안 새로 만들기로 다시 해 보세요.
-              </p>
+              <div role="alert" className="flex flex-col gap-3 rounded-xl border border-line bg-surface p-5">
+                <p className="m-0 flex items-start gap-2 text-[14px] leading-[1.6] font-semibold text-urgent-text">
+                  <AlertCircle size={18} strokeWidth={2.2} aria-hidden="true" className="mt-0.5 flex-none" />
+                  초안을 만들지 못했어요. {draft.error ?? "중간에 멈췄어요. 다시 시도해 주세요"}
+                </p>
+                {latest && !sections.some((x) => x.content.trim() || x.comments.length) ? (
+                  <div className="flex flex-wrap items-center gap-3">
+                    <RetryDraftButton draftId={draft.id} className={buttonClass("primary", "sm")} />
+                    <span className="text-[13px] text-ink-3">같은 버전(v{draft.version})으로 첨부 받기부터 다시 해요.</span>
+                  </div>
+                ) : latest ? (
+                  <span className="text-[13px] text-ink-3">쓴 글은 그대로예요. 아래에서 빈 섹션만 이어서 쓸 수 있어요.</span>
+                ) : null}
+              </div>
             ) : null}
             {draft.notes.length ? (
               <ul className="m-0 flex list-none flex-col gap-1.5 rounded-xl bg-surface-subtle p-4 text-[13px] leading-[1.6] text-ink-2">
@@ -352,7 +366,7 @@ async function Draft({ params, searchParams }: { params: Promise<{ id: string }>
             <div className="border-t border-line pt-5">{requestPanel}</div>
 
             <div className="border-t border-line pt-5">
-              <RequiredDocs applicationId={app.id} docs={app.requiredDocs} />
+              <RequiredDocs applicationId={app.id} docs={app.requiredDocs} drafted={draft.status !== "preparing" && draft.status !== "failed"} />
             </div>
 
             {draft.criteria.length ? (

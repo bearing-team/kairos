@@ -3,22 +3,24 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { PageHeaderSkeleton } from "@/components/layout/PageHeader";
 import { BoardView } from "@/components/board/BoardView";
+import { DraftPoller } from "@/components/draft/DraftPoller";
 import { buttonClass } from "@/components/ui/Button";
 import { requireUser } from "@/server/session";
 import { BOARD_COLUMNS, getBoard } from "@/server/board";
 import { formatKstHeaderDate, kstYmd } from "@/lib/kst";
 
-export default function Page() {
+export default function Page({ searchParams }: { searchParams: Promise<{ mine?: string }> }) {
   return (
     <Suspense fallback={<PageHeaderSkeleton />}>
-      <Board />
+      <Board searchParams={searchParams} />
     </Suspense>
   );
 }
 
-async function Board() {
+async function Board({ searchParams }: { searchParams: Promise<{ mine?: string }> }) {
   await connection();
-  await requireUser();
+  const me = await requireUser();
+  const { mine } = await searchParams;
   const now = new Date();
   const b = await getBoard(now);
   const until = b.headline ? kstYmd(b.headline.until) : null;
@@ -58,8 +60,10 @@ async function Board() {
           지원 현황 보기
         </Link>
       </header>
+      {/* 초안을 만드는 카드가 있으면 끝날 때까지 가끔 새로 읽는다 */}
+      <DraftPoller active={Object.values(b.columns).some((l) => l.some((c) => c.draft === "working"))} everyMs={6000} />
       <p className="sr-only">카드를 끌어서 다른 열에 놓거나, 카드의 옮기기 버튼으로 상태를 바꿀 수 있어요.</p>
-      <BoardView columns={BOARD_COLUMNS} initial={b.columns} recommendedMore={b.recommendedMore} />
+      <BoardView columns={BOARD_COLUMNS} initial={b.columns} recommendedMore={b.recommendedMore} meId={me.id} mineFirst={mine === "1"} />
     </>
   );
 }
