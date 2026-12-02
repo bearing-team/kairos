@@ -33,7 +33,16 @@ describe("timeline", () => {
   });
 
   it("기간 라벨", () => {
-    expect(periodLabel(start, end)).toBe("11.20 – 12.08");
-    expect(periodLabel(null, null)).toBeNull();
+    const now = at("2026-11-25T09:00:00");
+    expect(periodLabel(start, end, now)).toBe("11.20 – 12.08");
+    expect(periodLabel(null, null, now)).toBeNull();
+  });
+
+  it("올해가 아닌 날짜가 있으면 연도를 붙인다", () => {
+    const now = at("2026-12-02T09:00:00");
+    expect(periodLabel(kst("2026-08-01"), kst("2027-12-31"), now)).toBe("2026.08.01 – 2027.12.31");
+    expect(periodLabel(null, kst("2027-01-06"), now)).toBe("– 2027.01.06");
+    // 12월 31일 밤 UTC 기준이면 이미 KST로는 다음 해
+    expect(periodLabel(kst("2027-01-02"), kst("2027-01-30"), new Date("2026-12-31T16:00:00Z"))).toBe("01.02 – 01.30");
   });
 });

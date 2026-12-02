@@ -1,11 +1,12 @@
 import Link from "next/link";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, Newspaper } from "lucide-react";
 import { TimelineBar } from "@/components/ui/TimelineBar";
 import { ScoreBadge } from "@/components/ui/ScoreBadge";
 import { StatusChip } from "@/components/ui/StatusChip";
 import { timeline } from "@/lib/dday";
 import { STATUS_STYLE } from "@/lib/status";
 import { SOURCE_LABEL } from "@/lib/sources";
+import { isNewsItem } from "@/lib/announcementList";
 import type { AppRow } from "@/server/matches";
 
 export function rowMeta(r: AppRow) {
@@ -31,6 +32,8 @@ export function AnnouncementRow({ r, now }: { r: AppRow; now: Date }) {
   const t = timeline(a.applyStart, a.applyEnd, now);
   const dimmed = STATUS_STYLE[r.status].dimmed;
   const alsoIn = a._count.duplicates;
+  // 뉴스·투자 소식: 점수·분류 대상이 아니라 배지·상태 칩 대신 소식 표시만
+  const news = isNewsItem(a);
   return (
     <li className="border-b border-line last:border-b-0">
       <Link
@@ -38,11 +41,17 @@ export function AnnouncementRow({ r, now }: { r: AppRow; now: Date }) {
         className="group flex flex-wrap items-center gap-x-5 gap-y-3 px-5 py-5 transition-colors duration-[120ms] hover:bg-row-hover md:px-6"
         style={dimmed ? { opacity: 0.55 } : undefined}
       >
-        <ScoreBadge score={r.match.score} status={r.status === "excluded" ? null : r.match.scoreStatus} />
+        {news ? (
+          <span aria-label="소식" className="flex size-12 flex-none items-center justify-center rounded-lg bg-surface-subtle text-ink-3">
+            <Newspaper size={18} strokeWidth={2} aria-hidden="true" />
+          </span>
+        ) : (
+          <ScoreBadge score={r.match.score} status={r.status === "excluded" ? null : r.match.scoreStatus} />
+        )}
         <div className="flex min-w-0 flex-1 basis-[180px] flex-col gap-1 md:basis-[260px] md:flex-[3]">
           <div className="flex items-start justify-between gap-2">
             <span className="text-[16px] leading-[1.45] font-bold">{a.title}</span>
-            <StatusChip status={r.status} className="flex-none md:hidden" />
+            {news ? null : <StatusChip status={r.status} className="flex-none md:hidden" />}
           </div>
           <span className="text-[13px] leading-[1.5] text-ink-3">
             {rowMeta(r)}
@@ -57,9 +66,7 @@ export function AnnouncementRow({ r, now }: { r: AppRow; now: Date }) {
             <TimelineBar t={t} start={a.applyStart} end={a.applyEnd} muted={dimmed} />
           )}
         </div>
-        <span className="hidden w-24 flex-none justify-end md:flex">
-          <StatusChip status={r.status} />
-        </span>
+        <span className="hidden w-24 flex-none justify-end md:flex">{news ? null : <StatusChip status={r.status} />}</span>
         <ChevronRight
           size={18}
           strokeWidth={2}

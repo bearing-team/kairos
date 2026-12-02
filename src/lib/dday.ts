@@ -42,13 +42,16 @@ export function ddayLabel(t: Timeline): string {
   }
 }
 
-/** "11.20 – 12.08" */
-export function periodLabel(applyStart: Date | null, applyEnd: Date | null): string | null {
-  const f = (d: Date) => {
-    const { month, day } = kstYmd(d);
-    return `${String(month).padStart(2, "0")}.${String(day).padStart(2, "0")}`;
-  };
+/** "11.20 – 12.08". 시작·끝 중 하나라도 올해(KST)가 아니면 둘 다 연도를 붙인다: "2026.08.01 – 2027.12.31" */
+export function periodLabel(applyStart: Date | null, applyEnd: Date | null, now: Date = new Date()): string | null {
   if (!applyStart && !applyEnd) return null;
+  const thisYear = kstYmd(now).year;
+  const withYear = [applyStart, applyEnd].some((d) => d && kstYmd(d).year !== thisYear);
+  const f = (d: Date) => {
+    const { year, month, day } = kstYmd(d);
+    const md = `${String(month).padStart(2, "0")}.${String(day).padStart(2, "0")}`;
+    return withYear ? `${year}.${md}` : md;
+  };
   return `${applyStart ? f(applyStart) : ""} – ${applyEnd ? f(applyEnd) : ""}`.trim();
 }
 

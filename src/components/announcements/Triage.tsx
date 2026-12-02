@@ -7,6 +7,7 @@ import { ChevronRight, Star, X } from "lucide-react";
 import { quickTriage } from "@/app/(app)/applications/actions";
 import { useDismiss } from "@/components/ui/useDismiss";
 import type { ApplicationStatus } from "@/lib/status";
+import { triageKey } from "@/lib/announcementList";
 
 type To = "interested" | "excluded";
 type Toast = { id: number; message: string; undo?: () => Promise<void>; error?: boolean };
@@ -96,9 +97,26 @@ function UndoButton({ onUndo, onStart }: { onUndo: () => Promise<void>; onStart:
 
 const pill = "inline-flex h-10 items-center gap-1.5 rounded-full px-4 text-[14px] font-semibold whitespace-nowrap transition-colors duration-[120ms] disabled:opacity-45";
 
+/** 단축키 표시 (데스크톱만). 모노스페이스 없이 작은 둥근 칩 */
+function Kbd({ k }: { k: string }) {
+  return (
+    <span aria-hidden="true" className="ml-0.5 hidden h-5 min-w-5 items-center justify-center rounded-md bg-black/5 px-1 text-[11px] font-bold text-current opacity-70 md:inline-flex">
+      {k}
+    </span>
+  );
+}
+
+/** 입력 중이거나 다른 창이 열려 있으면 단축키를 쓰지 않는다 */
+function ignoreKey(e: KeyboardEvent) {
+  if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return true;
+  const el = e.target as HTMLElement | null;
+  if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) return true;
+  return !!document.querySelector("dialog[open]");
+}
+
 /**
  * 상세 화면 아래에 붙는 분류 바 (분류 전 공고만). 내용을 보고 관심 / 관심 없음을 고르면 다음 분류 전 공고로 넘어간다.
- * position은 대기열에서 몇 번째인지(마감·중복이라 대기열에 없으면 null)
+ * position은 대기열에서 몇 번째인지(마감·중복이라 대기열에 없으면 null). 키보드: I 관심 · X 관심 없음(1–5 사유) · S/→ 건너뛰기
  */
 export function TriageBar({
   applicationId,
@@ -107,6 +125,7 @@ export function TriageBar({
   position,
   total,
   nextHref,
+  closed = false,
 }: {
   applicationId: string;
   announcementId: string;
@@ -114,20 +133,44 @@ export function TriageBar({
   position: number | null;
   total: number;
   nextHref: string | null;
+  /** 접수가 끝난 공고 (대기열 밖) */
+  closed?: boolean;
 }) {
   const act = useContext(Ctx);
   const router = useRouter();
   const [pending, start] = useTransition();
   const menu = useDismiss<HTMLDetailsElement>();
-  if (!act) return null;
 
-  const run = (to: To, reason?: string) => {
-    menu.current?.removeAttribute("open");
-    start(async () => {
-      const ok = await act(applicationId, status, to, { reason, undoHref: `/announcements/${announcementId}` });
-      if (ok) router.push(nextHref ?? UNSORTED_HREF);
-    });
-  };
+  const run = useCallback(
+    (to: To, reason?: string) => {
+      if (!act) return;
+      menu.current?.removeAttribute("open");
+      start(async () => {
+        const ok = await act(applicationId, status, to, { reason, undoHref: `/announcements/${announcementId}` });
+        if (ok) router.push(nextHref ?? UNSORTED_HREF);
+      });
+    },
+    [act, applicationId, status, announcementId, nextHref, router, menu],
+  );
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (pending || ignoreKey(e)) return;
+      const details = menu.current;
+      const k = triageKey(e.key, !!details?.open, REASONS.length, e.code);
+      if (!k) return;
+      e.preventDefault();
+      if (k.kind === "interested") run("interested");
+      else if (k.kind === "reason") run("excluded", REASONS[k.index]);
+      else if (k.kind === "menu") details?.setAttribute("open", "");
+      else if (k.kind === "close") details?.removeAttribute("open");
+      else if (k.kind === "skip" && nextHref) router.push(nextHref);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [pending, run, nextHref, router, menu]);
+
+  if (!act) return null;
 
   return (
     <div className="pointer-events-none sticky bottom-20 z-30 flex justify-center md:bottom-6">
@@ -137,25 +180,29 @@ export function TriageBar({
         className="pointer-events-auto flex max-w-full flex-wrap items-center justify-center gap-2 rounded-[28px] border border-line bg-surface p-2 shadow-card md:flex-nowrap md:rounded-full md:pl-5"
       >
         <span className="hidden text-[13px] font-semibold whitespace-nowrap text-ink-3 md:inline">
-          분류 전 {position ? `${position} / ${total}` : `${total}건 남음`}
+          {closed ? "마감된 공고 · " : ""}분류 전 {position ? `${position} / ${total}` : `${total}건 남음`}
         </span>
         <details ref={menu} className="relative">
           <summary
+            aria-keyshortcuts="X"
             className={`${pill} cursor-pointer list-none bg-surface-subtle text-ink-2 hover:bg-surface-sunken [&::-webkit-details-marker]:hidden ${pending ? "pointer-events-none opacity-45" : ""}`}
           >
             <X size={16} strokeWidth={2} aria-hidden="true" />
             관심 없음
+            <Kbd k="X" />
           </summary>
-          <div role="menu" aria-label="관심 없는 이유" className="absolute bottom-full left-0 z-20 mb-2 flex w-56 flex-col rounded-lg border border-line bg-surface p-1.5 shadow-card">
+          <div role="menu" aria-label="관심 없는 이유" className="absolute bottom-full left-0 z-20 mb-2 flex w-60 flex-col rounded-lg border border-line bg-surface p-1.5 shadow-card">
             {REASONS.map((r, i) => (
               <button
                 key={r}
                 type="button"
                 role="menuitem"
+                aria-keyshortcuts={String(i + 1)}
                 onClick={() => run("excluded", r)}
-                className={`rounded-md px-3 py-2 text-left text-[13px] hover:bg-surface-subtle ${i === 0 ? "font-semibold text-ink" : "text-ink-2"}`}
+                className={`flex items-center justify-between gap-2 rounded-md px-3 py-2 text-left text-[13px] hover:bg-surface-subtle ${i === 0 ? "font-semibold text-ink" : "text-ink-2"}`}
               >
                 {r}
+                <Kbd k={String(i + 1)} />
               </button>
             ))}
           </div>
@@ -163,16 +210,19 @@ export function TriageBar({
         <button
           type="button"
           disabled={pending}
+          aria-keyshortcuts="I"
           onClick={() => run("interested")}
           className={`${pill} bg-[var(--status-interested-bg)] text-[var(--status-interested-fg)] hover:brightness-95`}
         >
           <Star size={16} strokeWidth={2} aria-hidden="true" />
           {pending ? "옮기는 중" : "관심"}
+          <Kbd k="I" />
         </button>
         {nextHref ? (
-          <Link href={nextHref} className={`${pill} text-ink-3 hover:bg-surface-subtle hover:text-ink-2`}>
+          <Link href={nextHref} aria-keyshortcuts="S ArrowRight" className={`${pill} text-ink-3 hover:bg-surface-subtle hover:text-ink-2`}>
             건너뛰기
-            <ChevronRight size={16} strokeWidth={2} aria-hidden="true" />
+            <Kbd k="S" />
+            <ChevronRight size={16} strokeWidth={2} aria-hidden="true" className="md:hidden" />
           </Link>
         ) : null}
       </div>
