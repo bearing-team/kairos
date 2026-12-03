@@ -12,7 +12,8 @@ import {
   workRequestText, type DueItem, type NotifyItem, type TrackingItem,
 } from "./messages";
 import { postSlack, slackConfigured, webhookUrl } from "./slack";
-import { eventAlertsDue, eventAlertText } from "./eventAlerts";
+import { DIGEST_EVENTS_MAX, digestEventLines, eventAlertsDue, eventAlertText, inDigestWeeks, type DigestEvent } from "./eventAlerts";
+import { nextDeadline } from "@/lib/events";
 import { dueReminder, requestHref } from "@/lib/requests";
 import { draftCounts, type ReviewPhase } from "@/lib/review";
 import { openComments, personName, reviewStates } from "@/server/reviewState";
@@ -62,15 +63,33 @@ export async function buildDigest(now = new Date()) {
     select: itemSelect,
   });
   const items = rows.map(toItem);
-  const schedule = (await trackingSchedule(company.id, now)).filter((t) => inDigest(t.item));
-  return { items, schedule, text: digestText(items, now, appBaseUrl(), schedule) };
+  const [tracked, events] = await Promise.all([trackingSchedule(company.id, now), digestEvents(company.id, now)]);
+  const schedule = tracked.filter((t) => inDigest(t.item));
+  const base = appBaseUrl();
+  return { items, schedule, events, text: digestText(items, now, base, schedule, digestEventLines(events, base)) };
+}
+
+/** 검토 전 행사 중 이번 주·다음 주에 신청이 끝나는 것, 가까운 순 (고른 방식이 있으면 그 방식의 마감) */
+async function digestEvents(companyId: string, now: Date): Promise<DigestEvent[]> {
+  const today = kstDayStart(now).getTime();
+  const rows = await prisma.event.findMany({
+    where: { companyId, status: "pending", options: { some: { applyEnd: { gte: new Date(today), lt: new Date(today + 15 * DAY) } } } },
+    select: { id: true, title: true, url: true, options: { select: { applyEnd: true, applyText: true, selected: true } } },
+  });
+  return rows
+    .flatMap((r) => {
+      const d = nextDeadline(r.options, now);
+      return d.kind === "date" && inDigestWeeks(d.daysLeft, now) ? [{ id: r.id, title: r.title, url: r.url, applyEnd: d.date, daysLeft: d.daysLeft }] : [];
+    })
+    .sort((a, b) => a.daysLeft - b.daysLeft || a.title.localeCompare(b.title, "ko"))
+    .slice(0, DIGEST_EVENTS_MAX);
 }
 
 /** 일정 발송은 그 주(월요일 날짜)에 한 번만. 수동은 매번 보낸다 */
 export async function sendDigest(opts: SendOpts = {}): Promise<SendResult> {
   const now = opts.now ?? new Date();
-  const { items, schedule, text } = await buildDigest(now);
-  const itemCount = items.length + schedule.length;
+  const { items, schedule, events, text } = await buildDigest(now);
+  const itemCount = items.length + schedule.length + events.length;
   if (opts.dryRun) return { sent: false, reason: "dry-run", text, itemCount };
 
   const kstWeekday = new Date(now.getTime() + 9 * 3600e3).getUTCDay(); // 0=일

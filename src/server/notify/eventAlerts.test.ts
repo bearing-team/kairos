@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { applyBucket, eventAlertsDue, eventAlertText, type AlertEvent } from "./eventAlerts";
+import { applyBucket, digestEventLines, eventAlertsDue, eventAlertText, inDigestWeeks, type AlertEvent } from "./eventAlerts";
+import { digestText } from "./messages";
 
 const kst = (ymd: string) => new Date(`${ymd}T00:00:00+09:00`);
 const NOW = new Date("2026-12-07T00:07:00Z"); // 월 09:07 KST
@@ -82,5 +83,26 @@ describe("문구", () => {
   });
   it("보낼 게 없으면 빈 문자열", () => {
     expect(eventAlertText([], mentions, null)).toBe("");
+  });
+});
+
+describe("다이제스트 '갈 만한 행사'", () => {
+  it("이번 주·다음 주 일요일까지", () => {
+    // 월요일: 오늘(0) ~ 다음 주 일요일(13)
+    expect([0, 13, 14, -1].map((d) => inDigestWeeks(d, NOW))).toEqual([true, true, false, false]);
+    // 일요일: 오늘 ~ 다음 주 일요일(7)
+    const sunday = new Date("2026-12-06T00:00:00Z");
+    expect([7, 8].map((d) => inDigestWeeks(d, sunday))).toEqual([true, false]);
+  });
+  it("묶음 문구, 행사가 없으면 줄이 없다", () => {
+    const lines = digestEventLines([{ id: "e1", title: "데모데이", url: null, applyEnd: kst("2026-12-10"), daysLeft: 3 }, { id: "e2", title: "IR", url: "https://x.kr", applyEnd: kst("2026-12-07"), daysLeft: 0 }], null);
+    expect(lines).toEqual(["*신청 마감이 다가오는 검토 전 행사 2개*", "• 데모데이 — 12.10 신청 마감 (D-3)", "• <https://x.kr|IR> — 12.07 신청 마감 (오늘 마감)"]);
+    expect(digestEventLines([], null)).toEqual([]);
+  });
+  it("다이제스트 끝(전체 보기 앞)에 붙는다", () => {
+    const text = digestText([], NOW, "https://kairos.test", [], digestEventLines([{ id: "e1", title: "데모데이", url: null, applyEnd: kst("2026-12-10"), daysLeft: 3 }], "https://kairos.test"));
+    expect(text).toBe(
+      ["*이번 주에 챙길 공고가 없어요*", "*신청 마감이 다가오는 검토 전 행사 1개*", "• <https://kairos.test/events/e1|데모데이> — 12.10 신청 마감 (D-3)", "전체 보기: <https://kairos.test|kairos.test>"].join("\n"),
+    );
   });
 });

@@ -44,8 +44,8 @@ const scheduleWhen = (i: ScheduleItem, bold = false) => {
   return [[i.date ? md(i.date) : null, i.time].filter(Boolean).join(" "), dday && bold ? `*${dday}*` : dday, i.place ? esc(i.place) : null].filter(Boolean).join(" · ");
 };
 
-/** 공고가 0건이어도 지원 일정은 보여 준다 */
-export function digestText(items: NotifyItem[], now: Date, appBaseUrl: string | null, schedule: TrackingItem[] = []) {
+/** 공고가 0건이어도 지원 일정·행사는 보여 준다. events = digestEventLines() 결과 */
+export function digestText(items: NotifyItem[], now: Date, appBaseUrl: string | null, schedule: TrackingItem[] = [], events: string[] = []) {
   const lines = items.map((it) =>
     [`• ${link(itemUrl(it, appBaseUrl), it.title)} — ${deadlineText(it, now)}`, it.score !== null ? `적합 ${it.score}` : null, STATUS_STYLE[it.status].label]
       .filter(Boolean)
@@ -56,7 +56,7 @@ export function digestText(items: NotifyItem[], now: Date, appBaseUrl: string | 
   const tracking = schedule.length
     ? [`*이번 주 지원 일정 ${schedule.length}건*`, ...schedule.map((t) => `• ${link(historyUrl(t.applicationId, appBaseUrl), t.title)} ${esc(t.item.label)} — ${scheduleWhen(t.item)}`)]
     : [];
-  return [head, ...lines, ...tracking, tail].filter(Boolean).join("\n");
+  return [head, ...lines, ...tracking, ...events, tail].filter(Boolean).join("\n");
 }
 
 // ── 마감 알림 ─────────────────────────────────────────

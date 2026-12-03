@@ -109,3 +109,23 @@ export function eventAlertText(due: EventAlertDue[], mentionsOf: (e: AlertEvent)
   const sorted = [...due].sort((a, b) => ORDER[a.kind] - ORDER[b.kind] || a.daysLeft - b.daysLeft || a.event.title.localeCompare(b.event.title, "ko"));
   return [`*챙길 행사 ${due.length}건*`, ...sorted.map((d) => line(d, d.event.status === "pending" ? [] : mentionsOf(d.event), base))].join("\n");
 }
+
+// ── 주간 다이제스트 "갈 만한 행사" ─────────────────────────
+
+export const DIGEST_EVENTS_MAX = 5;
+export type DigestEvent = { id: string; title: string; url: string | null; applyEnd: Date; daysLeft: number };
+
+/** 이번 주·다음 주(일요일까지) 안에 신청이 끝나는지. now 기준 남은 날로 본다 */
+export function inDigestWeeks(daysLeft: number, now: Date): boolean {
+  const weekday = new Date(now.getTime() + 9 * 3600e3).getUTCDay(); // KST 0=일
+  return daysLeft >= 0 && daysLeft <= ((7 - weekday) % 7) + 7;
+}
+
+/** 다이제스트 끝에 붙는 묶음. 행사가 없으면 줄을 만들지 않는다 */
+export function digestEventLines(events: DigestEvent[], base: string | null): string[] {
+  if (!events.length) return [];
+  return [
+    `*신청 마감이 다가오는 검토 전 행사 ${events.length}개*`,
+    ...events.map((e) => `• ${link(eventUrl(e.id, base) ?? e.url, e.title)} — ${md(e.applyEnd)} 신청 마감 (${e.daysLeft === 0 ? "오늘 마감" : `D-${e.daysLeft}`})`),
+  ];
+}

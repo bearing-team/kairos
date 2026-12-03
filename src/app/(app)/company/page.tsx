@@ -163,7 +163,7 @@ async function NotifySettings() {
             <h2 id="digest" className="m-0 text-[17px] font-bold">
               주간 다이제스트
             </h2>
-            <p className="m-0 text-[13px] text-ink-3">매주 월요일 오전 9시 · 이번 주에 챙길 공고(7일 안 마감 또는 적합도 85 이상)의 링크·공고명·마감일, 7일 안의 지원 일정</p>
+            <p className="m-0 text-[13px] text-ink-3">매주 월요일 오전 9시 · 이번 주에 챙길 공고(7일 안 마감 또는 적합도 85 이상)의 링크·공고명·마감일, 7일 안의 지원 일정, 다음 주까지 신청이 끝나는 검토 전 행사</p>
           </div>
           <SendNowButton kind="digest" label="지금 보내기" variant="primary" disabled={!configured} />
         </div>
