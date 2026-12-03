@@ -4,6 +4,7 @@
 // - 끝난 뒤: 갈 예정·신청 완료로 남은 행사, 끝난 다음 날 (못 보냈으면 3일 뒤까지) 한 번
 import { timeline } from "@/lib/dday";
 import { eventDateLabel, type EventStatus } from "@/lib/events";
+import { EVENT_FIT_LABEL, type EventFitLevel } from "@/lib/eventFit";
 import { kstDateString, kstYmd } from "@/lib/kst";
 import { esc, link } from "./slack";
 
@@ -17,6 +18,7 @@ export type AlertEvent = {
   dateText: string | null;
   venue: string | null;
   attendeeIds: string[];
+  fitLevel?: EventFitLevel | null; // 추천 (검토 전 행사의 신청 마감 줄에 붙인다)
   options: { id: string; label: string; applyEnd: Date | null; applyUrl: string | null; selected: boolean }[];
 };
 
@@ -90,7 +92,10 @@ function line(d: EventAlertDue, people: string[], base: string | null): string {
     const o = d.option!;
     const when = d.daysLeft === 0 ? "*오늘 마감*" : `*D-${d.daysLeft}* (${md(o.applyEnd!)})`;
     const label = o.label.trim() ? `${esc(o.label.trim())} 신청` : "신청";
-    const ask = e.status === "pending" ? "갈지 정해 주세요" : [who, "신청했으면 ‘신청 완료’로 바꿔 주세요"].filter(Boolean).join(" ");
+    const ask =
+      e.status === "pending"
+        ? `갈지 정해 주세요${e.fitLevel ? ` (추천: ${EVENT_FIT_LABEL[e.fitLevel]})` : ""}`
+        : [who, "신청했으면 ‘신청 완료’로 바꿔 주세요"].filter(Boolean).join(" ");
     return `• ${name} ${label} 마감 ${when} · ${ask}${o.applyUrl ? ` · ${link(o.applyUrl, "신청하기")}` : ""}`;
   }
   if (d.kind === "eve") {
@@ -113,7 +118,7 @@ export function eventAlertText(due: EventAlertDue[], mentionsOf: (e: AlertEvent)
 // ── 주간 다이제스트 "갈 만한 행사" ─────────────────────────
 
 export const DIGEST_EVENTS_MAX = 5;
-export type DigestEvent = { id: string; title: string; url: string | null; applyEnd: Date; daysLeft: number };
+export type DigestEvent = { id: string; title: string; url: string | null; applyEnd: Date; daysLeft: number; fitLevel?: EventFitLevel | null };
 
 /** 이번 주·다음 주(일요일까지) 안에 신청이 끝나는지. now 기준 남은 날로 본다 */
 export function inDigestWeeks(daysLeft: number, now: Date): boolean {
@@ -126,6 +131,8 @@ export function digestEventLines(events: DigestEvent[], base: string | null): st
   if (!events.length) return [];
   return [
     `*신청 마감이 다가오는 검토 전 행사 ${events.length}개*`,
-    ...events.map((e) => `• ${link(eventUrl(e.id, base) ?? e.url, e.title)} — ${md(e.applyEnd)} 신청 마감 (${e.daysLeft === 0 ? "오늘 마감" : `D-${e.daysLeft}`})`),
+    ...events.map(
+      (e) => `• ${link(eventUrl(e.id, base) ?? e.url, e.title)} — ${md(e.applyEnd)} 신청 마감 (${e.daysLeft === 0 ? "오늘 마감" : `D-${e.daysLeft}`})${e.fitLevel ? ` · ${EVENT_FIT_LABEL[e.fitLevel]}` : ""}`,
+    ),
   ];
 }

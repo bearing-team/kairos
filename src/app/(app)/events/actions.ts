@@ -8,8 +8,9 @@ import { cleanEventUrl } from "@/server/events/eventPage";
 import { findEvents, type EventCandidate } from "@/server/events/eventList";
 import { extractEvent, type EventExtractResult } from "@/server/events/extract";
 import { importEvent } from "@/server/events/importEvent";
-import { createEvent, savedEventUrls, setEventAttendees, setEventMemo, setEventOptionSelected, setEventStatus, updateEvent, type EventResult } from "@/server/events/store";
+import { createEvent, getEvent, savedEventUrls, setEventAttendees, setEventMemo, setEventOptionSelected, setEventStatus, updateEvent, type EventResult } from "@/server/events/store";
 import { requireUser } from "@/server/session";
+import { runInBackground } from "@/server/jobs/background";
 import { parseKstDate } from "@/server/sources/dates";
 
 const NOTICE_MAX = 40_000;
@@ -86,7 +87,10 @@ export async function importListedEvent(rawUrl: string): Promise<ImportEventResu
   try {
     const r = await importEvent(me, url);
     if ("id" in r) {
-      if (r.kind === "saved") revalidatePath("/", "layout");
+      if (r.kind === "saved") {
+        revalidatePath("/", "layout");
+        await runInBackground({ kind: "event-score" }); // 추천은 응답 뒤에
+      }
       return { kind: r.kind, id: r.id };
     }
     return { kind: "failed", message: r.message };
@@ -193,6 +197,7 @@ export async function saveEvent(target: { id: string; version: number } | null, 
     ? await updateEvent(me, checked.data.id, checked.data.version, input, options.data)
     : await createEvent(me, input, options.data, String(fd.get("sourceText") ?? "").replace(/\r\n/g, "\n").trim().slice(0, NOTICE_MAX) || null);
   if (!r.ok) return r;
+  await runInBackground({ kind: "event-score" }); // 새 행사·고친 내용으로 추천 (응답 뒤에, 바뀐 게 없으면 그대로)
   revalidatePath("/", "layout");
   redirect(`/events/${r.id}`);
 }
@@ -228,4 +233,14 @@ export async function selectEventOption(id: string, optionId: string, selected: 
 export async function saveEventMemo(id: string, memo: string): Promise<EventActionState> {
   const me = await requireUser();
   return done(await setEventMemo(me, id, String(memo).trim().slice(0, 5000) || null), "메모를 저장했어요");
+}
+
+/** 상세의 "추천 받기"·"다시 추천받기". 응답 뒤에 만들고 화면이 새로고침으로 받아 간다 */
+export async function requestEventFit(id: string): Promise<EventActionState> {
+  const me = await requireUser();
+  const e = await getEvent(me, id);
+  if (!e) return { ok: false, message: "행사를 찾지 못했어요" };
+  if (e.status !== "pending") return { ok: false, message: "검토 전 행사만 추천해요" };
+  await runInBackground({ kind: "event-score", retryFailed: true });
+  return { ok: true, message: "추천을 만들고 있어요" };
 }

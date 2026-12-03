@@ -1,6 +1,7 @@
 // 응답 뒤에 도는 작업들. 로컬은 웹 프로세스의 after()로, 배포(Amplify)는 pg-boss 큐 → 워커(Fargate)가 같은 함수를 부른다
 // 워커·tsx에서도 쓰므로 server-only·next/* 를 가져오지 않는다
 import { checkEventSource } from "@/server/events/sources";
+import { scorePendingEvents } from "@/server/events/fit";
 import { llmConfigured } from "@/server/llm";
 import { refreshMatches, scorePending } from "@/server/matching/run";
 import { checkBoard } from "@/server/sources/boards";
@@ -17,6 +18,7 @@ export type BackgroundJob =
   | { kind: "review-handoff"; eventId: string }
   | { kind: "review-canceled"; requestIds: string[]; byId: string | null }
   | { kind: "event-source-check"; sourceId: string }
+  | { kind: "event-score"; retryFailed?: boolean }
   | { kind: "work-request"; requestId: string }
   | { kind: "request-update"; eventId: string };
 
@@ -41,7 +43,10 @@ export async function runJob(job: BackgroundJob): Promise<void> {
     }
     case "event-source-check":
       // claimEventSource는 요청한 쪽에서 이미 했다
-      await checkEventSource(job.sourceId, { claimed: true });
+      if ((await checkEventSource(job.sourceId, { claimed: true })).created) await scorePendingEvents();
+      return;
+    case "event-score":
+      await scorePendingEvents({ retryFailed: job.retryFailed });
       return;
     case "review-round":
       await sendReviewRound(job.roundId, job.toIds);

@@ -74,12 +74,12 @@ async function digestEvents(companyId: string, now: Date): Promise<DigestEvent[]
   const today = kstDayStart(now).getTime();
   const rows = await prisma.event.findMany({
     where: { companyId, status: "pending", options: { some: { applyEnd: { gte: new Date(today), lt: new Date(today + 15 * DAY) } } } },
-    select: { id: true, title: true, url: true, options: { select: { applyEnd: true, applyText: true, selected: true } } },
+    select: { id: true, title: true, url: true, fitLevel: true, options: { select: { applyEnd: true, applyText: true, selected: true } } },
   });
   return rows
     .flatMap((r) => {
       const d = nextDeadline(r.options, now);
-      return d.kind === "date" && inDigestWeeks(d.daysLeft, now) ? [{ id: r.id, title: r.title, url: r.url, applyEnd: d.date, daysLeft: d.daysLeft }] : [];
+      return d.kind === "date" && inDigestWeeks(d.daysLeft, now) ? [{ id: r.id, title: r.title, url: r.url, applyEnd: d.date, daysLeft: d.daysLeft, fitLevel: r.fitLevel }] : [];
     })
     .sort((a, b) => a.daysLeft - b.daysLeft || a.title.localeCompare(b.title, "ko"))
     .slice(0, DIGEST_EVENTS_MAX);
@@ -213,7 +213,7 @@ export async function buildEventAlerts(now = new Date()) {
     },
     orderBy: [{ startDate: { sort: "asc", nulls: "last" } }, { createdAt: "asc" }],
     select: {
-      id: true, title: true, url: true, status: true, startDate: true, endDate: true, dateText: true, venue: true, attendeeIds: true,
+      id: true, title: true, url: true, status: true, startDate: true, endDate: true, dateText: true, venue: true, attendeeIds: true, fitLevel: true,
       options: { orderBy: { order: "asc" }, select: { id: true, label: true, applyEnd: true, applyUrl: true, selected: true } },
       alerts: { select: { itemKey: true, date: true, bucket: true } },
     },

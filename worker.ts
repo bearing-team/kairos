@@ -6,6 +6,7 @@ import { QUEUES, SCHEDULES, TZ } from "@/server/jobs/queues";
 import { SOURCE_LABEL, syncSource, type ApiSource } from "@/server/sources/sync";
 import { describeMatch, matchAfterSync } from "@/server/matching/pipeline";
 import { checkAllEventSources, describeEventCheck } from "@/server/events/sources";
+import { describeEventScore, scorePendingEvents } from "@/server/events/fit";
 import { checkAllBoards } from "@/server/sources/boards";
 import { describeSend, sendDeadlineAlerts, sendDigest, sendDueReminders, sendEventAlerts, sendTrackingAlerts } from "@/server/notify/run";
 import { describeJob, runJob, type BackgroundJob } from "@/server/jobs/handlers";
@@ -43,10 +44,13 @@ async function main() {
   });
   await work(QUEUES.syncEvents, async () => {
     for (const r of await checkAllEventSources()) console.log(`[event] ${describeEventCheck(r)}`);
+    console.log(`[event-score] ${describeEventScore(await scorePendingEvents())}`);
   });
   // 점수 대기분을 조금씩 소화 (한 번에 SCORE_MAX_PER_RUN개)
   await work(QUEUES.scorePending, async () => {
     console.log(`[score] ${describeMatch(await matchAfterSync())}`);
+    const ev = await scorePendingEvents(); // 행사 추천 남은 것 (하루 상한 안에서)
+    if (ev.scored || ev.failed) console.log(`[event-score] ${describeEventScore(ev)}`);
   });
 
   await work(QUEUES.notifyDigest, async () => console.log(`[digest] ${describeSend(await sendDigest())}`));

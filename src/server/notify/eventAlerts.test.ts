@@ -106,3 +106,11 @@ describe("다이제스트 '갈 만한 행사'", () => {
     );
   });
 });
+
+describe("추천 표시", () => {
+  it("검토 전 신청 마감 줄과 다이제스트에 추천 단계", () => {
+    const due = eventAlertsDue(ev({ fitLevel: "good" }), [], NOW);
+    expect(eventAlertText(due, () => [], null)).toContain("갈지 정해 주세요 (추천: 가 볼 만해요)");
+    expect(digestEventLines([{ id: "e1", title: "데모데이", url: null, applyEnd: kst("2026-12-10"), daysLeft: 3, fitLevel: "maybe" }], null)[1]).toBe("• 데모데이 — 12.10 신청 마감 (D-3) · 살펴볼 만해요");
+  });
+});
