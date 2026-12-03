@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { AlertCircle, ArrowLeft, CalendarCheck, ExternalLink, Pencil } from "lucide-react";
+import { AlertCircle, ArrowLeft, CalendarCheck, CalendarPlus, ExternalLink, Pencil } from "lucide-react";
 import { DeadlineText } from "@/components/events/DeadlineText";
 import { AttendeePicker, EventMemo, EventStatusActions, OptionCheckbox } from "@/components/events/EventControls";
 import { PageHeaderSkeleton } from "@/components/layout/PageHeader";
@@ -107,6 +107,12 @@ async function Detail({ params }: { params: Params }) {
                 <a href={e.url} target="_blank" rel="noreferrer" className={buttonClass("soft", "sm")}>
                   행사 페이지 <ExternalLink size={14} strokeWidth={2.2} aria-hidden="true" />
                   <span className="sr-only">(새 창)</span>
+                </a>
+              ) : null}
+              {e.startDate ? (
+                <a href={`/api/events/${e.id}/ics`} download className={buttonClass("soft", "sm")}>
+                  <CalendarPlus size={14} strokeWidth={2.2} aria-hidden="true" />
+                  캘린더에 추가
                 </a>
               ) : null}
               <Link href={`/events/${e.id}/edit`} className={buttonClass("soft", "sm")}>
