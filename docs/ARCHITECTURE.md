@@ -132,6 +132,7 @@ Event              행사 (공고와 별도, 회사 단위)
   @@unique([companyId, dedupeKey])
 EventOption        참가 방식 (kind, label, applyEnd?, applyText?, applyUrl?, note?, selected)
 EventLog           행사 상태 변경 기록 (from?, to, reason?, userId?)
+EventAlert         행사 알림 보낸 기록 (eventId, itemKey, date, bucket) — 날짜가 바뀌면 다시
 SyncRun            소싱 실행 기록 (source, startedAt, fetched, created, updated, error?)
 ```
 
@@ -193,6 +194,11 @@ SyncRun            소싱 실행 기록 (source, startedAt, fetched, created, up
 - 같은 행사 = 제목(기호·띄어쓰기 무시) + 시작일(`dedupeKey`). 주소로는 묶지 않는다(매년 같은 주소를 쓰는 행사가 있음)
 - 행사 정보를 고칠 때는 폼을 열었을 때의 `version`이 그대로여야 저장된다(오래된 화면·동시 수정이 참가 방식을 지우지 않게). Next가 화면 상태를 보존하므로 고치기 폼은 `version`을 key로 쓴다
 - 상태 규칙은 `src/lib/events.ts`, 변경은 `src/server/events/store.ts`에서만 하고 `EventLog`를 남긴다
+
+#### 2단계: 알림·추천·캘린더 (M6-2)
+- 행사 알림 `sendEventAlerts()`(매일 09:07): 신청 마감 D-3·D-1(검토 전·갈 예정, 고른 방식이 있으면 그 방식만), 행사 전날(못 보냈으면 당일), 끝난 뒤(다음 날~3일 뒤 한 번, 갈 예정·신청 완료로 남은 것). 갈 사람을 멘션하고 검토 전은 멘션하지 않는다. 기록은 `EventAlert @@unique([eventId, itemKey, date, bucket])`, 성공했을 때만. 다이제스트 끝에 다음 주 일요일까지 신청이 끝나는 검토 전 행사(최대 5개)
+- 추천: 규칙 메모(`eventRuleNotes()`, LLM 없음)는 확실할 때만 짚는다. LLM(`event-score.v1`)은 `companyBlock()`과 행사·참가 방식·규칙 메모를 보고 `fit`(good·maybe·low)·추천 방식(목록 이름 그대로만)·이유 2개·확인할 점 3개를 낸다. 결과는 `Event.fit*`. 다시 할지는 `fitHash`(내용 + 프롬프트 버전). 하루 상한 `EVENT_SCORE_MAX_PER_DAY`
+- 캘린더: `/api/events/[id]/ics`, 같은 회사만. 원문 시간은 형식이 제각각이라 시각으로 바꾸지 않고 하루 종일 일정 + 설명에 원문
 
 #### 행사 모음에서 가져오기
 - 화면 `/events/new?type=list`: 목록 주소 → `findEvents()`(`src/server/events/eventList.ts`) → 후보를 사람이 고름 → `importListedEvent()`가 한 건씩 상세를 읽어(`extractEvent(…, { auto: true })`) 검토 전으로 저장. 요청이 길어지지 않게 화면이 차례로 부르므로, 화면을 벗어나면 읽던 것까지만 저장된다
@@ -400,7 +406,7 @@ APP_BASE_URL=
 | **M3** | Slack 주간 다이제스트, 마감 알림 | 월요일 09:00 다이제스트가 팀 채널에 온다(수동 트리거로 확인) |
 | **M4** | 첨부 다운로드, 양식 파싱(성공률 측정 후 doc-worker 결정), 섹션별 초안, 확인 필요 표시, 제출 서류 체크리스트 | 실제 공고 1건으로 초안이 섹션별로 생성되고 `【확인 필요】`가 하이라이트된다 |
 | **M5** | 보드(C안 참고), 초안 에디터, 리뷰 코멘트·리뷰어·버전, 내보내기(DOCX/PDF) | 팀원이 리뷰 코멘트를 달고 해결 처리, DOCX로 내보낼 수 있다. 보완 ① 요청 → 수정 요청 → 2차 승인 → 제출까지 이어진다 (`REVIEW-PROCESS.md`, ② 도움 요청의 기록·알림과 "내 차례" 수가 맞는다, ③ 다시 볼 때 바뀐 곳만 보이고 기한 알림은 사람마다 하루 한 번) |
-| **M6** | 행사. ① 주소·안내문으로 추가, 목록·상세, 상태·참석자·참가 방식 ② 추천, Slack 보고·알림 ③ 기업마당 행사정보 API·부산창업포털 수집, 뉴스레터 행사 옮기기 | ① LIPS 안내문과 컴업 주소로 행사 2건을 저장하고, 안내에 없는 신청 마감은 확인 필요로 보인다 |
+| **M6** | 행사. ① 주소·안내문으로 추가, 목록·상세, 상태·참석자·참가 방식 ② 추천, Slack 보고·알림 ③ 기업마당 행사정보 API·부산창업포털 수집, 뉴스레터 행사 옮기기 | ① LIPS 안내문과 컴업 주소로 행사 2건을 저장하고, 안내에 없는 신청 마감은 확인 필요로 보인다. ② 가짜 웹훅으로 행사 알림이 구간마다 한 번만 가고, 검토 전 행사에 추천이 보인다 (2026-12-03 구현) |
 | **M7** | 지원 현황. ① 현황과 일정 ② 제출 서류 ③ 알림 ④ 입력 줄이기 (`APPLICATION-TRACKING.md`). M6의 남은 단계보다 ①을 먼저 만든다 | ① 실제 지원 2건의 단계와 다음 일정이 맞게 보이고, 결과를 되돌려도 제출일이 그대로이며, 과거 등록이 점수 대기가 되지 않는다 |
 
 ## 11. 테스트
