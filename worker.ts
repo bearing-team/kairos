@@ -7,7 +7,7 @@ import { SOURCE_LABEL, syncSource, type ApiSource } from "@/server/sources/sync"
 import { describeMatch, matchAfterSync } from "@/server/matching/pipeline";
 import { checkAllEventSources, describeEventCheck } from "@/server/events/sources";
 import { checkAllBoards } from "@/server/sources/boards";
-import { describeSend, sendDeadlineAlerts, sendDigest, sendDueReminders, sendTrackingAlerts } from "@/server/notify/run";
+import { describeSend, sendDeadlineAlerts, sendDigest, sendDueReminders, sendEventAlerts, sendTrackingAlerts } from "@/server/notify/run";
 import { describeJob, runJob, type BackgroundJob } from "@/server/jobs/handlers";
 import { healthUrl, KEEP_WARM_MS, startKeepWarm } from "@/server/jobs/keepWarm";
 
@@ -53,6 +53,7 @@ async function main() {
   await work(QUEUES.notifyDeadline, async () => console.log(`[deadline] ${describeSend(await sendDeadlineAlerts())}`));
   await work(QUEUES.notifyTracking, async () => console.log(`[tracking] ${describeSend(await sendTrackingAlerts())}`));
   await work(QUEUES.notifyDue, async () => console.log(`[due] ${describeSend(await sendDueReminders())}`));
+  await work(QUEUES.notifyEvents, async () => console.log(`[events] ${describeSend(await sendEventAlerts())}`));
 
   // 웹(Amplify)이 맡긴 응답 뒤 작업: 초안·점수·게시판 확인·리뷰 요청. 초안이 오래 걸려도 다른 작업이 밀리지 않게 2개씩
   const BACKGROUND_SLOTS = 2;

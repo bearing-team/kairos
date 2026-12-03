@@ -412,6 +412,7 @@ enum NotificationKind {
   review // 리뷰 요청 (M5)
   request // 구성원 요청 (작성·보강·리뷰)
   tracking // 제출한 지원의 일정·결과 발표
+  event // 행사 신청 마감·전날·끝난 뒤
 }
 
 /// Slack으로 보낸 메시지 기록. dedupeKey는 일정 발송이 성공했을 때만 채워 같은 주·같은 날 중복 발송을 막는다
@@ -427,6 +428,7 @@ model Notification {
   userId    String?
   alerts    DeadlineAlert[]
   trackingAlerts TrackingAlert[]
+  eventAlerts    EventAlert[]
   createdAt DateTime         @default(now())
 
   @@index([kind, createdAt])
@@ -754,6 +756,7 @@ model Event {
   source      EventSource?  @relation(fields: [sourceId], references: [id], onDelete: SetNull)
   options     EventOption[]
   logs        EventLog[]
+  alerts      EventAlert[]
   createdAt   DateTime      @default(now())
   updatedAt   DateTime      @updatedAt
 
@@ -822,6 +825,21 @@ model EventLog {
   createdAt DateTime     @default(now())
 
   @@index([eventId, createdAt])
+}
+
+/// 행사 알림을 보낸 기록. 날짜가 바뀌면 새 일정으로 보고 다시 알린다 (src/server/notify/eventAlerts.ts)
+model EventAlert {
+  id             String       @id @default(cuid())
+  eventId        String
+  event          Event        @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  itemKey        String // "apply:<EventOption.id>" | "eve" | "after"
+  date           String // 그 일정의 KST 날짜 "2026-12-08" (신청 마감일·행사 시작일·마지막 날)
+  bucket         Int // 신청 마감 3 | 1, 전날·끝난 뒤 0
+  notificationId String
+  notification   Notification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+  createdAt      DateTime     @default(now())
+
+  @@unique([eventId, itemKey, date, bucket])
 }
 
 // ── M7 지원 현황 ─────────────────────────────
