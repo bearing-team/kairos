@@ -5,7 +5,7 @@ const parse = vi.fn();
 vi.mock("@/server/llm", () => ({ getLlm: () => ({ messages: { parse } }), MODELS: { score: () => "test-model" }, llmConfigured: () => true }));
 
 const { scoreAnnouncement } = await import("./score");
-const { scoreSystem } = await import("@/server/prompts/score.v1");
+const { scoreSystem } = await import("@/server/prompts/score.v2");
 
 const now = new Date("2026-11-23T03:00:00Z");
 const ctx = {
@@ -23,7 +23,7 @@ describe("scoreAnnouncement", () => {
   it("결과를 정리하고 아이템 카드 이름을 id로 바꾼다", async () => {
     parse.mockResolvedValueOnce(ok({ score: 104.4, reasons: ["a", " ", "b", "c", "d"], suggestedItemCard: "ONDECKK" }));
     const r = await scoreAnnouncement(ctx, ann, []);
-    expect(r).toMatchObject({ ok: true, suggestedItemCardId: "card1", promptVersion: "score.v1", output: { score: 100, reasons: ["a", "b", "c"] } });
+    expect(r).toMatchObject({ ok: true, suggestedItemCardId: "card1", promptVersion: "score.v2", output: { score: 100, reasons: ["a", "b", "c"] } });
   });
   it("검증 실패 뒤 한 번 더 시도해서 성공", async () => {
     parse.mockRejectedValueOnce(new Error("zod")).mockResolvedValueOnce(ok({ score: 70 }));
