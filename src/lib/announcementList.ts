@@ -2,7 +2,8 @@
 import type { Prisma } from "@/generated/prisma/client";
 
 /** 뉴스레터에서 지원할 공고가 아닌 줄(뉴스·투자·기타). 점수를 매기지 않고, 기본 목록·분류 대기열에서 빠진다 */
-export const NEWSLETTER_UNSCORED = ["뉴스", "투자", "기타"];
+// 행사는 행사 메뉴로 옮긴다 (M6 3단계). 예전에 공고로 들어온 행사 줄도 공고 목록·점수에서 뺀다
+export const NEWSLETTER_UNSCORED = ["뉴스", "투자", "행사", "기타"];
 
 export function isNewsItem(a: { source: string; category: string | null }): boolean {
   return a.source === "newsletter" && a.category !== null && NEWSLETTER_UNSCORED.includes(a.category);

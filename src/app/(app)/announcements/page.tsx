@@ -36,7 +36,7 @@ async function Content({ searchParams }: { searchParams: Promise<SP> }) {
   await connection();
   await requireUser();
   const sp = await searchParams;
-  // 뉴스레터의 뉴스·투자 소식은 따로 모아 본다 (기본 목록·분류 대기열에는 없음)
+  // 뉴스레터의 뉴스·투자·행사 소식은 따로 모아 본다 (기본 목록·분류 대기열에는 없음)
   const news = sp.kind === "news";
   const source = !news && SOURCES.includes(sp.source as AnnouncementSource) ? (sp.source as AnnouncementSource) : undefined;
   // 소식은 점수가 없으니 기본이 최근 등록순
@@ -61,7 +61,7 @@ async function Content({ searchParams }: { searchParams: Promise<SP> }) {
       <RememberList href={href(sp)} />
       <PageHeader
         eyebrow={sync.lastSuccessAt ? `${formatKstRelative(sync.lastSuccessAt, now)}에 새 공고를 확인했어요` : sync.none ? "연결된 소스가 없어요" : "아직 공고를 가져온 적이 없어요"}
-        title={news ? `뉴스·투자 소식 ${total.toLocaleString("ko-KR")}건` : status === "interested" ? `관심 공고 ${total.toLocaleString("ko-KR")}건` : `공고 ${all.toLocaleString("ko-KR")}건`}
+        title={news ? `뉴스레터 소식 ${total.toLocaleString("ko-KR")}건` : status === "interested" ? `관심 공고 ${total.toLocaleString("ko-KR")}건` : `공고 ${all.toLocaleString("ko-KR")}건`}
         actions={
           <>
             <form action="/announcements" className="w-full md:w-auto">
@@ -87,7 +87,7 @@ async function Content({ searchParams }: { searchParams: Promise<SP> }) {
 
       {news ? (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-surface-subtle px-4 py-3 text-[13px] leading-[1.5] text-ink-2">
-          <span>뉴스레터의 뉴스·투자 소식이에요. 지원할 공고가 아니라서 점수를 매기지 않고 분류하지 않아요.</span>
+          <span>뉴스레터의 뉴스·투자·행사 소식이에요. 지원할 공고가 아니라서 점수를 매기지 않고 분류하지 않아요. 행사는 상세에서 행사로 옮길 수 있어요.</span>
           <Link href={href({}, { q })} className={textLink}>
             공고 목록으로
           </Link>
@@ -152,7 +152,7 @@ async function Content({ searchParams }: { searchParams: Promise<SP> }) {
           {!news && newsCount ? (
             <Link href={href({}, { kind: "news", q, closed: includeClosed ? "1" : undefined })} className="inline-flex items-center gap-1.5 text-ink-2 hover:text-ink">
               <Newspaper size={14} strokeWidth={2.2} aria-hidden="true" />
-              뉴스·투자 소식 {newsCount}건
+              뉴스레터 소식 {newsCount}건
             </Link>
           ) : null}
           <Link href={href(sp, { closed: includeClosed ? undefined : "1", page: undefined })} className="text-accent hover:text-accent-hover">

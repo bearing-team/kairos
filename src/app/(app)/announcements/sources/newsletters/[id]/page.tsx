@@ -22,6 +22,8 @@ const STATUS: Record<NewsletterRow["status"], { label: string; cls: string }> = 
   new: { label: "새로 추가", cls: "bg-accent-soft text-accent" },
   updated: { label: "저장됨", cls: "bg-chip text-ink-2" },
   existing: { label: "이미 있음", cls: "bg-chip text-ink-2" },
+  event: { label: "행사로 추가", cls: "bg-accent-soft text-accent" },
+  "event-existing": { label: "이미 있는 행사", cls: "bg-chip text-ink-2" },
 };
 
 const dot = (ymd: string | null) => (ymd ? ymd.slice(5).replace("-", ".") : null);
@@ -58,7 +60,7 @@ async function Issue({ params }: { params: Promise<{ id: string }> }) {
         }
       />
       <p className="-mt-4 m-0 text-[13px] leading-[1.6] text-ink-3">
-        모든 줄을 전체 공고에 넣었어요. 지원사업·행사는 적합도 점수를 매기고, 뉴스·투자 소식은 목록에만 보여요. 날짜가 지난 항목은 전체 공고의 &ldquo;마감 공고도 보기&rdquo;에서 보여요.
+        지원사업은 전체 공고에 넣어 적합도 점수를 매기고, 행사는 행사 메뉴의 &ldquo;검토 전&rdquo;에, 뉴스·투자 소식은 목록에만 보여요. 날짜가 지난 항목은 전체 공고의 &ldquo;마감 공고도 보기&rdquo;에서 보여요.
       </p>
 
       {sections.map((sec) => {
@@ -73,7 +75,11 @@ async function Issue({ params }: { params: Promise<{ id: string }> }) {
                 <li key={r.n} className="flex items-center gap-4 border-b border-line px-5 py-3.5 last:border-b-0 md:px-6">
                   <span className="w-12 flex-none text-[13px] font-semibold text-ink-2 tabular-nums">{dot(r.date) ?? "–"}</span>
                   <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                    {r.announcementId ? (
+                    {r.eventId ? (
+                      <Link href={`/events/${r.eventId}`} className="text-[15px] leading-[1.5] font-semibold text-ink hover:text-accent">
+                        {r.title || r.text}
+                      </Link>
+                    ) : r.announcementId ? (
                       <Link href={`/announcements/${r.announcementId}`} className="text-[15px] leading-[1.5] font-semibold text-ink hover:text-accent">
                         {r.title || r.text}
                       </Link>
@@ -92,7 +98,7 @@ async function Issue({ params }: { params: Promise<{ id: string }> }) {
                   ) : (
                     <span className="size-9 flex-none" />
                   )}
-                  {r.announcementId ? <ChevronRight size={18} strokeWidth={2} aria-hidden="true" className="hidden flex-none text-ink-3 md:block" /> : null}
+                  {r.announcementId || r.eventId ? <ChevronRight size={18} strokeWidth={2} aria-hidden="true" className="hidden flex-none text-ink-3 md:block" /> : null}
                 </li>
               ))}
             </ul>

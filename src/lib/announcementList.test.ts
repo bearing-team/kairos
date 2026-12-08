@@ -10,6 +10,7 @@ describe("isNewsItem", () => {
     expect(isNewsItem({ source: "newsletter", category: "투자" })).toBe(true);
     expect(isNewsItem({ source: "newsletter", category: "뉴스" })).toBe(true);
     expect(isNewsItem({ source: "newsletter", category: "지원사업" })).toBe(false);
+    expect(isNewsItem({ source: "newsletter", category: "행사" })).toBe(true);
     expect(isNewsItem({ source: "newsletter", category: null })).toBe(false);
     expect(isNewsItem({ source: "board", category: "투자" })).toBe(false);
   });

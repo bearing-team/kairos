@@ -1,4 +1,5 @@
 // 뉴스레터 붙여 넣기: 공유 링크 → 표의 모든 줄 → 공고로 저장 (분류 없이 전부, 목록에서 바로 보이게).
+// 행사 줄은 공고가 아니라 행사(검토 전)로 저장한다 (M6 3단계, src/server/events/fromNewsletter.ts).
 // 기업마당·K-Startup 링크면 그 소스의 공고와 같은 것으로 본다 (이미 있으면 새로 안 만들고, 나중에 들어오면 upsert가 묶는다).
 // server-only를 붙이지 않는다: tsx 스크립트에서도 쓴다
 import { prisma } from "@/server/db";
@@ -8,12 +9,18 @@ import { fetchFeatpaper, isFeatpaper } from "@/server/sources/featpaper";
 import { parseNewsletter, readPdfLines, type NewsletterItem, type NewsletterKind, type PdfLine, type PdfLink } from "@/server/sources/newsletterPdf";
 import { parseKstDate } from "@/server/sources/dates";
 import { upsertAnnouncements } from "@/server/sources/upsert";
+import { saveNewsletterEvent } from "@/server/events/fromNewsletter";
+import type { EventCreator } from "@/server/events/store";
 import { SourceError, type NormalizedAnnouncement } from "@/server/sources/types";
 
 export const NEWSLETTER_CATEGORY: Record<NewsletterKind, string> = { grant: "지원사업", event: "행사", news: "뉴스", investment: "투자", other: "기타" };
 
-/** 화면·DB에 두는 줄: 파싱 결과 + 어떻게 저장됐는지 */
-export type NewsletterRow = NewsletterItem & { status: "new" | "updated" | "existing"; announcementId: string | null };
+/** 화면·DB에 두는 줄: 파싱 결과 + 어떻게 저장됐는지. 행사 줄은 eventId (예전 호는 행사 줄도 공고) */
+export type NewsletterRow = NewsletterItem & {
+  status: "new" | "updated" | "existing" | "event" | "event-existing";
+  announcementId: string | null;
+  eventId?: string | null;
+};
 
 /** 기업마당·K-Startup 상세 링크 → 그 소스의 공고 ID */
 export function apiRef(href: string | null): { source: "kstartup" | "bizinfo"; externalId: string } | null {
@@ -64,8 +71,22 @@ export function rowToAnnouncement(item: NewsletterItem, issue: { id: string; key
   };
 }
 
-/** 줄들을 저장. 같은 공고가 기업마당·K-Startup·다른 소스에 이미 있으면 건너뛰고 그 공고를 가리킨다 */
-export async function saveNewsletterRows(items: NewsletterItem[], issue: { id: string; key: string; title: string }) {
+/** 줄들을 저장. 같은 공고가 기업마당·K-Startup·다른 소스에 이미 있으면 건너뛰고 그 공고를 가리킨다. 행사 줄은 creator 회사의 행사로 */
+export async function saveNewsletterRows(items: NewsletterItem[], issue: { id: string; key: string; title: string }, creator: EventCreator) {
+  const events = new Map<number, NewsletterRow>();
+  for (const [i, item] of items.entries()) {
+    if (item.kind !== "event") continue;
+    const r = await saveNewsletterEvent(creator, item);
+    events.set(i, { ...item, status: r.created ? "event" : "event-existing", announcementId: null, eventId: r.id });
+  }
+  const res = await saveAnnouncementRows(items.filter((x) => x.kind !== "event"), issue);
+  // 원래 순서대로 다시 끼운다
+  const rest = [...res.rows];
+  const rows = items.map((_, i) => events.get(i) ?? rest.shift()!);
+  return { ...res, rows, eventsCreated: [...events.values()].filter((r) => r.status === "event").length };
+}
+
+async function saveAnnouncementRows(items: NewsletterItem[], issue: { id: string; key: string; title: string }) {
   const refs = items.map((i) => apiRef(i.href));
   const hrefs = items.flatMap((i) => (i.href ? [i.href] : []));
   const existing = await prisma.announcement.findMany({
@@ -120,8 +141,8 @@ export function countRows(rows: NewsletterRow[]) {
     event: by("event"),
     news: by("news"),
     investment: by("investment"),
-    created: rows.filter((r) => r.status === "new").length,
-    existing: rows.filter((r) => r.status === "existing").length,
+    created: rows.filter((r) => r.status === "new" || r.status === "event").length,
+    existing: rows.filter((r) => r.status === "existing" || r.status === "event-existing").length,
   };
 }
 
@@ -137,14 +158,15 @@ export async function readNewsletter(rawUrl: string): Promise<{ key: string; url
 }
 
 /** 붙여 넣기 한 번: 읽기 → 호 저장 → 줄 저장 → 결과를 호에 기록 */
-export async function importNewsletter(rawUrl: string, userId: string | null) {
+export async function importNewsletter(rawUrl: string, creator: EventCreator) {
+  const userId = creator.id;
   const nl = await readNewsletter(rawUrl);
   const issue = await prisma.newsletterIssue.upsert({
     where: { key: nl.key },
     create: { key: nl.key, url: nl.url, title: nl.title, pdfSrc: nl.pdfSrc, items: [], createdById: userId },
     update: { url: nl.url, title: nl.title, pdfSrc: nl.pdfSrc, fetchedAt: new Date() },
   });
-  const { rows, createdIds, changedIds } = await saveNewsletterRows(nl.items, { id: issue.id, key: nl.key, title: nl.title });
+  const { rows, createdIds, changedIds, eventsCreated } = await saveNewsletterRows(nl.items, { id: issue.id, key: nl.key, title: nl.title }, creator);
   await prisma.newsletterIssue.update({ where: { id: issue.id }, data: { items: rows as unknown as Prisma.InputJsonValue } });
-  return { issueId: issue.id, title: nl.title, counts: countRows(rows), announcementIds: [...createdIds, ...changedIds] };
+  return { issueId: issue.id, title: nl.title, counts: countRows(rows), announcementIds: [...createdIds, ...changedIds], eventsCreated };
 }

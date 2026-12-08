@@ -11,6 +11,8 @@ import { StatusButton } from "@/components/announcements/StatusButton";
 import { ScoreRing } from "@/components/detail/ScoreRing";
 import { ExcludeDialog } from "@/components/detail/ExcludeDialog";
 import { RescoreButton } from "@/components/detail/RescoreButton";
+import { MoveToEventButton } from "@/components/detail/MoveToEventButton";
+import { movedEventId } from "@/server/events/fromNewsletter";
 import { MarkSeen } from "@/components/detail/MarkSeen";
 import { TriageBar } from "@/components/announcements/Triage";
 import { BackToList } from "@/components/announcements/ListMemory";
@@ -61,12 +63,14 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
   const unsorted = !newsItem && (app?.status === "new" || app?.status === "triage");
   // 분류 대기열에서 지금 위치와 다음 공고 (마지막이면 앞에서 건너뛴 것으로 돌아간다)
   const inReview = app?.status === "review";
-  const [queue, progress, docs, members, reviewState] = await Promise.all([
+  const newsletterEvent = newsItem && a.category === "행사";
+  const [queue, progress, docs, members, reviewState, movedTo] = await Promise.all([
     unsorted ? unsortedQueue(now) : ([] as string[]),
     app ? draftProgress([app.id]).then((m) => m.get(app.id) ?? null) : null,
     app ? prisma.requiredDoc.findMany({ where: { applicationId: app.id }, orderBy: [{ order: "asc" }, { createdAt: "asc" }] }) : [],
     inReview ? companyMembers(me.companyId).then((ms) => ms.map(({ id: memberId, name, email }) => ({ id: memberId, name, email }))) : [],
     inReview ? reviewStates([app.id]).then((m) => m.get(app.id)) : undefined,
+    newsletterEvent ? movedEventId(me.companyId, a) : null,
   ]);
   const idx = queue.indexOf(a.id);
   const nextId = queue.slice(idx + 1).concat(queue.slice(0, Math.max(idx, 0))).find((x) => x !== a.id) ?? null;
@@ -190,8 +194,28 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
             <div className="flex items-start gap-2.5 rounded-lg bg-surface-subtle p-4">
               <Newspaper size={18} strokeWidth={2} aria-hidden="true" className="mt-0.5 flex-none text-ink-3" />
               <div className="flex flex-col gap-0.5">
-                <span className="text-[14px] font-semibold">{a.category} 소식이에요</span>
-                <span className="text-[13px] leading-[1.5] text-ink-3">뉴스레터에서 온 읽을거리라 점수를 매기지 않고 분류하지 않아요.</span>
+                {newsletterEvent ? (
+                  <>
+                    <span className="text-[14px] font-semibold">뉴스레터의 행사 줄이에요</span>
+                    <span className="text-[13px] leading-[1.5] text-ink-3">
+                      {movedTo ? "행사로 옮겼어요. 갈지·누가 갈지는 행사 화면에서 정해요." : "공고가 아니라서 점수를 매기지 않아요. 행사로 옮기면 추천·신청 마감 알림을 받을 수 있어요."}
+                    </span>
+                    <div className="mt-2">
+                      {movedTo ? (
+                        <Link href={`/events/${movedTo}`} className={buttonClass("soft", "sm")}>
+                          행사 보기
+                        </Link>
+                      ) : (
+                        <MoveToEventButton announcementId={a.id} />
+                      )}
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <span className="text-[14px] font-semibold">{a.category} 소식이에요</span>
+                    <span className="text-[13px] leading-[1.5] text-ink-3">뉴스레터에서 온 읽을거리라 점수를 매기지 않고 분류하지 않아요.</span>
+                  </>
+                )}
               </div>
             </div>
           ) : null}
