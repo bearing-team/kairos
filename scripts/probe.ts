@@ -1,4 +1,4 @@
-// pnpm sync:probe — 실제 API 응답을 fixtures/<source>/live-YYYYMMDD.json으로 저장 (DB에는 안 씀)
+// pnpm sync:probe — 실제 API 응답을 fixtures/<source>/live-YYYYMMDD.json으로 저장 (DB에는 안 씀). 기업마당 행사는 fixtures/events/bizinfo-live-*.json
 // 파서 필드 확인·회귀 테스트용. 항목은 앞 20건만 남긴다.
 import "dotenv/config";
 import { ensureSecrets } from "@/server/secrets";
@@ -7,6 +7,7 @@ import path from "node:path";
 import { API_SOURCES, fetchSource, sourceKey } from "@/server/sources/sync";
 import { BIZINFO_URL } from "@/server/sources/bizinfo";
 import { KSTARTUP_URL } from "@/server/sources/kstartup";
+import { BIZINFO_EVENT_URL, extractBizinfoEventItems, parseBizinfoEvents } from "@/server/events/bizinfoEvents";
 
 function trim(body: unknown): unknown {
   if (Array.isArray(body)) return body.slice(0, 20);
@@ -56,6 +57,43 @@ async function main() {
     } catch (e) {
       console.log(`✗ ${source}: ${e instanceof Error ? e.message : e}`);
     }
+  }
+  await probeBizinfoEvents(day);
+}
+
+/** 기업마당 행사정보 API (M6 3단계). 같은 BIZINFO_API_KEY로 되는지도 여기서 확인한다 */
+async function probeBizinfoEvents(day: string) {
+  const key = sourceKey("bizinfo");
+  if (!key) return console.log("- bizinfo 행사: 키 없음, 건너뜀");
+  try {
+    const url = new URL(BIZINFO_EVENT_URL);
+    url.searchParams.set("crtfcKey", key);
+    url.searchParams.set("dataType", "json");
+    url.searchParams.set("searchCnt", "0");
+    const res = await fetch(url);
+    const text = await res.text();
+    const dir = path.join("fixtures", "events");
+    let file: string;
+    try {
+      const body = JSON.parse(text);
+      file = path.join(dir, `bizinfo-live-${day}.json`);
+      writeFileSync(file, JSON.stringify(trim(body), null, 2) + "\n");
+      const all = (() => {
+        try {
+          return extractBizinfoEventItems(body).length;
+        } catch {
+          return "행사 배열 못 찾음";
+        }
+      })();
+      console.log(`✓ bizinfo 행사: HTTP ${res.status} → ${file} (전체 ${all}건)`);
+      console.log(`  파서 결과: ${(() => { try { return parseBizinfoEvents(body).length; } catch (e) { return e instanceof Error ? e.message : e; } })()}건`);
+    } catch {
+      file = path.join(dir, `bizinfo-live-${day}.raw.txt`);
+      writeFileSync(file, text);
+      console.log(`✓ bizinfo 행사: HTTP ${res.status} → ${file} (JSON 아님)`);
+    }
+  } catch (e) {
+    console.log(`✗ bizinfo 행사: ${e instanceof Error ? e.message : e}`);
   }
 }
 
