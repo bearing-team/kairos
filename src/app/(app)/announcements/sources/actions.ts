@@ -123,7 +123,7 @@ export async function addNewsletter(_prev: SourceState, fd: FormData): Promise<S
   }
   let r: Awaited<ReturnType<typeof importNewsletter>>;
   try {
-    r = await importNewsletter(rawUrl, user.id);
+    r = await importNewsletter(rawUrl, { companyId: user.companyId, id: user.id });
   } catch (e) {
     console.error("[newsletter]", e);
     return { ok: false, message: "입력값을 확인해 주세요", errors: { newsletterUrl: e instanceof Error ? e.message : "뉴스레터를 읽지 못했어요" } };
@@ -132,13 +132,16 @@ export async function addNewsletter(_prev: SourceState, fd: FormData): Promise<S
     await refreshMatches({ announcementIds: r.announcementIds });
     if (llmConfigured()) await runInBackground({ kind: "score-pending" });
   }
+  // 행사 줄은 행사로 들어갔다 → 행사 추천도 응답 뒤에
+  if (r.eventsCreated && llmConfigured()) await runInBackground({ kind: "event-score" });
   revalidatePath(PATH);
   revalidatePath("/announcements");
+  revalidatePath("/events");
   const c = r.counts;
   return {
     ok: true,
     issueId: r.issueId,
-    message: `${r.title} · ${c.total}건 읽음 (새로 ${c.created}건${c.existing ? ` · 이미 있음 ${c.existing}건` : ""})`,
+    message: `${r.title} · ${c.total}건 읽음 (새로 ${c.created}건${c.existing ? ` · 이미 있음 ${c.existing}건` : ""}${c.event ? ` · 행사 ${c.event}건은 행사로` : ""})`,
   };
 }
 

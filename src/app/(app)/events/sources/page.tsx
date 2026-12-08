@@ -3,9 +3,11 @@ import Link from "next/link";
 import { AlertCircle, ArrowLeft, ExternalLink, LoaderCircle } from "lucide-react";
 import { AddEventSource } from "@/components/events/AddEventSource";
 import { EventSourceActions } from "@/components/events/EventSourceActions";
+import { SuggestedEventSources } from "@/components/events/SuggestedEventSources";
 import { DraftPoller } from "@/components/draft/DraftPoller";
 import { PageHeader, PageHeaderSkeleton } from "@/components/layout/PageHeader";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { SUGGESTED_EVENT_SOURCES, isSuggestedConnected } from "@/lib/eventSources";
 import { formatKstRelative } from "@/lib/format";
 import { isCheckingSource } from "@/server/events/sources";
 import { listEventSources, type EventSourceRow } from "@/server/events/store";
@@ -40,6 +42,7 @@ async function Sources({ searchParams }: { searchParams: SP }) {
     <>
       <PageHeader eyebrow="매일 아침 8시 20분에 새 행사를 찾아 '검토 전'에 넣어요" title="행사 소스" />
       <DraftPoller active={rows.some((s) => isCheckingSource(s, now))} everyMs={4000} />
+      <SuggestedEventSources items={SUGGESTED_EVENT_SOURCES.map((x) => ({ ...x, connected: isSuggestedConnected(x, rows) }))} />
       <AddEventSource key={url} url={url} />
       {rows.length ? (
         <ul className="m-0 list-none rounded-xl border border-line bg-surface p-0">
@@ -63,11 +66,15 @@ function SourceRow({ s, now }: { s: EventSourceRow; now: Date }) {
           <span className="min-w-0 text-[15px] font-semibold break-words text-ink">{s.name}</span>
           {s.enabled ? null : <span className="flex h-6 items-center rounded-full bg-chip px-2.5 text-[12px] font-semibold text-ink-2">꺼짐</span>}
         </div>
-        <a href={s.url} target="_blank" rel="noreferrer" className="inline-flex w-fit max-w-full items-center gap-1 text-[13px] text-ink-3 hover:text-ink-2">
-          <span className="truncate">{new URL(s.url).hostname.replace(/^www\./, "")}</span>
-          <ExternalLink size={12} strokeWidth={2} aria-hidden="true" className="flex-none" />
-          <span className="sr-only">(새 창)</span>
-        </a>
+        {s.kind === "bizinfo_api" ? (
+          <span className="text-[13px] text-ink-3">기업마당 행사정보 API · 우리 지역과 가까운 곳·전국·온라인만</span>
+        ) : (
+          <a href={s.url} target="_blank" rel="noreferrer" className="inline-flex w-fit max-w-full items-center gap-1 text-[13px] text-ink-3 hover:text-ink-2">
+            <span className="truncate">{new URL(s.url).hostname.replace(/^www\./, "")}</span>
+            <ExternalLink size={12} strokeWidth={2} aria-hidden="true" className="flex-none" />
+            <span className="sr-only">(새 창)</span>
+          </a>
+        )}
         <span className="text-[13px]">
           {checking ? (
             <span className="flex items-center gap-1.5 text-accent">

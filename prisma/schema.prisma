@@ -781,15 +781,22 @@ model Event {
   @@index([companyId, status, startDate])
 }
 
-/// 매일 확인하는 행사 모음 페이지
+/// 행사 소스 종류. page = 행사 모음 페이지(LLM으로 고름), bizinfo_api = 기업마당 행사정보 API(규칙으로 거르고 API 값으로 저장)
+enum EventSourceKind {
+  page
+  bizinfo_api
+}
+
+/// 매일 확인하는 행사 모음 페이지·API
 model EventSource {
-  id            String    @id @default(cuid())
+  id            String          @id @default(cuid())
   companyId     String
-  company       Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  company       Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  kind          EventSourceKind @default(page)
   name          String
-  url           String // 추적 값을 뺀 목록 주소
+  url           String // 추적 값을 뺀 목록 주소 (API는 요청 주소)
   enabled       Boolean   @default(true)
-  knownLinks    String[] // 판단을 끝낸 행사 (ListItem.key). 처음 보는 것만 LLM에 보낸다
+  knownLinks    String[] // 판단을 끝낸 행사 (ListItem.key, API는 행사 ID). 처음 보는 것만 본다
   failedLinks   String[] // 상세를 열지 못한 행사 (실패할 때마다 하나씩, 3번이면 knownLinks로)
   checkingAt    DateTime? // 확인 중이면 시작 시각 (오래되면 멈춘 것으로 본다)
   lastCheckedAt DateTime?

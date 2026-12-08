@@ -214,7 +214,7 @@ export function listEventSources(me: CurrentUser) {
   return prisma.eventSource.findMany({
     where: { companyId: me.companyId },
     orderBy: { createdAt: "asc" },
-    select: { id: true, name: true, url: true, enabled: true, checkingAt: true, lastCheckedAt: true, lastError: true, lastNote: true, _count: { select: { events: true } } },
+    select: { id: true, kind: true, name: true, url: true, enabled: true, checkingAt: true, lastCheckedAt: true, lastError: true, lastNote: true, _count: { select: { events: true } } },
   });
 }
 export type EventSourceRow = Awaited<ReturnType<typeof listEventSources>>[number];

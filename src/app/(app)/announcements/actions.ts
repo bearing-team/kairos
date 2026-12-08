@@ -13,6 +13,7 @@ import { parseKstDate } from "@/server/sources/dates";
 import { upsertAnnouncements } from "@/server/sources/upsert";
 import { prisma } from "@/server/db";
 import { retryFailedScores } from "@/server/announcements";
+import { moveNewsletterAnnouncement } from "@/server/events/fromNewsletter";
 
 // ── URL로 추가 ─────────────────────────────
 
@@ -138,4 +139,16 @@ export async function retryScores(_prev: RetryState): Promise<RetryState> {
   if (n) await runInBackground({ kind: "score-pending" });
   revalidatePath("/announcements");
   return { ok: true, message: n ? `${n}건을 다시 매기고 있어요. 잠시 뒤 새로 고쳐 주세요` : "다시 매길 공고가 없어요" };
+}
+
+export type MoveState = { ok: boolean; message: string } | null;
+
+/** 뉴스레터의 행사 줄(공고) → 행사 (M6 3단계). 만들었거나 이미 있으면 그 행사로 간다 */
+export async function moveToEvent(announcementId: string, _prev: MoveState): Promise<MoveState> {
+  const me = await requireUser();
+  const r = await moveNewsletterAnnouncement({ companyId: me.companyId, id: me.id }, announcementId);
+  if (!r.ok) return { ok: false, message: r.message };
+  if (llmConfigured()) await runInBackground({ kind: "event-score" });
+  revalidatePath("/events");
+  redirect(`/events/${r.id}`);
 }
