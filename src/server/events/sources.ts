@@ -1,9 +1,13 @@
 // 등록한 행사 모음 확인 (매일 08:20, "지금 확인"). server-only를 붙이지 않는다: 워커·pnpm sync에서도 쓴다
-import { kstDateString } from "@/lib/kst";
+import { kstDateString, kstDayStart } from "@/lib/kst";
 import { prisma } from "@/server/db";
 import { llmConfigured } from "@/server/llm";
+import { secret } from "@/server/secrets";
+import { SourceError } from "@/server/sources/types";
+import { fetchBizinfoEvents, planBizinfoEvents } from "./bizinfoEvents";
 import { loadEventList, pickEvents, planCheck } from "./eventList";
 import { importEvent } from "./importEvent";
+import { createEvent } from "./store";
 
 /** 확인 중 표시가 이보다 오래되면 멈춘 것으로 보고 다시 돌린다 */
 const STALE_MS = 15 * 60_000;
@@ -52,6 +56,12 @@ export async function checkEventSource(id: string, opts: { now?: Date; claimed?:
 
   let created = 0;
   try {
+    if (s.kind === "bizinfo_api") {
+      const r = await checkBizinfo(s, now);
+      created = r.created;
+      await finish({ knownLinks: r.knownLinks, lastError: null, lastNote: r.note });
+      return { name: s.name, ok: true, created, note: r.note };
+    }
     if (!llmConfigured()) throw new Error("ANTHROPIC_API_KEY가 없어 행사를 고를 수 없어요");
     const page = await loadEventList(s.url);
     if (!page.items.length) throw new Error("목록에서 링크를 찾지 못했어요. 스크립트로 불러오는 사이트일 수 있어요");
@@ -100,11 +110,48 @@ export async function checkEventSource(id: string, opts: { now?: Date; claimed?:
   } catch (e) {
     const error = e instanceof Error ? e.message : String(e);
     // DB 오류 원문은 화면에 두지 않는다
-    const shown = e instanceof Error && e.constructor === Error ? error.slice(0, 300) : "확인하지 못했어요. 다음에 다시 해요";
+    const shown = e instanceof SourceError || (e instanceof Error && e.constructor === Error) ? error.slice(0, 300) : "확인하지 못했어요. 다음에 다시 해요";
     if (shown !== error) console.error("[event-source]", e);
     await finish({ lastError: shown });
     return { name: s.name, ok: false, created, note: shown };
   }
+}
+
+export const BIZINFO_NO_KEY = "기업마당 키(BIZINFO_API_KEY)가 없어요. 회사 프로필 → 연결 키에서 넣어 주세요";
+
+/**
+ * 기업마당 행사정보 API: 전체를 받아 처음 보는 행사만 규칙으로 거르고 API 값으로 바로 저장한다(LLM 없음).
+ * 거른 것·저장한 것·이미 있는 것은 knownLinks에, 상한을 넘은 것은 다음 확인 때
+ */
+async function checkBizinfo(s: { id: string; companyId: string; knownLinks: string[] }, now: Date) {
+  const key = secret("BIZINFO_API_KEY");
+  if (!key) throw new Error(BIZINFO_NO_KEY);
+  const [{ events }, company] = await Promise.all([
+    fetchBizinfoEvents(key),
+    prisma.company.findUnique({ where: { id: s.companyId }, select: { region: true } }),
+  ]);
+  const known = new Set(s.knownLinks);
+  const plan = planBizinfoEvents(events, { known, today: kstDayStart(now), companyRegion: company?.region ?? null });
+  let created = 0;
+  let existing = 0;
+  const settled = plan.skipped.map((x) => x.id);
+  for (const e of plan.save) {
+    const r = await createEvent({ companyId: s.companyId, id: null, sourceId: s.id }, e.input, [e.option], e.sourceText);
+    if (r.ok) created++;
+    else existing++;
+    settled.push(e.id);
+  }
+  const count = (reason: string) => plan.skipped.filter((x) => x.reason === reason).length;
+  const note = [
+    `새 행사 ${created}개`,
+    existing ? `${existing}개는 이미 있음` : null,
+    count("far") ? `먼 지역 ${count("far")}개 뺌` : null,
+    count("ended") + count("closed") ? `끝났거나 접수가 끝난 ${count("ended") + count("closed")}개 뺌` : null,
+    plan.later ? `${plan.later}개는 다음 확인 때` : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  return { created, note, knownLinks: [...known, ...settled.filter((k) => !known.has(k))].slice(-KNOWN_MAX) };
 }
 
 /** 켜 둔 행사 모음을 차례로 확인. 하나가 실패해도 다음을 계속한다 */
