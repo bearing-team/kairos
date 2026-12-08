@@ -39,7 +39,7 @@ pnpm dev              # 개발 서버 http://localhost:3000
 pnpm test             # vitest
 pnpm lint / pnpm typecheck / pnpm build
 pnpm sync [소스]      # 공고·행사 소싱 1회 (bizinfo | kstartup | boards | events, 생략하면 전부). 키 없는 소스는 건너뜀
-pnpm sync:probe       # 실제 API 응답을 fixtures/<소스>/live-YYYYMMDD.json으로 저장 (DB에 안 씀)
+pnpm sync:probe       # 실제 API 응답을 fixtures/<소스>/live-YYYYMMDD.json으로 저장 (DB에 안 씀). 기업마당 행사는 fixtures/events/bizinfo-live-*.json
 pnpm worker           # pg-boss 워커(KST): 매일 08:00 기업마당, 08:05 K-Startup, 08:10 연결한 게시판, 08:20 행사 소스(+행사 추천), 평일 매시 30분 점수 대기분(+행사 추천 남은 것), 월 09:00 다이제스트, 매일 09:05 마감 알림·요청 기한 알림, 09:06 지원 일정 알림, 09:07 행사 알림
 pnpm score [개수|all] # 하드필터 다시 + 점수 대기 공고 LLM 점수 (기본 SCORE_MAX_PER_RUN=30)
 pnpm score events     # 검토 전 행사 추천 지금 만들기 (하루 상한 EVENT_SCORE_MAX_PER_DAY=20)
@@ -137,7 +137,7 @@ pnpm forms:measure    # fixtures/forms/ 양식 샘플 파싱 측정 (샘플은 �
 - 사이드바 "요청" `/requests`: 내 차례(리뷰할 초안·부탁받은 일·내가 담당한 초안) / 기다리는 일(리뷰는 차수로 묶음) / 끝난 일. **배지 = "내 차례" 수**라서 `myTurn()`과 `myTurnCount()`는 같은 조건(`receivedOpen`·`ownedTurns`)을 쓰고 목록을 자르지 않는다. 받은 사람은 완료·거절(사유 필수), 보낸 사람은 취소, 끝난 건 둘 다 다시 열기(이유 필수)
 - 알림은 `runInBackground({ kind: "work-request" })` → `sendWorkRequest()`(팀 채널 웹훅, Slack 멤버 ID가 있으면 `<@U…>` 멘션). 완료·거절·취소·다시 열기는 `request-update`(`WorkRequestEvent` id) → `sendRequestUpdate()`가 상대방에게 보낸다. 표기는 `src/lib/requests.ts`
 
-## 행사 (M6, 지금은 2단계까지)
+## 행사 (M6, 3단계까지)
 - 공고와 별도 모델 `Event`·`EventOption`(참가 방식마다 신청 마감·링크)·`EventLog`. 화면 `/events`(검토 전·갈 행사·전체·지난 행사), `/events/new`, `/events/[id]`, `/events/[id]/edit`
 - 추가: 주소·안내문 → `src/server/events/eventPage.ts`(JSON-LD `Event` 먼저, 본문·신청 링크) → `extract.ts`(`event-extract.v1` → `reconcile()`이 날짜·주소를 입력과 다시 맞춤) → 사람이 확인하고 저장. 구글폼은 열지 않고 링크로만, 안내에 없는 마감은 비워 둔다(상세의 "확인 필요"). 테스트 원본은 `fixtures/events/`
 - 행사 모음(`/events/new?type=list`): `eventList.ts`의 `findEvents()`(JSON-LD 목록 + 링크 카드 → `event-list.v1`이 번호로만 고름 → `toCandidates()`가 제목·날짜를 그 줄과 다시 맞춤) → 사람이 고른 것만 `importListedEvent()`로 한 건씩 저장. 목록에서 이어서 여는 페이지는 `sources/robots.ts`로 robots.txt를 따른다(한 건씩 넣은 주소는 제외)
@@ -145,8 +145,10 @@ pnpm forms:measure    # fixtures/forms/ 양식 샘플 파싱 측정 (샘플은 �
 - 저장·상태·참석자는 `src/server/events/store.ts`에서만(모두 `companyId`로 제한), 상태 규칙·신청 마감 계산은 `src/lib/events.ts`
 - 고치기는 `Event.version`이 폼을 열었을 때와 같아야 저장된다. 화면 상태가 보존돼(cacheComponents의 Activity) 다시 연 폼에 예전 값이 남을 수 있으니, 서버 값으로 시작하는 폼은 내용이 바뀌면 달라지는 `key`를 주고, 바로 저장하는 체크박스는 `useOptimistic`으로 서버 값을 따른다(`components/ui/MemberPicker.tsx`)
 - 추천(2단계 ③): 규칙은 `src/lib/eventFit.ts`의 `eventRuleNotes()`(지역이 확실히 멀 때·예비창업자만 대상일 때만, 제외하지 않음), LLM은 `src/server/events/fit.ts`의 `scorePendingEvents()`(`event-score.v1`). 검토 전·안 끝난 행사만, 하루 상한, `eventFitHash()`가 바뀌면 다시. 실패는 다음 날, "다시 추천받기"는 바로. 웹은 저장·고치기·가져오기 뒤 `runInBackground({ kind: "event-score" })`, 워커는 행사 수집·매시 점수 때
+- 자동 수집(3단계, `docs/briefs/m6-3-event-collect.md`): 행사 소스에 종류 `EventSource.kind`(`page` | `bizinfo_api`). 기업마당 행사정보 API(명세 `docs/sources/bizinfo-event.md`)는 `src/server/events/bizinfoEvents.ts`가 파싱하고 **규칙으로만** 거른다(끝남·접수 끝·먼 지역은 `isReachableRegion()`, 애매하면 넣음). 페이지를 다시 읽지 않고 API 값으로 저장, 장소는 비우고 확인할 점, 한 번에 20개(넘친 건 `knownLinks`에 안 넣어 다음 날). LLM이 필요 없어 "지금 확인"은 `BIZINFO_API_KEY`만 본다. 추천 소스(기업마당·부산창업포털 첫 화면)는 `src/lib/eventSources.ts`
+- 뉴스레터 행사 줄은 공고가 아니라 행사로 저장한다(`src/server/events/fromNewsletter.ts`, 줄의 값만 쓰고 페이지는 안 읽음). 예전에 공고로 들어온 행사 줄은 소식(`NEWSLETTER_UNSCORED`)으로 빠지고 상세의 "행사로 옮기기"(`moveToEvent`)로 옮긴다. 같은 제목·날짜면 그 행사로 간다
 - 캘린더에 추가: `/api/events/[id]/ics`(`src/lib/ics.ts`, 하루 종일 일정, 일시 원문은 설명에)
-- `eventPage.ts`·`extract.ts`·`eventList.ts`·`importEvent.ts`·`sources.ts`·`store.ts`·`fit.ts`는 워커도 쓰므로 `server-only`를 붙이지 않는다
+- `eventPage.ts`·`extract.ts`·`eventList.ts`·`importEvent.ts`·`sources.ts`·`store.ts`·`fit.ts`·`bizinfoEvents.ts`·`fromNewsletter.ts`는 워커도 쓰므로 `server-only`를 붙이지 않는다
 
 ## 지원 현황 (M7, 4단계까지)
 - 제출한 뒤부터 최종 결과·협약까지. 화면 `/history`, `/history/new`(이미 낸 지원), `/history/[id]`. 기획과 남은 확인은 `docs/APPLICATION-TRACKING.md`, 자세한 구조는 ARCHITECTURE 6.2
