@@ -412,6 +412,7 @@ enum NotificationKind {
   review // 리뷰 요청 (M5)
   request // 구성원 요청 (작성·보강·리뷰)
   tracking // 제출한 지원의 일정·결과 발표
+  event // 행사 신청 마감·전날·끝난 뒤
 }
 
 /// Slack으로 보낸 메시지 기록. dedupeKey는 일정 발송이 성공했을 때만 채워 같은 주·같은 날 중복 발송을 막는다
@@ -427,6 +428,7 @@ model Notification {
   userId    String?
   alerts    DeadlineAlert[]
   trackingAlerts TrackingAlert[]
+  eventAlerts    EventAlert[]
   createdAt DateTime         @default(now())
 
   @@index([kind, createdAt])
@@ -727,6 +729,12 @@ enum EventStatus {
   skipped // 안 감
 }
 
+enum EventFit {
+  good // 가 볼 만해요
+  maybe // 살펴볼 만해요
+  low // 우선순위 낮아요
+}
+
 /// 행사 (공고와 별도). 상태는 src/server/events/store.ts에서만 바꾼다
 model Event {
   id          String        @id @default(cuid())
@@ -754,6 +762,18 @@ model Event {
   source      EventSource?  @relation(fields: [sourceId], references: [id], onDelete: SetNull)
   options     EventOption[]
   logs        EventLog[]
+  alerts      EventAlert[]
+  // 추천 (M6 2단계 ③, src/server/events/fit.ts). 검토 전 행사만, 내용이 바뀌면(fitHash) 다시
+  fitLevel         EventFit?
+  fitOption        String? // 추천 참가 방식 (EventOption.label 그대로)
+  fitReasons       String[]
+  fitChecks        String[]
+  fitHash          String? // 추천할 때 본 행사 내용의 해시
+  fitError         String?
+  fitModel         String?
+  fitPromptVersion String?
+  fitAt            DateTime?
+  fitClaimedAt     DateTime? // 추천 중 (오래되면 멈춘 것으로 본다)
   createdAt   DateTime      @default(now())
   updatedAt   DateTime      @updatedAt
 
@@ -822,6 +842,21 @@ model EventLog {
   createdAt DateTime     @default(now())
 
   @@index([eventId, createdAt])
+}
+
+/// 행사 알림을 보낸 기록. 날짜가 바뀌면 새 일정으로 보고 다시 알린다 (src/server/notify/eventAlerts.ts)
+model EventAlert {
+  id             String       @id @default(cuid())
+  eventId        String
+  event          Event        @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  itemKey        String // "apply:<EventOption.id>" | "eve" | "after"
+  date           String // 그 일정의 KST 날짜 "2026-12-08" (신청 마감일·행사 시작일·마지막 날)
+  bucket         Int // 신청 마감 3 | 1, 전날·끝난 뒤 0
+  notificationId String
+  notification   Notification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+  createdAt      DateTime     @default(now())
+
+  @@unique([eventId, itemKey, date, bucket])
 }
 
 // ── M7 지원 현황 ─────────────────────────────

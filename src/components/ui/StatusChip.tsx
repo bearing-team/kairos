@@ -1,5 +1,6 @@
 import type { EventStatus } from "@/lib/events";
-import { EVENT_STATUS_STYLE, STATUS_STYLE, type ApplicationStatus } from "@/lib/status";
+import type { EventFitLevel } from "@/lib/eventFit";
+import { EVENT_FIT_STYLE, EVENT_STATUS_STYLE, STATUS_STYLE, type ApplicationStatus } from "@/lib/status";
 
 function Chip({ s, className }: { s: { label: string; bg: string; fg: string }; className: string }) {
   return (
@@ -19,4 +20,8 @@ export function StatusChip({ status, className = "" }: { status: ApplicationStat
 
 export function EventStatusChip({ status, className = "" }: { status: EventStatus; className?: string }) {
   return <Chip s={EVENT_STATUS_STYLE[status]} className={className} />;
+}
+
+export function EventFitChip({ fit, className = "" }: { fit: EventFitLevel; className?: string }) {
+  return <Chip s={EVENT_FIT_STYLE[fit]} className={className} />;
 }

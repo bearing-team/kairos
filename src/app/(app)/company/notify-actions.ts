@@ -2,9 +2,9 @@
 
 import { revalidatePath } from "next/cache";
 import { requireUser } from "@/server/session";
-import { describeSend, sendDeadlineAlerts, sendDigest, sendDueReminders, sendTrackingAlerts } from "@/server/notify/run";
+import { describeSend, sendDeadlineAlerts, sendDigest, sendDueReminders, sendEventAlerts, sendTrackingAlerts } from "@/server/notify/run";
 
-const SEND = { digest: sendDigest, deadline: sendDeadlineAlerts, tracking: sendTrackingAlerts, due: sendDueReminders };
+const SEND = { digest: sendDigest, deadline: sendDeadlineAlerts, tracking: sendTrackingAlerts, due: sendDueReminders, events: sendEventAlerts };
 export type NotifyKind = keyof typeof SEND;
 export type NotifyState = { ok: boolean; message: string } | null;
 

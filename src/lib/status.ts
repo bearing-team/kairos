@@ -1,4 +1,5 @@
 import type { EventStatus } from "./events";
+import { EVENT_FIT_LABEL, type EventFitLevel } from "./eventFit";
 
 // 진행 상태 → 표기·색. 컴포넌트는 이 맵만 쓴다 (DESIGN.md 3절, PRD 5절)
 export const APPLICATION_STATUSES = [
@@ -38,4 +39,11 @@ export const EVENT_STATUS_STYLE: Record<EventStatus, StatusStyle> = {
   registered: { ...STATUS_STYLE.new, label: "신청 완료" },
   attended: { ...STATUS_STYLE.submitted, label: "다녀옴" },
   skipped: { ...STATUS_STYLE.excluded, label: "안 감" },
+};
+
+/** 행사 추천 (src/lib/eventFit.ts) */
+export const EVENT_FIT_STYLE: Record<EventFitLevel, StatusStyle> = {
+  good: { ...STATUS_STYLE.submitted, label: EVENT_FIT_LABEL.good },
+  maybe: { ...STATUS_STYLE.new, label: EVENT_FIT_LABEL.maybe },
+  low: { ...STATUS_STYLE.excluded, label: EVENT_FIT_LABEL.low },
 };

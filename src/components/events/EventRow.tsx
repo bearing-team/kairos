@@ -4,7 +4,7 @@ import { EventStatusChip } from "@/components/ui/StatusChip";
 import { eventDdayLabel } from "@/lib/dday";
 import { eventDateLabel, eventFollowUp, nextDeadline, weekday } from "@/lib/events";
 import { kstYmd } from "@/lib/kst";
-import { EVENT_STATUS_STYLE } from "@/lib/status";
+import { EVENT_FIT_STYLE, EVENT_STATUS_STYLE } from "@/lib/status";
 import type { EventRowData } from "@/server/events/store";
 import { DeadlineText } from "./DeadlineText";
 
@@ -46,6 +46,11 @@ export function EventRow({ e, now }: { e: EventRowData; now: Date }) {
         <div className="flex w-full flex-col gap-1 text-[12px] leading-[1.4] md:w-auto md:min-w-[200px] md:flex-[2]">
           <span className="font-semibold text-ink-2">{[eventDateLabel(e.startDate, e.endDate), dday].filter(Boolean).join(" · ")}</span>
           {showDeadline ? <DeadlineText d={nextDeadline(e.options, now)} going={e.status === "going"} /> : null}
+          {e.status === "pending" && e.fitLevel && dday !== "끝남" ? (
+            <span className="font-semibold" style={{ color: EVENT_FIT_STYLE[e.fitLevel].fg }}>
+              추천 · {EVENT_FIT_STYLE[e.fitLevel].label}
+            </span>
+          ) : null}
           {followUp === "attendance" ? <span className="font-semibold text-check-fg">다녀왔는지 표시해 주세요</span> : null}
           {followUp === "record" ? <span className="text-ink-3">다녀온 기록 없음</span> : null}
         </div>

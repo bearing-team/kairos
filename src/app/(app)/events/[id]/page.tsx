@@ -1,8 +1,9 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { AlertCircle, ArrowLeft, CalendarCheck, ExternalLink, Pencil } from "lucide-react";
+import { AlertCircle, ArrowLeft, CalendarCheck, CalendarPlus, ExternalLink, Pencil } from "lucide-react";
 import { DeadlineText } from "@/components/events/DeadlineText";
+import { EventFit } from "@/components/events/EventFit";
 import { AttendeePicker, EventMemo, EventStatusActions, OptionCheckbox } from "@/components/events/EventControls";
 import { PageHeaderSkeleton } from "@/components/layout/PageHeader";
 import { buttonClass } from "@/components/ui/Button";
@@ -11,7 +12,11 @@ import { eventDdayLabel } from "@/lib/dday";
 import { allowedEventNext, checkEventTransition, EVENT_OPTION_LABEL, eventDateLabel, eventEnded, eventFollowUp, nextDeadline } from "@/lib/events";
 import { formatKstRelative } from "@/lib/format";
 import { EVENT_STATUS_STYLE } from "@/lib/status";
+import { eventRuleNotes } from "@/lib/eventFit";
+import { companyOf } from "@/server/company";
+import { eventFitHash } from "@/server/events/fit";
 import { getEvent } from "@/server/events/store";
+import { llmConfigured } from "@/server/llm";
 import { companyMembers } from "@/server/requests";
 import { requireUser } from "@/server/session";
 
@@ -28,7 +33,7 @@ export default function EventDetailPage({ params }: { params: Params }) {
 async function Detail({ params }: { params: Params }) {
   const me = await requireUser();
   const { id } = await params;
-  const [e, members] = await Promise.all([getEvent(me, id), companyMembers(me.companyId)]);
+  const [e, members, company] = await Promise.all([getEvent(me, id), companyMembers(me.companyId), companyOf(me.companyId)]);
   if (!e) notFound();
 
   const now = new Date();
@@ -109,6 +114,12 @@ async function Detail({ params }: { params: Params }) {
                   <span className="sr-only">(새 창)</span>
                 </a>
               ) : null}
+              {e.startDate ? (
+                <a href={`/api/events/${e.id}/ics`} download className={buttonClass("soft", "sm")}>
+                  <CalendarPlus size={14} strokeWidth={2.2} aria-hidden="true" />
+                  캘린더에 추가
+                </a>
+              ) : null}
               <Link href={`/events/${e.id}/edit`} className={buttonClass("soft", "sm")}>
                 <Pencil size={14} strokeWidth={2.2} aria-hidden="true" />
                 고치기
@@ -158,6 +169,14 @@ async function Detail({ params }: { params: Params }) {
               <CalendarCheck size={16} strokeWidth={2.2} aria-hidden="true" className="mt-0.5 flex-none" />
               행사가 끝났어요. 다녀왔는지 표시하고 기록을 남겨 주세요.
             </p>
+          ) : null}
+
+          {!ended ? (
+            <EventFit
+              e={{ ...e, stale: !!e.fitHash && e.fitHash !== eventFitHash(e) }}
+              ruleNotes={e.status === "pending" ? eventRuleNotes(company, e) : []}
+              canScore={llmConfigured()}
+            />
           ) : null}
 
           {checks.length && !ended ? (
