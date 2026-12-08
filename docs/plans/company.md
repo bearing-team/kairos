@@ -86,7 +86,7 @@
 | `src/server/company.ts` | `companyOf(companyId)` |
 | `src/lib/companyProfile.ts` (+test) | 완성도 계산, 실적 종류 표기·예시 |
 | `src/server/prompts/company-block.ts` (+test) | `factsBlock()` — 초안·점수 공용 |
-| `src/server/prompts/score.v1.ts`, `matching/run.ts`, `drafting/run.ts` | 실적·재무 줄을 `<company>`에 넣음 |
+| `src/server/prompts/score.v2.ts`, `matching/run.ts`, `drafting/run.ts` | 실적·재무 줄을 `<company>`에 넣음 |
 | `src/app/(app)/company/*`, `src/components/company/*` | 탭·폼·확인·완성도 |
 
-프롬프트 지시문(규칙)은 바꾸지 않고 `<company>` 안의 **데이터**만 늘렸다. 그래서 `promptVersion`은 그대로 둔다(프로필 값이 바뀌어도 버전을 올리지 않는 것과 같은 기준). PR 본문에 따로 적는다.
+프롬프트 지시문(규칙)은 바꾸지 않고 `<company>` 안에 "확인된 실적·재무" 절만 늘렸지만, 모델이 받는 프롬프트의 모양이 바뀌었으므로 점수 프롬프트는 `score.v2`로 올렸다(`score.v1.ts`는 실적·재무 절이 없던 내용으로 기록에 남김). 이미 매긴 점수의 `promptVersion`이 `score.v1`이면 실적·재무 없이 매긴 점수다.

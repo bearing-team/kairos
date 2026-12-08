@@ -371,7 +371,7 @@ SyncRun            소싱 실행 기록 (source, startedAt, fetched, created, up
 │  │  ├─ matching/            hardFilter.ts, score.ts
 │  │  ├─ drafting/            parseForm.ts, templates/, generate.ts
 │  │  ├─ notify/              slack.ts
-│  │  ├─ prompts/             score.v1.ts, draft-section.v1.ts, url-extract.v1.ts
+│  │  ├─ prompts/             score.v2.ts, draft-section.v1.ts, url-extract.v1.ts
 │  │  └─ jobs/                pg-boss 등록·핸들러
 │  └─ lib/                    dday.ts, status.ts, format.ts
 └─ worker.ts                  pg-boss 워커 엔트리

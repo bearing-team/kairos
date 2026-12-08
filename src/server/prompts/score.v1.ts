@@ -1,6 +1,5 @@
 import { z } from "zod";
 import { formatYearsInBusiness, kstDateString, kstYmd } from "@/lib/kst";
-import { FACTS_HEADING, factsBlock, type BlockFact } from "@/server/prompts/company-block";
 
 export const SCORE_PROMPT_VERSION = "score.v1";
 
@@ -64,7 +63,7 @@ const BIZ = { corporation: "법인", individual: "개인사업자" } as const;
 const line = (label: string, v: string | number | null | undefined) => (v === null || v === undefined || v === "" ? null : `- ${label}: ${v}`);
 
 /** 시스템 프롬프트 = 규칙 + 회사 정보. 한 번의 점수 매기기 실행 동안 같으니 캐시한다 */
-export function scoreSystem(c: ScoreCompany, cards: ScoreItemCard[], history: ScoreHistory[], now: Date, facts: BlockFact[] = []): string {
+export function scoreSystem(c: ScoreCompany, cards: ScoreItemCard[], history: ScoreHistory[], now: Date): string {
   const nowYear = kstYmd(now).year;
   const profile = [
     line("회사명", c.name),
@@ -101,9 +100,6 @@ export function scoreSystem(c: ScoreCompany, cards: ScoreItemCard[], history: Sc
 <company>
 ## 회사 프로필
 ${profile}
-
-${FACTS_HEADING}
-${factsBlock(facts)}
 
 ## 아이템 카드
 ${cardText}

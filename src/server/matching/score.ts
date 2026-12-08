@@ -1,7 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { getLlm, MODELS } from "@/server/llm";
-import { SCORE_PROMPT_VERSION, ScoreSchema, scoreSystem, scoreUserMessage, type ScoreAnnouncement, type ScoreCompany, type ScoreHistory, type ScoreItemCard, type ScoreOutput } from "@/server/prompts/score.v1";
+import { SCORE_PROMPT_VERSION, ScoreSchema, scoreSystem, scoreUserMessage, type ScoreAnnouncement, type ScoreCompany, type ScoreHistory, type ScoreItemCard, type ScoreOutput } from "@/server/prompts/score.v2";
 import type { BlockFact } from "@/server/prompts/company-block";
 
 export type ScoreContext = { company: ScoreCompany; cards: (ScoreItemCard & { id: string })[]; history: ScoreHistory[]; facts?: BlockFact[]; now: Date };
