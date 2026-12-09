@@ -149,7 +149,7 @@ const DOC_STATUS = ["ready", "missing", "na"] as const;
 export async function setRequiredDocStatus(docId: string, status: (typeof DOC_STATUS)[number]): Promise<void> {
   const user = await requireUser();
   if (!DOC_STATUS.includes(status)) return;
-  await prisma.requiredDoc.updateMany({ where: { id: docId, ...mine(user) }, data: { status } });
+  await prisma.requiredDoc.updateMany({ where: { id: docId, ...mine(user) }, data: status === "ready" ? { status, readyAt: new Date(), readyById: user.id } : { status, readyAt: null, readyById: null } });
   revalidatePath("/", "layout");
 }
 

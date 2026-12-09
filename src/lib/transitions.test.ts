@@ -30,6 +30,16 @@ describe("상태 전이", () => {
     expect(checkTransition("result_fail", "withdrawn", "포기").ok).toBe(false);
     expect(allowedNext("withdrawn")).toEqual(["submitted"]);
   });
+  it("지원 중: 제출 전 어디서든 들어가고, 제출은 사유 없이", () => {
+    for (const from of ["new", "triage", "interested", "drafting"] as const) expect(checkTransition(from, "applying").ok).toBe(true);
+    expect(checkTransition("review", "applying").ok).toBe(false);
+    expect(checkTransition("applying", "submitted")).toEqual({ ok: true });
+    expect(checkTransition("applying", "drafting").ok).toBe(true);
+    expect(checkTransition("applying", "excluded", "").ok).toBe(false);
+    expect(checkTransition("applying", "excluded", "일정이 안 맞음").ok).toBe(true);
+    expect(checkTransition("applying", "review").ok).toBe(false);
+    expect(checkRecordSubmission("applying").ok).toBe(true);
+  });
   it("밖에서 낸 지원 기록은 제출 전 상태에서만", () => {
     for (const s of ["new", "triage", "interested", "drafting", "review", "excluded"] as const) expect(checkRecordSubmission(s).ok).toBe(true);
     for (const s of ["submitted", "result_pass", "result_fail", "withdrawn"] as const) expect(checkRecordSubmission(s).ok).toBe(false);

@@ -38,6 +38,7 @@
   --status-interested-bg: #FFF6DB; --status-interested-fg: #7A5600; --status-interested-dot: #F0B400;
   --status-drafting-bg: #F1EDFF;  --status-drafting-fg: #5B3FD1;  --status-drafting-dot: #7B5CF6;
   --status-review-bg: #FFF1E6;    --status-review-fg: #B4480A;    --status-review-dot: #E8590C;
+  --status-applying-bg: #E4F5F7;  --status-applying-fg: #0E6B78;  --status-applying-dot: #1797A6; /* 직접 신청하는 중 */
   --status-submitted-bg: #E8F6EE; --status-submitted-fg: #1F7A4D; --status-submitted-dot: #1F9D63;
   --status-excluded-bg: #F1F2F6;  --status-excluded-fg: #4A5060;  --status-excluded-dot: #B8BCC6;
 

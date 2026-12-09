@@ -10,6 +10,7 @@ import { parseKstDate } from "@/server/sources/dates";
 import { normalizeUrl } from "@/server/sources/fetchPage";
 import { finishUpload, keepDraftCopy, moveFile, setFileRemoved, startUpload, UPLOAD_ORIGINS, type UploadOrigin, type UploadTarget } from "@/server/tracking/files";
 import { extractSchedule } from "@/server/tracking/notice";
+import { addPrepItem, removePrepItem, restorePrepItem, saveApplyInfo, setPrepAssignee, setPrepReady, startApplying, startApplyingNew } from "@/server/tracking/applying";
 import {
   addMemo,
   addPresetSteps,
@@ -319,4 +320,75 @@ export async function saveDraftCopy(applicationId: string, fd: FormData): Promis
   const draftId = Id.safeParse(fd.get("draftId"));
   if (!id.success || !draftId.success) return BAD;
   return finish(await keepDraftCopy(me, id.data, draftId.data));
+}
+
+// ── 지원 중 (직접 신청) ─────────────────────────────
+
+const ApplyingNewSchema = z.object({
+  title: z.string().trim().min(1, "공고명을 입력해 주세요").max(300, "300자까지 쓸 수 있어요"),
+  organization: z.string().trim().min(1, "기관을 입력해 주세요").max(300, "300자까지 쓸 수 있어요"),
+  url: link,
+  applyEnd: date,
+  submitMethod: opt(200),
+});
+
+/** 지원 중으로 시작. applicationId가 있으면 그 공고를, 없으면 입력한 공고로. 성공하면 지원 중 상세로 */
+export async function beginApplying(applicationId: string | null, fd: FormData): Promise<TrackingState> {
+  const me = await requireUser();
+  let r: TrackingResult;
+  if (applicationId) {
+    const m = parse(z.object({ submitMethod: opt(200) }), fd);
+    if (!m.ok) return m.state;
+    r = await startApplying(me, String(applicationId), m.data.submitMethod);
+  } else {
+    const p = parse(ApplyingNewSchema, fd);
+    if (!p.ok) return p.state;
+    r = await startApplyingNew(me, p.data);
+  }
+  if (!r.ok) return r;
+  revalidatePath("/", "layout");
+  redirect(`/history/${r.id}`);
+}
+
+const PrepName = z.string().trim().min(1, "항목 이름을 적어 주세요").max(200, "200자까지 쓸 수 있어요");
+
+export async function addPrep(applicationId: string, fd: FormData): Promise<TrackingState> {
+  const me = await requireUser();
+  const name = PrepName.safeParse(String(fd.get("name") ?? ""));
+  if (!name.success) return { ok: false, message: name.error.issues[0].message };
+  return finish(await addPrepItem(me, String(applicationId), name.data));
+}
+
+export async function markPrep(docId: string, ready: boolean): Promise<TrackingState> {
+  const me = await requireUser();
+  const id = Id.safeParse(docId);
+  if (!id.success || typeof ready !== "boolean") return BAD;
+  return finish(await setPrepReady(me, id.data, ready));
+}
+
+export async function assignPrep(docId: string, assigneeId: string): Promise<TrackingState> {
+  const me = await requireUser();
+  const id = Id.safeParse(docId);
+  const who = z.string().max(100).safeParse(assigneeId);
+  if (!id.success || !who.success) return BAD;
+  return finish(await setPrepAssignee(me, id.data, who.data || null));
+}
+
+export async function dropPrep(docId: string, restore = false): Promise<TrackingState> {
+  const me = await requireUser();
+  const id = Id.safeParse(docId);
+  if (!id.success) return BAD;
+  return finish(restore ? await restorePrepItem(me, id.data) : await removePrepItem(me, id.data));
+}
+
+const ApplyInfoSchema = z.object({ submitMethod: opt(200), agencyContact: opt(500), ownerId: opt(100) });
+const OwnAnnouncementSchema = z.object({ applyEnd: date, url: link });
+
+/** 신청 정보. own이면(직접 넣은 공고) 마감일·신청 주소도 */
+export async function saveApplying(applicationId: string, own: boolean, fd: FormData): Promise<TrackingState> {
+  const me = await requireUser();
+  const p = parse(ApplyInfoSchema, fd);
+  const o = own ? parse(OwnAnnouncementSchema, fd) : null;
+  if (!p.ok || (o && !o.ok)) return { ok: false, message: "입력값을 확인해 주세요", errors: { ...(p.ok ? {} : p.state.errors), ...(o && !o.ok ? o.state.errors : {}) } };
+  return finish(await saveApplyInfo(me, String(applicationId), { ...p.data, ...(o?.ok ? o.data : {}) }));
 }

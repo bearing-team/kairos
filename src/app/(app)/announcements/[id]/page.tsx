@@ -362,13 +362,19 @@ function Actions({
   // 분류 전이면 관심 / 관심 없음은 아래 분류 바에서 한다
   const canExclude = next.includes("excluded") && !unsorted;
   // 리뷰 요청과 제출은 확인할 것이 있어 각각의 창에서만 한다. 제출한 뒤의 결과·취소·되돌리기는 지원 현황에서 한다
-  const others = isTracked(app.status) ? [] : next.filter((s) => s !== "excluded" && s !== "review" && s !== "submitted" && s !== primary?.to && !(unsorted && s === "interested"));
+  const others = isTracked(app.status) ? [] : next.filter((s) => s !== "excluded" && s !== "review" && s !== "submitted" && s !== "applying" && s !== primary?.to && !(unsorted && s === "interested"));
+  // 신청 사이트·이메일로 직접 쓰는 공고는 지원 중으로 (초안 없이 준비할 것·마감을 지원 현황에서 본다)
+  const canApply = next.includes("applying");
 
   return (
     <div className="flex flex-col gap-3 border-t border-line pt-5">
       {isTracked(app.status) ? (
         <Link href={`/history/${app.id}`} className={buttonClass("primary", "lg", "w-full")}>
           지원 현황 보기
+        </Link>
+      ) : app.status === "applying" ? (
+        <Link href={`/history/${app.id}`} className={buttonClass("primary", "lg", "w-full")}>
+          지원 준비 보기
         </Link>
       ) : app.status === "review" ? (
         <>
@@ -399,7 +405,10 @@ function Actions({
           className={buttonClass("primary", "lg", "w-full")}
         />
       ) : null}
-      {canExclude ? <ExcludeDialog applicationId={app.id} className={buttonClass("soft", "md", "w-full")} /> : null}
+      {canApply ? (
+        <StatusButton applicationId={app.id} to="applying" label="직접 지원 중으로 표시" redirectTo={`/history/${app.id}`} className={buttonClass("soft", "md", "w-full")} />
+      ) : null}
+      {canExclude ? <ExcludeDialog applicationId={app.id} label={app.status === "applying" ? "지원하지 않기" : undefined} className={buttonClass("soft", "md", "w-full")} /> : null}
       {primary?.to === "drafting" ? (
         <p className="m-0 text-[12px] leading-[1.5] text-ink-3">초안 만들기를 누르면 첨부 양식을 내려받아 섹션별 초안을 써요. 프로필에 없는 숫자·실적은 【확인 필요】로 남겨요.</p>
       ) : null}

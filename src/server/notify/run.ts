@@ -103,7 +103,7 @@ export async function sendDigest(opts: SendOpts = {}): Promise<SendResult> {
 
 // ── 마감 알림 ─────────────────────────────────────────
 
-const ALERT_STATUSES = ["drafting", "review"] as const; // 진행 중 (PRD F6.2)
+const ALERT_STATUSES = ["drafting", "review", "applying"] as const; // 진행 중 (PRD F6.2) + 직접 신청하는 중
 
 export async function buildDeadlineAlerts(now = new Date()) {
   const company = await getCompany();

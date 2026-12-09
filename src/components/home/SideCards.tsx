@@ -9,7 +9,7 @@ import type { AppRow } from "@/server/matches";
 
 const card = "animate-rise flex flex-1 flex-col gap-4 rounded-xl border border-line bg-surface p-6";
 
-/** "마감 임박": 진행 중(초안·리뷰) 중 D-day가 가장 가까운 것. turn은 리뷰 중일 때 누구 차례인지. 누르면 초안 화면 */
+/** "마감 임박": 진행 중(초안·리뷰·지원 중) 중 D-day가 가장 가까운 것. turn은 리뷰 중일 때 누구 차례인지. 누르면 초안 화면(지원 중은 지원 준비 화면) */
 export function UrgentCard({
   r,
   now,
@@ -24,8 +24,9 @@ export function UrgentCard({
   const a = r.announcement;
   const t = timeline(a.applyStart, a.applyEnd, now);
   const person = turn?.people[0];
-  const href = `/applications/${r.id}/draft`;
-  const line = turn?.line ?? (progress && progress.total ? `초안 ${progress.done}/${progress.total} 채움` : "초안을 쓰고 있어요");
+  const direct = r.status === "applying";
+  const href = direct ? `/history/${r.id}` : `/applications/${r.id}/draft`;
+  const line = direct ? "신청 사이트에서 직접 쓰는 중" : (turn?.line ?? (progress && progress.total ? `초안 ${progress.done}/${progress.total} 채움` : "초안을 쓰고 있어요"));
   return (
     <article className={card}>
       <div className="flex items-center justify-between gap-3">
@@ -45,8 +46,8 @@ export function UrgentCard({
           {person ? <Avatar name={person.name} email={person.email} /> : null}
           <span className="text-[13px] leading-[1.5] text-ink-2">{line}</span>
         </div>
-        <Link href={href} className="flex-none text-[13px] font-semibold text-accent hover:text-accent-hover" aria-label={`${a.title} 초안 열기`}>
-          {r.status === "review" ? "리뷰 보기" : "초안 열기"}
+        <Link href={href} className="flex-none text-[13px] font-semibold text-accent hover:text-accent-hover" aria-label={`${a.title} ${direct ? "지원 준비 보기" : "초안 열기"}`}>
+          {direct ? "지원 준비 보기" : r.status === "review" ? "리뷰 보기" : "초안 열기"}
         </Link>
       </div>
     </article>
