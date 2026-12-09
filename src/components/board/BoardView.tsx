@@ -138,8 +138,8 @@ export function BoardView({
                 setOver(null);
               }}
               className={[
-                "flex w-[280px] flex-none snap-start flex-col gap-3 rounded-[24px] border p-4 backdrop-blur-[24px] transition-colors duration-[120ms] xl:w-auto",
-                dragging && over === col.key ? (droppable ? "border-accent bg-accent-soft" : "border-line bg-surface-sunken") : "border-[var(--glass-column-border)] bg-[var(--glass-column)]",
+                "flex w-[280px] flex-none snap-start flex-col gap-3 rounded-xl border p-3 transition-colors duration-[120ms] xl:w-auto",
+                dragging && over === col.key ? (droppable ? "border-accent bg-accent-soft" : "border-line bg-surface-sunken") : "border-line bg-panel",
                 dragging && !droppable && over !== col.key ? "opacity-70" : "",
               ].join(" ")}
             >
@@ -232,13 +232,13 @@ function Card({
         onDragStart();
       }}
       onDragEnd={onDragEnd}
-      className={`group flex cursor-grab flex-col gap-3.5 rounded-[18px] bg-surface p-[18px] shadow-card active:cursor-grabbing ${dragging ? "opacity-40" : done ? "opacity-70" : ""}`}
+      className={`group flex cursor-grab flex-col gap-3.5 rounded-lg border border-line bg-surface p-4 active:cursor-grabbing ${dragging ? "opacity-40" : done ? "opacity-70" : ""}`}
     >
       <div className="flex items-start justify-between gap-3">
         <Link href={href} draggable={false} className="text-[15px] leading-[1.45] font-bold text-ink hover:underline hover:underline-offset-4">
           {c.title}
         </Link>
-        {c.score !== null ? <span className={`flex-none text-[15px] font-extrabold ${c.score >= 85 ? "text-accent" : "text-ink-2"}`}>{c.score}</span> : null}
+        {c.score !== null ? <span className={`flex-none text-[15px] font-semibold ${c.score >= 85 ? "text-accent" : "text-ink-2"}`}>{c.score}</span> : null}
       </div>
       <span className="text-[12px] text-ink-3">
         {[c.organization, c.progress ? `초안 ${c.progress.done}/${c.progress.total}` : null, c.outcome].filter(Boolean).join(" · ")}

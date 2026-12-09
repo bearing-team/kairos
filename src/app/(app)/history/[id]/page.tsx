@@ -117,7 +117,7 @@ async function Detail({ params }: { params: Params }) {
               <StatusChip status={app.status} />
               {[app.announcement.organization, app.submittedAt ? `${dots(app.submittedAt)} 제출` : null].filter(Boolean).join(" · ")}
             </div>
-            <h1 className="m-0 text-[26px] leading-[1.35] font-extrabold tracking-[-0.02em] break-words md:text-[28px]">{app.announcement.title}</h1>
+            <h1 className="m-0 text-[24px] leading-[1.35] font-semibold tracking-[-0.02em] break-words md:text-[28px]">{app.announcement.title}</h1>
             <StepTrack nodes={trackNodes(app)} urgent={!!next && (next.urgent || needsAttention(next))} />
           </header>
 
@@ -359,7 +359,7 @@ function NextCard({ item, attendees }: { item: ScheduleItem; attendees: string[]
   const attention = needsAttention(item);
   return (
     <div className="flex flex-col gap-1">
-      {item.type === "date" && item.daysLeft !== null ? <span className={`text-[28px] leading-[1.3] font-extrabold tracking-[-0.02em] ${item.urgent ? "text-urgent-text" : "text-ink"}`}>{trackDday(item.daysLeft)}</span> : null}
+      {item.type === "date" && item.daysLeft !== null ? <span className={`text-[28px] leading-[1.3] font-semibold tracking-[-0.02em] ${item.urgent ? "text-urgent-text" : "text-ink"}`}>{trackDday(item.daysLeft)}</span> : null}
       <span className={`text-[15px] leading-[1.5] font-bold break-words ${attention ? "text-urgent-text" : item.type === "unknown" ? "text-check-fg" : ""}`}>{scheduleText(item)}</span>
       {item.date && !attention ? <span className="text-[13px] text-ink-2">{[`${shortDate(item.date)}${item.time ? ` ${item.time}` : ""}`, item.place].filter(Boolean).join(" · ")}</span> : null}
       {attendees.length ? <span className="text-[13px] text-ink-2">{attendees.join(", ")} 참석</span> : null}

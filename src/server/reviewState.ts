@@ -37,6 +37,15 @@ export function latestRound(db: Db, applicationId: string) {
 }
 export type Round = NonNullable<Awaited<ReturnType<typeof latestRound>>>;
 
+/** 모든 차수, 1차부터 (초안 화면의 단계 표시·리뷰 기록). 호출 전에 회사 확인을 끝낸 지원만 넘긴다 */
+export function allRounds(db: Db, applicationId: string): Promise<Round[]> {
+  return db.reviewRound.findMany({
+    where: { applicationId },
+    orderBy: { number: "asc" },
+    include: { requestedBy: person, requests: { orderBy: [{ createdAt: "asc" }, { id: "asc" }], include: { to: person } } },
+  });
+}
+
 export type ReviewState = { phase: ReviewPhase; number: number | null; pending: Person[]; changes: Person[]; approved: Person[]; owner: Person | null };
 
 /** 보드·홈·공고 상세용. 지원마다 마지막 차수와 최신 초안만 본다 */

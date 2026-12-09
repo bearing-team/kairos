@@ -5,9 +5,12 @@ import { buttonClass } from "@/components/ui/Button";
 import { ddayLabel, timeline } from "@/lib/dday";
 import { kstYmd } from "@/lib/kst";
 import { STATUS_STYLE } from "@/lib/status";
+import { panelCard } from "@/components/ui/Panel";
+import { ScoreRing } from "@/components/ui/ScoreBadge";
+import { AlarmClock, Sparkle } from "lucide-react";
 import type { AppRow } from "@/server/matches";
 
-const card = "animate-rise flex flex-1 flex-col gap-4 rounded-xl border border-line bg-surface p-6";
+const card = `${panelCard} animate-rise flex-[1_1_240px] gap-4 p-5`;
 
 /** "마감 임박": 진행 중(초안·리뷰·지원 중) 중 D-day가 가장 가까운 것. turn은 리뷰 중일 때 누구 차례인지. 누르면 초안 화면(지원 중은 지원 준비 화면) */
 export function UrgentCard({
@@ -30,13 +33,18 @@ export function UrgentCard({
   return (
     <article className={card}>
       <div className="flex items-center justify-between gap-3">
-        <span className="text-[14px] font-semibold text-urgent-text">마감 임박</span>
-        <span className="flex h-7 items-center rounded-full px-3 text-[13px] font-bold text-urgent-text" style={{ background: "var(--status-review-bg)" }}>
+        <span className="flex items-center gap-2 text-[13px] font-semibold text-urgent-text">
+          <span aria-hidden="true" className="flex size-9 items-center justify-center rounded-full border border-line text-urgent">
+            <AlarmClock size={17} strokeWidth={2} />
+          </span>
+          마감 임박
+        </span>
+        <span className="flex h-7 items-center rounded-full px-3 text-[12px] font-bold text-urgent-text" style={{ background: "var(--status-review-bg)" }}>
           {ddayLabel(t)}
         </span>
       </div>
       <div className="flex flex-col gap-1">
-        <Link href={href} className="line-clamp-3 text-[17px] leading-[1.45] font-bold hover:underline hover:underline-offset-4">
+        <Link href={href} className="line-clamp-3 text-[16px] leading-[1.45] font-semibold hover:underline hover:underline-offset-4">
           {a.title}
         </Link>
         <span className="text-[13px] text-ink-3">{[a.organization, STATUS_STYLE[r.status].label].filter(Boolean).join(" · ")}</span>
@@ -46,7 +54,7 @@ export function UrgentCard({
           {person ? <Avatar name={person.name} email={person.email} /> : null}
           <span className="text-[13px] leading-[1.5] text-ink-2">{line}</span>
         </div>
-        <Link href={href} className="flex-none text-[13px] font-semibold text-accent hover:text-accent-hover" aria-label={`${a.title} ${direct ? "지원 준비 보기" : "초안 열기"}`}>
+        <Link href={href} className={buttonClass("soft", "sm", "flex-none")} aria-label={`${a.title} ${direct ? "지원 준비 보기" : "초안 열기"}`}>
           {direct ? "지원 준비 보기" : r.status === "review" ? "리뷰 보기" : "초안 열기"}
         </Link>
       </div>
@@ -64,24 +72,30 @@ export function NewMatchCard({ r, now }: { r: AppRow; now: Date }) {
       : ddayLabel(t);
   return (
     <article className={card}>
-      <span className="text-[14px] font-semibold text-ink-2">새로 맞는 공고</span>
+      <div className="flex items-center justify-between gap-3">
+        <span className="flex items-center gap-2 text-[13px] font-semibold text-ink-2">
+          <span aria-hidden="true" className="flex size-9 items-center justify-center rounded-full border border-line text-accent">
+            <Sparkle size={17} strokeWidth={2} />
+          </span>
+          새로 맞는 공고
+        </span>
+        {r.match.score !== null ? <ScoreRing score={r.match.score} size={40} /> : null}
+      </div>
       <div className="flex flex-col gap-1">
-        <Link href={`/announcements/${a.id}`} className="line-clamp-3 text-[17px] leading-[1.45] font-bold hover:underline hover:underline-offset-4">
+        <Link href={`/announcements/${a.id}`} className="line-clamp-3 text-[16px] leading-[1.45] font-semibold hover:underline hover:underline-offset-4">
           {a.title}
         </Link>
         <span className="text-[13px] text-ink-3">{[a.organization, when].filter(Boolean).join(" · ")}</span>
       </div>
       <div className="mt-auto flex items-center justify-between gap-3">
-        <span className="text-[13px] text-ink-2">
-          적합도 <b className="text-accent">{r.match.score}</b>
-        </span>
+        <span />
         <StatusButton
           applicationId={r.id}
           to="drafting"
           label="초안 만들기"
           pendingLabel="시작하는 중"
           redirectTo={`/applications/${r.id}/draft`}
-          className={buttonClass("soft", "sm", "h-9 text-[13px]")}
+          className={buttonClass("soft", "sm")}
         />
       </div>
     </article>

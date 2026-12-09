@@ -85,7 +85,7 @@ export function ApplyingDetail({ app, members, meId, now }: { app: Detail; membe
           <span className="inline-flex h-7 items-center rounded-full bg-surface px-3 text-[12px] font-semibold text-ink-2">직접 신청</span>
           {a.organization ?? a.executingOrg}
         </div>
-        <h1 className="m-0 max-w-[48rem] text-[26px] leading-[1.35] font-extrabold tracking-[-0.02em] break-words md:text-[28px]">{a.title}</h1>
+        <h1 className="m-0 max-w-[48rem] text-[24px] leading-[1.35] font-semibold tracking-[-0.02em] break-words md:text-[28px]">{a.title}</h1>
       </header>
 
       <div className="flex flex-wrap items-start gap-6">
@@ -121,7 +121,7 @@ export function ApplyingDetail({ app, members, meId, now }: { app: Detail; membe
               접수 마감
             </h2>
             {a.applyEnd ? (
-              <p className={`m-0 text-[24px] leading-[1.3] font-extrabold tracking-[-0.02em] ${urgent ? "text-urgent-text" : "text-ink"}`}>
+              <p className={`m-0 text-[24px] leading-[1.3] font-semibold tracking-[-0.02em] ${urgent ? "text-urgent-text" : "text-ink"}`}>
                 {shortDate(a.applyEnd, now)} · {ddayLabel(t)}
               </p>
             ) : (

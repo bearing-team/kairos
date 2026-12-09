@@ -35,14 +35,14 @@ export function AnnouncementRow({ r, now }: { r: AppRow; now: Date }) {
   // 뉴스·투자 소식: 점수·분류 대상이 아니라 배지·상태 칩 대신 소식 표시만
   const news = isNewsItem(a);
   return (
-    <li className="border-b border-line last:border-b-0">
+    <li className="border-b border-line-inner last:border-b-0">
       <Link
         href={`/announcements/${a.id}`}
-        className="group flex flex-wrap items-center gap-x-5 gap-y-3 px-5 py-5 transition-colors duration-[120ms] hover:bg-row-hover md:px-6"
+        className="group flex flex-wrap items-center gap-x-4 gap-y-3 px-4 py-4 transition-colors duration-[120ms] hover:bg-row-hover md:px-5"
         style={dimmed ? { opacity: 0.55 } : undefined}
       >
         {news ? (
-          <span aria-label="소식" className="flex size-12 flex-none items-center justify-center rounded-lg bg-surface-subtle text-ink-3">
+          <span aria-label="소식" className="flex size-11 flex-none items-center justify-center rounded-full bg-surface-subtle text-ink-3">
             <Newspaper size={18} strokeWidth={2} aria-hidden="true" />
           </span>
         ) : (
@@ -50,7 +50,7 @@ export function AnnouncementRow({ r, now }: { r: AppRow; now: Date }) {
         )}
         <div className="flex min-w-0 flex-1 basis-[180px] flex-col gap-1 md:basis-[260px] md:flex-[3]">
           <div className="flex items-start justify-between gap-2">
-            <span className="text-[16px] leading-[1.45] font-bold">{a.title}</span>
+            <span className="text-[15px] leading-[1.45] font-semibold">{a.title}</span>
             {news ? null : <StatusChip status={r.status} className="flex-none md:hidden" />}
           </div>
           <span className="text-[13px] leading-[1.5] text-ink-3">
@@ -66,7 +66,7 @@ export function AnnouncementRow({ r, now }: { r: AppRow; now: Date }) {
             <TimelineBar t={t} start={a.applyStart} end={a.applyEnd} muted={dimmed} />
           )}
         </div>
-        <span className="hidden w-24 flex-none justify-end md:flex">{news ? null : <StatusChip status={r.status} />}</span>
+        <span className="hidden w-20 flex-none justify-end md:flex">{news ? null : <StatusChip status={r.status} />}</span>
         <ChevronRight
           size={18}
           strokeWidth={2}

@@ -26,7 +26,7 @@ export function EventRow({ e, now }: { e: EventRowData; now: Date }) {
           {start && e.startDate ? (
             <>
               <span className="font-semibold">{start.month}월</span>
-              <span className="text-[20px] font-extrabold text-ink">{start.day}</span>
+              <span className="text-[20px] font-semibold text-ink">{start.day}</span>
               <span>{weekday(e.startDate)}</span>
             </>
           ) : (

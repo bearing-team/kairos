@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>Kairos 사이드바</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<nav aria-label="주 메뉴" style="width: 100%; min-height: 100%; box-sizing: border-box; padding: 20px 16px; background: #F0EFF7; border-right: 1px solid #E5E3F0; display: flex; flex-direction: column; gap: 18px; font-family: Pretendard, 'Noto Sans KR', system-ui, sans-serif; color: #1C1A3A; word-break: keep-all">
+
+  <a href="#" style="display: flex; align-items: center; gap: 10px; padding: 10px 12px; background: #FFFFFF; border: 1px solid #E5E3F0; border-radius: 12px; color: #1C1A3A; text-decoration: none">
+    <span style="width: 30px; height: 30px; border-radius: 999px; background: #6B45F0; display: flex; align-items: center; justify-content: center; flex: none">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16"></path><path d="M4 12h10"></path><path d="M4 17h6"></path></svg>
+    </span>
+    <span style="display: flex; flex-direction: column; line-height: 1.3"><span style="font-size: 16px; font-weight: 700">Kairos</span><span style="font-size: 11px; color: #5C5A80">베어링 내부 툴</span></span>
+  </a>
+
+  <div style="display: flex; flex-direction: column; gap: 6px">
+    <span style="padding: 0 8px; font-size: 12px; font-weight: 500; color: #5C5A80">메뉴</span>
+    <button type="button" style="height: 38px; display: flex; align-items: center; gap: 8px; padding: 0 12px; border-radius: 10px; border: 1px solid #E5E3F0; background: #E9E6F4; color: #5C5A80; font: inherit; font-size: 13px; cursor: pointer">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.3-4.3"></path></svg>
+      <span style="flex: 1; text-align: left">찾기</span>
+      <span style="display: flex; gap: 3px"><kbd style="font: inherit; font-size: 11px; padding: 1px 5px; border-radius: 5px; background: #FFFFFF; border: 1px solid #E5E3F0">⌘</kbd><kbd style="font: inherit; font-size: 11px; padding: 1px 5px; border-radius: 5px; background: #FFFFFF; border: 1px solid #E5E3F0">K</kbd></span>
+    </button>
+
+    <a href="Main.dc.html" style="{{ s.home }}">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"></path><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg>
+      <span style="flex: 1">홈</span>
+    </a>
+    <a href="#" style="{{ s.ann }}">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h.01"></path><path d="M3 18h.01"></path><path d="M3 6h.01"></path><path d="M8 12h13"></path><path d="M8 18h13"></path><path d="M8 6h13"></path></svg>
+      <span style="flex: 1">전체 공고</span>
+    </a>
+    <a href="#" style="{{ s.star }}">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"></path></svg>
+      <span style="flex: 1">관심 공고</span>
+    </a>
+    <a href="#" style="{{ s.events }}">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="4" rx="2"></rect><path d="M16 2v4"></path><path d="M8 2v4"></path><path d="M3 10h18"></path></svg>
+      <span style="flex: 1">행사</span>
+    </a>
+    <a href="Review.dc.html" style="{{ s.board }}">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"></path><path d="M14 2v4a2 2 0 0 0 2 2h4"></path><path d="M10 9H8"></path><path d="M16 13H8"></path><path d="M16 17H8"></path></svg>
+      <span style="flex: 1">초안·리뷰</span>
+    </a>
+    <a href="#" style="{{ s.req }}">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 12h-6l-2 3h-4l-2-3H2"></path><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"></path></svg>
+      <span style="flex: 1">요청</span>
+      <span style="min-width: 22px; height: 22px; padding: 0 6px; box-sizing: border-box; border-radius: 999px; background: #6B45F0; color: #FFFFFF; font-size: 11px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center">2</span>
+    </a>
+    <a href="#" style="{{ s.history }}">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><path d="M12 6v6l4 2"></path></svg>
+      <span style="flex: 1">지원 현황</span>
+    </a>
+  </div>
+
+  <div style="height: 1px; background: #E2DFEE; margin: 0 8px"></div>
+
+  <div style="display: flex; flex-direction: column; gap: 6px">
+    <span style="padding: 0 8px; font-size: 12px; font-weight: 500; color: #5C5A80">관리</span>
+    <a href="#" style="{{ s.sources }}">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11a9 9 0 0 1 9 9"></path><path d="M4 4a16 16 0 0 1 16 16"></path><circle cx="5" cy="19" r="1"></circle></svg>
+      <span style="flex: 1">공고 소스</span>
+    </a>
+    <a href="#" style="{{ s.company }}">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 20V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"></path><rect width="20" height="14" x="2" y="6" rx="2"></rect></svg>
+      <span style="flex: 1">회사 프로필</span>
+    </a>
+  </div>
+
+  <div style="margin-top: auto; background: #E8E5F3; border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 4px; align-items: center; text-align: center">
+    <span style="font-size: 15px; font-weight: 700">베어링(주)</span>
+    <span style="font-size: 12px; color: #4B4878">SW 스타트업 · 부산 · 업력 1년 미만</span>
+    <a href="#" style="margin-top: 10px; width: 100%; height: 38px; border-radius: 999px; background: #1C1A3A; color: #FFFFFF; display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 13px; font-weight: 600; text-decoration: none">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"></path></svg>
+      프로필 수정하기
+    </a>
+  </div>
+</nav>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"active":{"editor":"enum","options":["home","ann","star","events","board","req","history","sources","company"],"default":"home"},"$preview":{"width":260,"height":900}}'>
+class Component extends DCLogic {
+renderVals() {
+const active = this.props.active ?? 'home';
+const base = 'height: 40px; display: flex; align-items: center; gap: 10px; padding: 0 12px; border-radius: 10px; font-size: 14px; text-decoration: none; box-sizing: border-box; ';
+const on = base + 'background: #FFFFFF; border: 1px solid #E5E3F0; color: #5B3FD1; font-weight: 600;';
+const off = base + 'background: transparent; border: 1px solid transparent; color: #4B4878; font-weight: 500;';
+const keys = ['home', 'ann', 'star', 'events', 'board', 'req', 'history', 'sources', 'company'];
+const s = {};
+keys.forEach((k) => { s[k] = k === active ? on : off; });
+return { s };
+}
+}
+</script>
+</body>
+</html>

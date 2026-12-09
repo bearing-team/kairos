@@ -38,7 +38,10 @@ import { ActivityLog } from "@/components/review/ActivityLog";
 import { applicationActivity } from "@/server/activity";
 import { nowHint, reviewerRows } from "@/components/review/view";
 import { prisma } from "@/server/db";
-import { changedAfterApproval, changedSinceReview, contentHash, lastReview, latestRound, openComments as countOpenComments, personName } from "@/server/reviewState";
+import { allRounds, changedAfterApproval, changedSinceReview, contentHash, lastReview, openComments as countOpenComments, personName } from "@/server/reviewState";
+import { reviewSteps, roundOutcome } from "@/lib/reviewSteps";
+import { ReviewSteps } from "@/components/review/ReviewSteps";
+import { ReviewHistory } from "@/components/review/ReviewHistory";
 import { draftCounts, hasVerdict, isPending, phaseLine, reviewPhase } from "@/lib/review";
 
 export default function DraftPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ v?: string }> }) {
@@ -57,17 +60,18 @@ async function Draft({ params, searchParams }: { params: Promise<{ id: string }>
   const { id } = await params;
   const { v } = await searchParams;
   // 같이 읽되, 우리 회사 지원이 아니면(data 없음) 나머지는 쓰지 않는다
-  const [data, reqs, allMembers, round, commentCounts, last, activity] = await Promise.all([
+  const [data, reqs, allMembers, rounds, commentCounts, last, activity] = await Promise.all([
     getDraftPage(id, me.companyId, v ? Number(v) || undefined : undefined),
     applicationRequests(me, id),
     companyMembers(me.companyId),
-    latestRound(prisma, id),
+    allRounds(prisma, id),
     countOpenComments([id]),
     lastReview(id, me.companyId, me.id),
     applicationActivity(id, me.companyId),
   ]);
   if (!data) notFound();
   const { app, draft } = data;
+  const round = rounds.at(-1) ?? null;
   const users = allMembers.map(({ id: userId, name, email }) => ({ id: userId, name, email }));
   const a = app.announcement;
   const llm = llmConfigured();
@@ -121,10 +125,28 @@ async function Draft({ params, searchParams }: { params: Promise<{ id: string }>
   const canRequest = latest && !working && sections.length > 0 && !tracked && app.status !== "excluded";
   const nowLine = inReview ? phaseLine(phase, { pending: pendingPeople, changes: changesCount, owner: owner ? personName(owner) : null }) : null;
   const previousOpen = latest ? (commentCounts.get(app.id)?.previous ?? []) : [];
+  const requiredDocs = app.requiredDocs.filter((d) => d.required && d.status !== "na");
+  const steps =
+    draft && app.status !== "excluded" && app.status !== "applying"
+      ? reviewSteps({
+          status: app.status,
+          rounds,
+          latestDraftId: app.drafts[0]?.id ?? null,
+          myTurn: reviewing,
+          docs: { ready: requiredDocs.filter((d) => d.status === "ready").length, total: requiredDocs.length },
+        })
+      : null;
+  const pastRounds = rounds.slice(0, -1).reverse().map((r) => ({
+    number: r.number,
+    requestedBy: personName(r.requestedBy),
+    when: formatKstRelative(r.createdAt, now),
+    outcome: roundOutcome(r),
+    rows: reviewerRows(r, now),
+  }));
 
   const requestPanel = (
     <section aria-labelledby="requests-title" className="flex flex-col gap-3">
-      <h2 id="requests-title" className="m-0 flex items-center gap-2 text-[15px] font-bold">
+      <h2 id="requests-title" className="m-0 flex items-center gap-2 text-[15px] font-semibold">
         도움 요청
         {reqs.open.length ? <span className="rounded-full bg-chip px-2 text-[12px] leading-[22px] font-semibold text-ink-2">{reqs.open.length}</span> : null}
       </h2>
@@ -168,7 +190,7 @@ async function Draft({ params, searchParams }: { params: Promise<{ id: string }>
               </span>
             ) : null}
           </div>
-          <h1 className="m-0 text-[26px] leading-[1.35] font-extrabold tracking-[-0.02em] md:text-[30px]">{a.title}</h1>
+          <h1 className="m-0 text-[24px] leading-[1.35] font-semibold tracking-[-0.02em] md:text-[28px]">{a.title}</h1>
           {draft && sections.length ? (
             <div className="flex flex-wrap items-center gap-2 text-[13px]">
               <span className="text-ink-2">
@@ -211,6 +233,8 @@ async function Draft({ params, searchParams }: { params: Promise<{ id: string }>
         </div>
       </header>
 
+      {steps ? <ReviewSteps steps={steps} /> : null}
+
       {!draft ? (
         <section className="flex flex-col items-start gap-4 rounded-xl border border-line bg-surface p-8">
           <h2 className="m-0 text-[20px] font-bold">아직 초안이 없어요</h2>
@@ -244,7 +268,7 @@ async function Draft({ params, searchParams }: { params: Promise<{ id: string }>
             <ChangesBar />
             {draft.status === "preparing" ? (
               <div className="flex flex-col gap-2 rounded-xl border border-line bg-surface p-6" aria-live="polite">
-                <span className="text-[15px] font-bold">첨부 양식을 받아 읽고 있어요</span>
+                <span className="text-[15px] font-semibold">첨부 양식을 받아 읽고 있어요</span>
                 <span className="text-[13px] text-ink-3">양식에서 써야 할 섹션과 제출 서류를 찾는 중이에요. 1~2분 걸려요.</span>
                 <span className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-track">
                   <span className="block h-full w-1/3 animate-pulse rounded-full bg-[var(--status-drafting-dot)]" />
@@ -303,9 +327,9 @@ async function Draft({ params, searchParams }: { params: Promise<{ id: string }>
           </div>
 
           {/* 오른쪽: 서류·첨부·평가 기준 */}
-          <aside aria-label="제출 준비" className="flex w-full flex-col gap-6 rounded-xl border border-line bg-surface p-6 xl:sticky xl:top-10">
+          <aside aria-label="제출 준비" className="flex w-full flex-col gap-6 rounded-xl border border-line bg-surface p-5 xl:sticky xl:top-8">
             <section aria-labelledby="now-title" className="flex flex-col gap-3">
-              <h2 id="now-title" className="m-0 text-[15px] font-bold">
+              <h2 id="now-title" className="m-0 text-[15px] font-semibold">
                 지금
               </h2>
               {latest ? (
@@ -321,7 +345,7 @@ async function Draft({ params, searchParams }: { params: Promise<{ id: string }>
             </section>
 
             <section aria-labelledby="review-title" className="flex flex-col gap-3 border-t border-line pt-5">
-              <h2 id="review-title" className="m-0 text-[15px] font-bold">
+              <h2 id="review-title" className="m-0 text-[15px] font-semibold">
                 리뷰{round ? ` · ${round.number}차` : ""}
               </h2>
               {round ? (
@@ -370,6 +394,12 @@ async function Draft({ params, searchParams }: { params: Promise<{ id: string }>
               ))}
             </section>
 
+            {pastRounds.length ? (
+              <div className="border-t border-line pt-5">
+                <ReviewHistory rounds={pastRounds} />
+              </div>
+            ) : null}
+
             <div className="border-t border-line pt-5">{requestPanel}</div>
 
             <div className="border-t border-line pt-5">
@@ -378,7 +408,7 @@ async function Draft({ params, searchParams }: { params: Promise<{ id: string }>
 
             {draft.criteria.length ? (
               <section aria-labelledby="criteria" className="flex flex-col gap-2 border-t border-line pt-5">
-                <h2 id="criteria" className="m-0 text-[15px] font-bold">
+                <h2 id="criteria" className="m-0 text-[15px] font-semibold">
                   평가 기준
                 </h2>
                 <ul className="m-0 flex list-disc flex-col gap-1 pl-5 text-[13px] leading-[1.6] text-ink-2">
@@ -391,7 +421,7 @@ async function Draft({ params, searchParams }: { params: Promise<{ id: string }>
 
             {a.attachments.length ? (
               <section aria-labelledby="files" className="flex flex-col gap-2 border-t border-line pt-5">
-                <h2 id="files" className="m-0 text-[15px] font-bold">
+                <h2 id="files" className="m-0 text-[15px] font-semibold">
                   첨부파일
                 </h2>
                 <ul className="m-0 flex list-none flex-col gap-2 p-0">
@@ -431,7 +461,7 @@ async function Draft({ params, searchParams }: { params: Promise<{ id: string }>
 
             {app.drafts.length > 1 ? (
               <section aria-labelledby="versions" className="flex flex-col gap-2 border-t border-line pt-5">
-                <h2 id="versions" className="m-0 text-[15px] font-bold">
+                <h2 id="versions" className="m-0 text-[15px] font-semibold">
                   이전 버전
                 </h2>
                 <div className="flex flex-wrap gap-1.5">
@@ -440,7 +470,7 @@ async function Draft({ params, searchParams }: { params: Promise<{ id: string }>
                       key={d.id}
                       href={`/applications/${app.id}/draft?v=${d.version}`}
                       aria-current={d.version === draft.version ? "page" : undefined}
-                      className={`h-8 rounded-full px-3 text-[13px] leading-8 font-semibold ${d.version === draft.version ? "bg-accent-soft text-accent" : "bg-surface-subtle text-ink-2 hover:bg-surface-sunken"}`}
+                      className={`h-8 rounded-full px-3 text-[13px] leading-8 font-semibold ${d.version === draft.version ? "bg-ink-button text-white" : "bg-surface-subtle text-ink-2 hover:bg-surface-sunken"}`}
                     >
                       v{d.version}
                     </Link>

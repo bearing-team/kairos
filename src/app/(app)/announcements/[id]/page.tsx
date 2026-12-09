@@ -108,7 +108,7 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
                 {a.duplicates.length ? ` 외 ${a.duplicates.map((x) => SOURCE_LABEL[x.source]).join(", ")}` : ""} · {formatKstRelative(a.firstSeenAt, now)}에 들어옴
               </span>
             </div>
-            <h1 className="m-0 text-[26px] leading-[1.35] font-extrabold tracking-[-0.02em] md:text-[28px]">{a.title}</h1>
+            <h1 className="m-0 text-[24px] leading-[1.35] font-semibold tracking-[-0.02em] md:text-[28px]">{a.title}</h1>
             <div className="max-w-[480px]">
               <TimelineBar t={t} start={a.applyStart} end={a.applyEnd} />
             </div>
