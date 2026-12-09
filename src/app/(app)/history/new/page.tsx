@@ -13,7 +13,7 @@ import { getRecordable, searchRecordable } from "@/server/tracking/store";
 import { getStartable, searchStartable } from "@/server/tracking/applying";
 import { ApplyingStartForm } from "@/components/tracking/ApplyingStartForm";
 
-export const metadata = { title: "제출한 지원 추가 · Kairos" };
+export const metadata = { title: "지원 추가 · Kairos" };
 
 type SP = Promise<{ q?: string; pick?: string; type?: string }>;
 

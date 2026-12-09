@@ -89,7 +89,7 @@ Match              공고 × 회사 매칭 결과
   model, promptVersion, scoredAt
 
 Application        진행 단위 (상태 파이프라인의 주인공)
-  announcementId, companyId, status(new|triage|drafting|review|submitted|
+  announcementId, companyId, status(new|triage|interested|applying|drafting|review|submitted|
   result_pass|result_fail|withdrawn|excluded), ownerId?, reviewerIds[], excludedReason?,
   submittedAt?(제출일), submittedById?, submitMethod?, receiptNo?, agencyContact?,
   finalResultDate?, finalResultText?, resultAt?, awardText?, resultNote?, lessonNote?,
@@ -136,7 +136,7 @@ EventAlert         행사 알림 보낸 기록 (eventId, itemKey, date, bucket) 
 SyncRun            소싱 실행 기록 (source, startedAt, fetched, created, updated, error?)
 ```
 
-상태 전이: `new → triage → drafting → review → submitted → result_*`. `excluded`(사유 필수)는 제출 전에만, 제출한 뒤에는 `submitted`·`result_pass → withdrawn`(사유 필수)이고 `submitted`로 되돌릴 수 있다. 전이는 서버에서만 검증한다. 이미 낸 지원 등록만 `checkRecordSubmission()`으로 따로 검사한다.
+상태 전이: `new → triage → drafting → review → submitted → result_*`. `excluded`(사유 필수)는 제출 전에만, 제출한 뒤에는 `submitted`·`result_pass → withdrawn`(사유 필수)이고 `submitted`로 되돌릴 수 있다. `applying`(지원 중, Kairos 초안 없이 직접 신청)은 `new·triage·interested·drafting`에서 오고 `submitted`·`drafting`·`interested`로 간다(직접 넣은 `recordOnly` 공고는 `submitted`·`excluded`만). 전이는 서버에서만 검증한다. 이미 낸 지원 등록만 `checkRecordSubmission()`으로 따로 검사한다.
 
 ## 4. 소싱
 
@@ -261,9 +261,9 @@ SyncRun            소싱 실행 기록 (source, startedAt, fetched, created, up
 ### 5.3 정렬·홈 구성
 - 리스트 정렬: `score` 내림차순, 같으면 `applyEnd` 오름차순
 - 홈 히어로("가장 잘 맞는 공고"): 진행 가능 상태(`new`, `triage`, `drafting`) 중 최고 점수 1개
-- "마감 임박" 카드: 진행 중(`drafting`, `review`) 중 D-day 최소
+- "마감 임박" 카드: 진행 중(`applying`, `drafting`, `review`) 중 D-day 최소
 - "새로 맞는 공고" 카드: 지난 24시간 내 `new` 중 최고 점수
-- 헤드라인 숫자 "이번 주에 챙길 공고 N개": 7일 이내 마감 또는 점수 85+ 이면서 상태가 `new | drafting | review`
+- 헤드라인 숫자 "이번 주에 챙길 공고 N개": 7일 이내 마감 또는 점수 85+ 이면서 상태가 `new | applying | drafting | review`
 
 ## 6. 문서 다운로드·파싱·초안 (M4)
 
@@ -312,6 +312,7 @@ SyncRun            소싱 실행 기록 (source, startedAt, fetched, created, up
 - 목록(2026-12-02): `listTracking(me, tab, q, now, year)`는 전부 읽은 뒤 메모리에서 연도(`trackingYear()`, 제출일의 KST 연도)·검색·탭으로 나눈다. "챙길 일정"·"날짜를 모르는 일정"(`isUndated()`)·연도별 건수(`yearSummaries()`)는 연도·탭과 상관없이 전체에서 계산한다
 - 피드백과 회고 `/history/lessons`: `listLessons()`(결과가 나온 지원 중 `resultNote`·`lessonNote`가 있는 것). 사람이 읽는 화면 전용이고 초안·점수 프롬프트에는 넣지 않는다(APPLICATION-TRACKING 8절)
 - 후보 저장: `components/tracking/NoticeSchedule.tsx`가 `mergeStep()`·`mergeDate()`(`src/lib/noticeSchedule.ts`)로 채운 창을 열고, 사람이 확인하면 기존 `saveTrackingStep`·`saveFinalResultDate`로 저장한다(입력 검사와 `trackingVersion` 확인이 그대로 적용된다)
+- 지원 중(`applying`, `docs/briefs/applying.md`): 지원 현황의 "지원 중" 탭이 제출 전(`PRE_SUBMIT` = applying·drafting·review)을 같이 보여 준다(초안은 섹션 진행, 직접 신청은 준비할 것 진행). 읽기·시작·준비할 것·신청 정보는 `src/server/tracking/applying.ts`에서만. 준비할 것은 `RequiredDoc`(`assigneeId`·`readyAt`·`readyById`)을 그대로 쓰고, 공고에서 온 것이나 파일이 있는 것은 지우지 않고 `na`로 둔다. 없는 공고는 `recordOnly` 공고(externalId `applying:<해시>`)로 만든다. 제출은 기존 제출 창 → `transition()`이고 사유를 묻지 않는다(기록에 "직접 신청"). 진행 줄·큰 제목 계산은 `src/lib/applying.ts`
 
 ### 6.3 리뷰 한 바퀴 (M5 보완 1단계, `REVIEW-PROCESS.md`)
 - 상태는 첫 요청부터 제출까지 `review` 하나다. 단계(리뷰어 정하기 / 새 초안 / 기다리는 중 / 고치는 중 / 제출할 수 있어요 / 리뷰어 다시 정하기)는 마지막 차수로 `src/lib/review.ts`의 `reviewPhase()`에서만 계산한다. DB에서 읽는 건 `src/server/reviewState.ts`이고 초안 화면·보드·홈·공고 상세가 같이 쓴다
@@ -345,7 +346,7 @@ SyncRun            소싱 실행 기록 (source, startedAt, fetched, created, up
   • <url|2027년 AI 바우처 공급기업> — 12.19 마감 · 새 공고
   전체 보기: <앱 홈 URL>
   ```
-- 마감 알림: 진행 중 공고 D-7/D-3/D-1, 하루 1회
+- 마감 알림: 진행 중 공고(지원 중·초안 작성 중·리뷰 중) D-7/D-3/D-1, 하루 1회
 - **M3 반영**: 진행 중 = 초안 작성 중·리뷰 중. 구간마다 한 번(`DeadlineAlert @@unique([applicationId, bucket])`), 놓친 날은 다음 구간으로. 다이제스트 대상은 홈 "이번 주에 챙길 공고"와 같은 조건이고, 접수 시작 전이면 "12.19 마감 · 12.01 접수 시작". 발송 기록은 `Notification`(성공 시에만 `dedupeKey`). 링크는 원문 공고, 없으면 앱 상세(`APP_BASE_URL`). 리뷰 알림(F6.3, `Notification.kind=review`): 요청은 차수마다 리뷰어를 모두 멘션한 메시지 한 개, 결과·거절은 담당자와 요청한 사람에게, 취소는 리뷰어에게 묶어서. 자기가 한 일은 자기에게 알리지 않고 코멘트는 알리지 않는다. 작업은 `review-round`·`review-response`(`WorkRequestEvent` id)·`review-canceled`. 도움 요청(`Notification.kind=request`)은 보낼 때 `work-request`, 완료·거절·취소·다시 열기는 `request-update`(`WorkRequestEvent` id)로 상대방 한 명에게 알린다. 새 작업 종류라 웹과 워커를 같이 배포한다
 - **지원 일정 (M7-3)**: 매일 09:06 `notify-tracking` → `sendTrackingAlerts()`. 남은 일정은 `scheduleItems()`, 알릴 구간은 `trackingBucket()`(참석·할 일 7/3/1, 결과 발표 0 = 당일~2일 뒤 중 한 번, -3 = 3일 지남). 보낸 기록은 `TrackingAlert @@unique([applicationId, itemKey, date, bucket])`라서 날짜가 바뀌면 다시 알리고, 보내기에 실패하면 기록하지 않아 다음 실행에서 다시 본다. 참석자(같은 회사만)를 멘션하고 없으면 담당자. `recordOnly`도 알린다(`Notification.kind=tracking`, 링크는 `/history/[id]`). 다이제스트에는 D-7까지의 일정을 멘션 없이 더한다
 - **요청 기한 (M5 보완 3단계)**: 매일 09:05 `notify-due` → `sendDueReminders()`. 진행 중인 도움 요청과 리뷰의 기한 하루 전·당일·하루 지남(`dueReminder()`)을 받는 사람별로 묶는다. 답할 수 없는 리뷰(리뷰 중이 아니거나 지난 차수·이전 초안)는 뺀다. `Notification.dedupeKey = request-due:<받는 사람>:<날짜>`라서 수동으로 보내도 하루 한 번이다. 사람·날짜별 DB 잠금(`pg_try_advisory_xact_lock`)을 잡고 다시 읽은 뒤 보낸다. 한 사람에게 실패해도 나머지는 보내고, 실패한 사람에게는 같은 날 다시 실행할 때 다시 보낸다(자동으로 다시 실행하지는 않는다). 워커 일정이라 워커를 배포해야 나간다

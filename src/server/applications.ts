@@ -32,6 +32,7 @@ export type TransitionResult = { ok: true; from: ApplicationStatus } | { ok: fal
 /**
  * 상태 변경 + 따라오는 일. 상태 버튼·보드 드래그가 같이 쓴다 (서버에서만 검증)
  * - drafting: 담당자 없으면 바꾼 사람, 초안이 없으면 만들기(응답 뒤)
+ * - applying(지원 중): 담당자 없으면 바꾼 사람. 초안은 만들지 않는다
  * - submitted: 제출 전에서 올 때만 제출일을 정하고 리뷰·빈 칸 같은 사실을 기록에 남긴다. 승인이 끝나지 않았으면 사유 필수.
  *   결과·취소를 되돌리면 제출일은 그대로, 결과일은 지운다
  * - review: 초안 작성 중에서는 바꿀 수 없다 (리뷰 요청 = reviews.ts의 requestReview()로만)
@@ -75,6 +76,7 @@ export async function transition(applicationId: string, to: ApplicationStatus, o
   } catch {
     return { ok: false, message: "그 사이 다른 사람이 상태를 바꿨어요. 새로고침해 주세요" };
   }
+  if (to === "applying" && !app.ownerId) await prisma.application.update({ where: { id: applicationId }, data: { ownerId: opts.userId } });
   if (to === "drafting") {
     if (!app.ownerId) await prisma.application.update({ where: { id: applicationId }, data: { ownerId: opts.userId } });
     const draftId = await ensureDraft(applicationId, opts.userId);

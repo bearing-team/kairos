@@ -78,17 +78,18 @@ export function ApplyingDetail({ app, members, meId, now }: { app: Detail; membe
         지원 현황
       </Link>
 
+      {/* 제목은 두 단 위에 두고, 좁은 화면에서는 마감·제출 패널이 제목 바로 아래에 오게 한다 */}
+      <header className="-mb-2 flex flex-col gap-3">
+        <div className="flex flex-wrap items-center gap-2 text-[13px] text-ink-3">
+          <StatusChip status="applying" />
+          <span className="inline-flex h-7 items-center rounded-full bg-surface px-3 text-[12px] font-semibold text-ink-2">직접 신청</span>
+          {a.organization ?? a.executingOrg}
+        </div>
+        <h1 className="m-0 max-w-[48rem] text-[26px] leading-[1.35] font-extrabold tracking-[-0.02em] break-words md:text-[28px]">{a.title}</h1>
+      </header>
+
       <div className="flex flex-wrap items-start gap-6">
         <div className="flex min-w-0 flex-[1_1_520px] flex-col gap-6">
-          <header className="flex flex-col gap-3">
-            <div className="flex flex-wrap items-center gap-2 text-[13px] text-ink-3">
-              <StatusChip status="applying" />
-              <span className="inline-flex h-7 items-center rounded-full bg-surface px-3 text-[12px] font-semibold text-ink-2">직접 신청</span>
-              {a.organization ?? a.executingOrg}
-            </div>
-            <h1 className="m-0 text-[26px] leading-[1.35] font-extrabold tracking-[-0.02em] break-words md:text-[28px]">{a.title}</h1>
-          </header>
-
           <ApplyingPrep applicationId={app.id} items={items} members={members} />
 
           <section aria-labelledby="memo" className="flex flex-col gap-4 rounded-xl border border-line bg-surface p-6">
@@ -114,7 +115,7 @@ export function ApplyingDetail({ app, members, meId, now }: { app: Detail; membe
           </section>
         </div>
 
-        <aside aria-label="접수 마감과 신청 정보" className="flex w-full flex-none flex-col gap-5 rounded-xl border border-line bg-surface p-6 xl:sticky xl:top-10 xl:w-[360px]">
+        <aside aria-label="접수 마감과 신청 정보" className="flex w-full flex-none max-xl:order-first flex-col gap-5 rounded-xl border border-line bg-surface p-6 xl:sticky xl:top-10 xl:w-[360px]">
           <section aria-labelledby="deadline" className="flex flex-col gap-3">
             <h2 id="deadline" className="m-0 text-[15px] font-bold">
               접수 마감

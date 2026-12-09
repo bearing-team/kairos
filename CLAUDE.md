@@ -152,6 +152,7 @@ pnpm forms:measure    # fixtures/forms/ 양식 샘플 파싱 측정 (샘플은 �
 
 ## 지원 현황 (M7, 4단계까지)
 - 제출한 뒤부터 최종 결과·협약까지. 화면 `/history`, `/history/new`(이미 낸 지원), `/history/[id]`. 기획과 남은 확인은 `docs/APPLICATION-TRACKING.md`, 자세한 구조는 ARCHITECTURE 6.2
+- 지원 중(`applying`): Kairos 초안 없이 직접 신청하는 공고. 명세 `docs/briefs/applying.md`. 읽기·시작·준비할 것·신청 정보는 `src/server/tracking/applying.ts`에서만, 진행 줄·큰 제목은 `src/lib/applying.ts`. 준비할 것은 `RequiredDoc` 재사용, 제출은 기존 제출 창(사유 없음). "지원 중" 탭은 `PRE_SUBMIT`(applying·drafting·review)
 - 최종 결과는 `Application.status`만 기준으로 하고 중간 단계는 `ApplicationStep`. 다음 일정·단계 줄은 `src/lib/tracking.ts`에서만 계산한다. 모르는 날짜는 비우거나 문구로 두고 지어내지 않는다
 - 저장은 `src/server/tracking/store.ts`에서만. 고칠 때는 `trackingVersion`을 확인한다(메모는 제외). 제출한 뒤에는 `excluded`가 아니라 `withdrawn`
 - `submittedAt`은 제출을 기록할 때와 사람이 제출 정보를 고칠 때만 바꾼다

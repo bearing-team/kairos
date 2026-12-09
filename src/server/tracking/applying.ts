@@ -140,12 +140,9 @@ export function getStartable(me: CurrentUser, id: string) {
 
 const STARTED = "직접 신청하는 중";
 
-/** 있는 공고를 지원 중으로. 담당자가 없으면 바꾼 사람 */
+/** 있는 공고를 지원 중으로 (담당자가 없으면 transition()이 바꾼 사람으로) */
 export async function startApplying(me: CurrentUser, id: string, submitMethod: string | null): Promise<TrackingResult> {
-  const app = await prisma.application.findFirst({
-    where: { id, companyId: me.companyId },
-    select: { status: true, ownerId: true },
-  });
+  const app = await prisma.application.findFirst({ where: { id, companyId: me.companyId }, select: { status: true } });
   if (!app) return NOT_FOUND;
   if (app.status === "applying") return { ok: false, message: "이미 지원 중인 공고예요", existingId: id };
   const r = await transition(id, "applying", {
@@ -155,15 +152,8 @@ export async function startApplying(me: CurrentUser, id: string, submitMethod: s
     reason: STARTED,
   });
   if (!r.ok) return r;
-  if (!app.ownerId || submitMethod) {
-    await prisma.application.update({
-      where: { id },
-      data: {
-        ...(app.ownerId ? {} : { ownerId: me.id }),
-        ...(submitMethod ? { submitMethod } : {}),
-      },
-    });
-  }
+  // 담당자는 transition()이 채운다
+  if (submitMethod) await prisma.application.update({ where: { id }, data: { submitMethod } });
   return { ok: true, id };
 }
 
