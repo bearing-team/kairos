@@ -28,29 +28,25 @@ async function Board({ searchParams }: { searchParams: Promise<{ mine?: string }
 
   return (
     <>
-      {/* C안 모먼트: 상단 파스텔 그라데이션(이 화면에 하나), 아래로 바탕색에 녹아든다 */}
-      <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-[420px]" style={{ background: "var(--gradient-board)" }}>
-        <div className="absolute inset-x-0 bottom-0 h-[120px]" style={{ background: "linear-gradient(180deg, transparent 0%, var(--color-bg) 100%)" }} />
-      </div>
-      <header className="flex flex-wrap items-end justify-between gap-6 pt-2 md:pt-8">
+      <header className="flex flex-wrap items-end justify-between gap-6">
         <div className="flex max-w-[720px] flex-col gap-3">
-          <span className="text-[15px] font-semibold" style={{ color: "var(--board-date)" }}>
+          <span className="text-[13px] text-ink-3">
             {formatKstHeaderDate(now)}
           </span>
-          <h1 className="m-0 text-[36px] leading-[1.2] font-extrabold tracking-[-0.04em] whitespace-pre-line md:text-[52px]">{title}</h1>
+          <h1 className="m-0 text-[24px] leading-[1.35] font-semibold tracking-[-0.02em] whitespace-pre-line md:text-[28px]">{title}</h1>
         </div>
-        <dl className="m-0 flex flex-wrap gap-3">
+        <dl className="m-0 flex flex-wrap overflow-hidden rounded-xl border border-line bg-surface">
           {(
             [
               ["이번 달 제출", b.submittedThisMonth, b.dueThisMonth > b.submittedThisMonth ? ` / ${b.dueThisMonth}건` : "건"],
               ["리뷰 대기", b.reviewWaiting, "건"],
             ] as const
           ).map(([k, v, unit]) => (
-            <div key={k} className="flex min-w-[120px] flex-col gap-1 rounded-[20px] px-5 py-4 backdrop-blur-[20px]" style={{ background: "var(--glass-stat)" }}>
+            <div key={k} className="flex min-w-[140px] flex-col gap-1 border-line-inner px-5 py-4 [&+&]:border-l">
               <dt className="text-[13px] text-ink-2">{k}</dt>
-              <dd className="m-0 text-[26px] font-extrabold">
+              <dd className="m-0 text-[26px] font-medium tracking-[-0.02em]">
                 {v}
-                <span className="text-[15px] font-semibold text-ink-2">{unit}</span>
+                <span className="text-[14px] font-medium text-ink-3">{unit}</span>
               </dd>
             </div>
           ))}

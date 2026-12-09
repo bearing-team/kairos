@@ -91,7 +91,7 @@ async function Detail({ params }: { params: Params }) {
               <EventStatusChip status={e.status} />
               {[eventDateLabel(e.startDate, e.endDate), eventDdayLabel(e.startDate, e.endDate, now)].filter(Boolean).join(" · ")}
             </div>
-            <h1 className="m-0 text-[26px] leading-[1.35] font-extrabold tracking-[-0.02em] break-words md:text-[28px]">{e.title}</h1>
+            <h1 className="m-0 text-[24px] leading-[1.35] font-semibold tracking-[-0.02em] break-words md:text-[28px]">{e.title}</h1>
           </header>
 
           <section aria-label="행사 정보" className="flex flex-col gap-6 rounded-xl border border-line bg-surface p-6">

@@ -15,14 +15,14 @@ export function Avatar({
   name: string | null | undefined;
   email?: string | null;
   size?: 24 | 28 | 32;
-  /** neutral: 보드 카드 (#EEF0F6 바탕, 10px) */
+  /** neutral: 보드 카드 (회색 바탕, 10px) */
   tone?: "accent" | "neutral";
 }) {
   return (
     <span
       aria-hidden="true"
-      className={`flex flex-none items-center justify-center rounded-full font-bold ${tone === "neutral" ? "text-[10px] text-ink-2" : "bg-accent-soft-2 text-[11px] text-accent"}`}
-      style={{ width: size, height: size, background: tone === "neutral" ? "var(--avatar-neutral)" : undefined }}
+      className={`flex flex-none items-center justify-center rounded-full font-bold ${tone === "neutral" ? "text-[10px] text-ink-2" : "bg-accent-soft-2 text-[11px] text-accent-text"}`}
+      style={{ width: size, height: size, background: tone === "neutral" ? "var(--color-surface-subtle)" : undefined }}
     >
       {name === null && email === null ? "-" : initials(name, email)}
     </span>

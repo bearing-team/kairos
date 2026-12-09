@@ -4,7 +4,7 @@
 
 /*
  * 토큰 → Tailwind 유틸리티 매핑 (DESIGN.md 8절, Tailwind v4 CSS 방식)
- * 예: bg-bg, bg-surface, text-ink-2, bg-accent-soft, rounded-xl, shadow-hero, bg-hero
+ * 예: bg-bg, bg-panel, bg-surface, text-ink-2, text-accent-text, rounded-xl
  */
 @theme inline {
   --color-*: initial;
@@ -13,6 +13,9 @@
   --color-current: currentColor;
 
   --color-bg: var(--color-bg);
+  --color-sidebar: var(--color-sidebar);
+  --color-panel: var(--color-panel);
+  --color-soft-button: var(--color-soft-button);
   --color-surface: var(--color-surface);
   --color-surface-subtle: var(--color-surface-subtle);
   --color-surface-sunken: var(--color-surface-sunken);
@@ -23,12 +26,17 @@
   --color-ink-3: var(--color-text-tertiary);
   --color-ink-disabled: var(--color-text-disabled);
   --color-ink-button: var(--color-ink-button);
+  --color-ink-button-hover: var(--color-ink-button-hover);
 
   --color-line: var(--color-border);
   --color-line-strong: var(--color-border-strong);
+  --color-line-inner: var(--color-border-inner);
+  --color-line-dashed: var(--color-border-dashed);
 
   --color-accent: var(--color-accent);
   --color-accent-hover: var(--color-accent-hover);
+  --color-accent-text: var(--color-accent-text);
+  --color-accent-mid: var(--color-accent-mid);
   --color-accent-soft: var(--color-accent-soft);
   --color-accent-soft-2: var(--color-accent-soft-2);
 
@@ -39,8 +47,8 @@
   --color-ready: var(--color-ready);
   --color-timeline-idle: var(--color-timeline-idle);
 
-  --color-chip: #f1f2f6; /* 사이드바 카운트 배지 */
-  --color-row-hover: #f8f9fc;
+  --color-chip: var(--color-surface-subtle); /* 칩, 카운트 배지 */
+  --color-row-hover: #faf9fd;
 
   /* 소개 페이지와 로그인·회원가입 화면 전용. 값은 src/app/(landing)/landing.css의 .landing 안에만 있다 */
   --color-landing-point: var(--landing-point);
@@ -76,10 +84,8 @@
 
   --shadow-sm: var(--shadow-sm);
   --shadow-card: var(--shadow-card);
-  --shadow-hero: var(--shadow-hero);
+  --shadow-ring: var(--shadow-ring);
   --shadow-landing: var(--landing-shadow);
-
-  --background-image-hero: var(--gradient-hero);
 
   --ease-brand: var(--ease);
 }

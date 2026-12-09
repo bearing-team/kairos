@@ -40,7 +40,7 @@ export function FormFillSheet({ draftId, title, fileName, fields, working, meId,
   return (
     <form action={action} onSubmit={submitWith(action)} onChange={() => setDirty(true)} className="flex flex-col gap-5 rounded-xl border border-line bg-surface p-5 md:p-8">
       <div className="flex flex-col items-center gap-1 border-b-2 border-ink pb-3 text-center">
-        <h2 className="m-0 text-[20px] leading-[1.4] font-extrabold tracking-[-0.02em] md:text-[22px]">{title ?? "신청 양식"}</h2>
+        <h2 className="m-0 text-[20px] leading-[1.4] font-semibold tracking-[-0.02em] md:text-[22px]">{title ?? "신청 양식"}</h2>
         {fileName ? <span className="text-[12px] text-ink-3">{fileName}</span> : null}
       </div>
 

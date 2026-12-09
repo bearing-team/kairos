@@ -8,8 +8,8 @@
 2. `docs/ARCHITECTURE.md` — 스택, 데이터 모델, 소싱 API, 매칭·초안 파이프라인, 디렉토리 구조, 마일스톤
 3. `docs/DESIGN.md` — 디자인 원칙, 토큰, 컴포넌트 명세, 화면별 레이아웃
 4. `design/tokens.css` — 디자인 토큰 (CSS 변수). Tailwind 설정에 그대로 옮긴다
-5. `design/reference/main-b.html` — **확정된 메인 화면(B안)**. 브라우저로 열어서 보고 픽셀 기준으로 삼는다
-6. `design/reference/board-c.html` — "초안·리뷰" 탭의 보드 화면 참고용 (C안)
+5. `design/source/violet/*.dc.html` — **지금 기준인 보라 한 색 테마 시안**(홈·초안 리뷰·사이드바, 2026-12-10, `docs/briefs/redesign-violet.md`)
+6. `design/reference/main-b.html`·`board-c.html` — 이전 홈(B안)·보드(C안). 배치·문구 참고용이고 색·그라데이션은 기준이 아니다
 
 `design/source/*.dc.html`은 Claude Design 캔버스의 원본 소스다. 참고만 하고 앱 코드로 직접 가져오지 않는다.
 
@@ -22,9 +22,10 @@
 - 비밀값(API 키)은 `.env` 또는 화면의 "연결 키"(DB에 `AUTH_SECRET`으로 암호화)에만. 커밋 금지. `.env.example`을 유지한다. 키 값을 화면·로그에 그대로 내보내지 않는다(끝 4자리만).
 
 ## 디자인 원칙 요약 (자세한 건 DESIGN.md)
-- 밝고 부드러운 "친근한 프리미엄". 결: 토스, 애플, 글로벌 SaaS
-- **그라데이션은 화면당 한 곳**(홈의 "가장 잘 맞는 공고" 카드)만. 그라데이션 글자, 글로우, 장식용 블롭 금지
-- 둥근 모서리, 알약형 버튼, Pretendard, 크고 존재감 있는 헤드라인
+- 밝고 차분한 "친근한 프리미엄". 라벤더 회색 바탕 + **회색 패널 안 흰 카드** + **포인트 보라 #6B45F0 하나**(랜딩과 같은 색)
+- 보라는 데이터 표시(적합도 링·진행 막대·타임라인·활성 메뉴·배지)에만. **주요 버튼은 잉크(#1C1A3A)**
+- **앱 안에는 그라데이션·글래스를 쓰지 않는다**(랜딩·로그인 배경만). 그라데이션 글자, 글로우, 장식용 블롭 금지
+- 둥근 모서리(패널 16·카드 12), 알약형 버튼, Pretendard, 헤드라인 28/600. 묶음은 `components/ui/Panel.tsx`
 - 기술 티 내는 장식(모노스페이스, 터미널, 모눈) 금지. 이모지 아이콘 금지 → lucide 아이콘
 - 시그니처: 접수 기간 타임라인 바 + 오늘 위치 점, 7일 이내면 주황
 
@@ -58,6 +59,7 @@ pnpm forms:measure    # fixtures/forms/ 양식 샘플 파싱 측정 (샘플은 �
 - Tailwind v4: 토큰 매핑은 `src/app/globals.css`의 `@theme inline`. 값 자체는 `design/tokens.css`만 고친다. 기본 스타일은 `@layer base` 안에(밖에 두면 유틸리티를 덮어씀)
 - Prisma 7: 설정은 `prisma.config.ts`, 클라이언트는 `src/generated/prisma`(커밋 안 함), `@prisma/adapter-pg` 사용
 - DB가 멀다(서울 웹 → 싱가포르 Neon, 쿼리 한 번에 약 74ms): 서로 기다릴 필요 없는 조회는 `Promise.all`로 보내고, 관계는 `relationJoins`(미리보기 기능)로 한 번에 읽는다. 연결은 `db.ts`에서 4분 유지, 회사는 `getCompany()`/`findCompany()`(요청마다 한 번)로 읽는다
+- 사이드바 메뉴는 `nav-items.ts`(묶음 `group`: 메뉴·관리). 활성은 가장 긴 주소 하나만(`isActive`)
 - 상태 표기·색은 `src/lib/status.ts`, KST 날짜 계산은 `src/lib/kst.ts`, D-day·타임라인은 `src/lib/dday.ts`만 쓴다
 - 이 Mac은 Node 20 → vitest는 3.x, pg-boss는 10.x로 고정 (최신은 Node 22 필요)
 - 폼은 `<form action={action} onSubmit={submitWith(action)}>` (`src/components/form/useFormAction.ts`). React 19가 액션 후 폼을 비워 검증 오류 때 입력이 사라지는 걸 막는다
@@ -126,6 +128,7 @@ pnpm forms:measure    # fixtures/forms/ 양식 샘플 파싱 측정 (샘플은 �
 - 답글(`ReviewComment.parentId`)은 한 단계만, 해결은 첫 코멘트에만. **코멘트를 세거나 읽는 코드를 새로 쓰면 `parentId: null`을 넣는다.** 답글 달기·지우기는 `lockComment()`로 잠근 트랜잭션에서
 - 화면은 `components/review/`. 초안 내용을 고치는 입력을 새로 만들면 `useMarkUnsaved()`로 알린다(저장 전에는 리뷰 요청을 막음)
 - 수정 제안(`ReviewComment.suggestion`, GitHub suggested changes): 첫 코멘트에 바꿀 글 전체와 그때 본 본문(`suggestionBase`)을 둔다. 고르는 칸·이전 버전에는 없다. 적용은 `src/server/suggestions.ts`의 `applySuggestionFor()`만(초안 → 코멘트 순서로 잠그고, 화면에서 본 본문이 지금과 같을 때만 바꾸고 해결까지). 적용한 제안은 지우지 않는다. 저장하지 않은 입력이 있으면 화면이 적용을 막는다
+- 초안 화면 위 단계 표시(초안 작성 → 차수별 리뷰 → 제출 준비 → 제출)는 `src/lib/reviewSteps.ts`에서만 계산한다(저장하지 않음, 차수는 `allRounds()`). 지난 차수 기록은 `ReviewHistory`
 - 리뷰 넘기기(전자결재 대결) `delegateReview()`: 내 요청은 취소(`handoffCancelNote()` 문구), 같은 차수에 넘겨받은 사람 요청을 열고 Slack은 `review-handoff`(넘겨받은 사람에게만). 리뷰어 더하기와 같은 `openReviewFor()`를 쓴다
 - 진행 기록(초안 화면 오른쪽 아래): 새로 저장하지 않고 상태 변경·초안·차수·요청 기록·적용한 제안을 `src/server/activity.ts`가 모은다. 문구는 `src/lib/activity.ts`만
 

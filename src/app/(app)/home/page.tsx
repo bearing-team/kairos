@@ -1,16 +1,15 @@
 import { Suspense } from "react";
 import Link from "next/link";
-import { AlertTriangle, Info } from "lucide-react";
+import { AlertTriangle, Info, Plus, Rss } from "lucide-react";
 import { PageHeader } from "@/components/layout/PageHeader";
-import { SearchInput } from "@/components/ui/SearchInput";
 import { LinkTabs } from "@/components/ui/LinkTabs";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { buttonClass } from "@/components/ui/Button";
-import { SourcesButton } from "@/components/announcements/SourcesButton";
 import { AnnouncementRow } from "@/components/announcements/AnnouncementRow";
 import { FocusHeroCard } from "@/components/home/FocusHeroCard";
 import { NewMatchCard, UrgentCard } from "@/components/home/SideCards";
-import { TodaySection, TodaySkeleton } from "@/components/home/TodaySection";
+import { DraftsPanel, Shortcuts, TodaySection, TodaySkeleton } from "@/components/home/TodaySection";
+import { Panel, PanelLink } from "@/components/ui/Panel";
 import { HomeSkeleton } from "@/components/home/HomeSkeleton";
 import { HOME_PATH } from "@/lib/routes";
 import { formatKstHeaderDate } from "@/lib/kst";
@@ -72,7 +71,7 @@ async function HomeContent({ searchParams }: { searchParams: Promise<SP> }) {
           d.focusCount > 0 ? (
             <>
               이번 주에 챙길 공고가{" "}
-              <Link href={`${tabHref("focus")}#recommended`} className="underline decoration-accent/30 decoration-[3px] underline-offset-[6px] hover:decoration-accent">
+              <Link href={`${tabHref("focus")}#recommended`} className="text-accent-text underline decoration-accent/30 decoration-2 underline-offset-[6px] hover:decoration-accent">
                 {d.focusCount}개
               </Link>{" "}
               있어요
@@ -82,15 +81,17 @@ async function HomeContent({ searchParams }: { searchParams: Promise<SP> }) {
           )
         }
         actions={
-          <>
-            <form action="/announcements" className="w-full md:w-auto">
-              <SearchInput />
-            </form>
-            {/* 아침 확인에는 필요 없는 관리 행동이라 휴대폰에서는 숨긴다 (사이드바·탭바의 공고에서 갈 수 있음) */}
-            <div className="hidden md:flex">
-              <SourcesButton />
-            </div>
-          </>
+          // 아침 확인에는 필요 없는 관리 행동이라 휴대폰에서는 숨긴다 (사이드바·탭바에서 갈 수 있음)
+          <div className="hidden gap-2 md:flex">
+            <Link href="/announcements/sources" className={buttonClass("outline", "md")}>
+              <Rss size={16} strokeWidth={2} aria-hidden="true" />
+              공고 소스
+            </Link>
+            <Link href="/announcements/new" className={buttonClass("ink", "md")}>
+              <Plus size={16} strokeWidth={2.2} aria-hidden="true" />
+              공고 추가
+            </Link>
+          </div>
         }
       />
 
@@ -125,69 +126,96 @@ async function HomeContent({ searchParams }: { searchParams: Promise<SP> }) {
         </p>
       ) : null}
 
-      {/* 휴대폰에서는 오늘 할 일을 히어로 위로 (첫 화면에서 할 일이 보이게) */}
-      <div className="flex flex-col gap-8">
-        {hasAny ? (
-          d.hero || hasSide ? (
-            <section aria-label="이번 주 포커스" className="flex flex-wrap gap-5">
-              {d.hero ? <FocusHeroCard r={d.hero} now={now} progress={d.heroProgress} /> : null}
-              {hasSide ? (
-                <div className={`flex min-w-0 flex-col gap-5 ${d.hero ? "flex-[1_1_300px]" : "flex-1 md:flex-row"}`}>
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="flex min-w-0 flex-col gap-5">
+          {hasAny ? (
+            d.hero || hasSide ? (
+              <Panel id="focus" title="이번 주 포커스" action={{ href: `${tabHref("focus")}#recommended`, label: "이번 주 공고 보기" }}>
+                <div className="flex flex-wrap gap-3">
+                  {d.hero ? <FocusHeroCard r={d.hero} now={now} progress={d.heroProgress} /> : null}
                   {d.urgent ? <UrgentCard r={d.urgent} now={now} turn={d.urgentTurn} progress={d.urgentProgress} /> : null}
                   {d.fresh ? <NewMatchCard r={d.fresh} now={now} /> : null}
                 </div>
-              ) : null}
-            </section>
-          ) : null
-        ) : (
-          <EmptyState
-            title="이번 주에 새로 맞는 공고가 없어요"
-            description="공고 소스를 연결하고 가져오면 우리 회사에 잘 맞는 순서로 여기에 모아 드려요."
-            action={
-              <Link href="/announcements/sources" className={buttonClass("primary", "md")}>
-                공고 소스 보기
-              </Link>
-            }
-          />
-        )}
+              </Panel>
+            ) : null
+          ) : (
+            <EmptyState
+              title="이번 주에 새로 맞는 공고가 없어요"
+              description="공고 소스를 연결하고 가져오면 우리 회사에 잘 맞는 순서로 여기에 모아 드려요."
+              action={
+                <Link href="/announcements/sources" className={buttonClass("primary", "md")}>
+                  공고 소스 보기
+                </Link>
+              }
+            />
+          )}
 
-        <div className="order-first md:order-none">
+          {hasAny ? (
+            <dl className="m-0 grid grid-cols-3 overflow-hidden rounded-xl border border-line bg-surface">
+              {(
+                [
+                  ["분류 전 공고", d.tabCounts.new, tabHref("new")],
+                  ["진행 중", d.tabCounts.progress, tabHref("progress")],
+                  ["이번 주 챙길 공고", d.focusCount, tabHref("focus")],
+                ] as const
+              ).map(([k, v, href]) => (
+                <div key={k} className="min-w-0 border-line-inner [&+&]:border-l">
+                  <Link href={`${href}#recommended`} className="flex h-full flex-col gap-1 px-4 py-4 transition-colors duration-[120ms] hover:bg-row-hover md:px-5">
+                    <dt className="text-[12px] text-ink-3 md:text-[13px]">{k}</dt>
+                    <dd className="m-0 text-[24px] leading-[1.1] font-medium tracking-[-0.02em] tabular-nums md:text-[30px]">
+                      {v}
+                      <span className="ml-0.5 text-[13px] font-medium text-ink-3">건</span>
+                    </dd>
+                  </Link>
+                </div>
+              ))}
+            </dl>
+          ) : null}
+
+          {hasAny ? (
+            <Panel
+              id="recommended"
+              title="추천 공고"
+              action={d.tabCounts[tab] > d.list.length ? <PanelLink href={TAB_MORE_HREF[tab]} label={TAB_MORE[tab](d.tabCounts[tab])} /> : null}
+            >
+              <LinkTabs label="상태 필터" current={tab} items={HOME_TABS.map((k) => ({ key: k, label: `${TAB_LABEL[k]} ${d.tabCounts[k]}`, href: tabHref(k) }))} />
+              {d.list.length ? (
+                <div className="overflow-hidden rounded-lg border border-line bg-surface">
+                  <ul className="m-0 list-none p-0">
+                    {d.list.map((r) => (
+                      <AnnouncementRow key={r.id} r={r} now={now} />
+                    ))}
+                  </ul>
+                </div>
+              ) : (
+                <p className="m-0 rounded-lg border border-line bg-surface px-6 py-10 text-center text-[14px] text-ink-3">{TAB_EMPTY[tab]}</p>
+              )}
+            </Panel>
+          ) : null}
+
+          <Suspense fallback={null}>
+            <DraftsBlock today={today} />
+          </Suspense>
+        </div>
+
+        {/* 휴대폰·태블릿에서는 오늘 할 일을 포커스 위로 (첫 화면에서 할 일이 보이게) */}
+        <aside aria-label="오늘 할 일과 바로 가기" className="order-first flex min-w-0 flex-col gap-5 xl:order-none">
           <Suspense fallback={<TodaySkeleton />}>
             <TodayBlock today={today} />
           </Suspense>
-        </div>
-      </div>
-
-      {hasAny ? (
-        <section aria-labelledby="recommended" className="flex flex-col gap-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 id="recommended" className="m-0 scroll-mt-6 text-[20px] leading-[1.4] font-bold">
-              추천 공고
-            </h2>
-            <LinkTabs label="상태 필터" current={tab} items={HOME_TABS.map((k) => ({ key: k, label: `${TAB_LABEL[k]} ${d.tabCounts[k]}`, href: tabHref(k) }))} />
+          <div className="hidden xl:block">
+            <Shortcuts />
           </div>
-          {d.list.length ? (
-            <div className="overflow-hidden rounded-xl border border-line bg-surface">
-              <ul className="m-0 list-none p-0">
-                {d.list.map((r) => (
-                  <AnnouncementRow key={r.id} r={r} now={now} />
-                ))}
-              </ul>
-            </div>
-          ) : (
-            <p className="m-0 rounded-xl border border-line bg-surface px-6 py-10 text-center text-[14px] text-ink-3">{TAB_EMPTY[tab]}</p>
-          )}
-          {d.tabCounts[tab] > d.list.length ? (
-            <Link href={TAB_MORE_HREF[tab]} className="self-center text-[14px] font-semibold text-accent hover:text-accent-hover">
-              {TAB_MORE[tab](d.tabCounts[tab])}
-            </Link>
-          ) : null}
-        </section>
-      ) : null}
+        </aside>
+      </div>
     </>
   );
 }
 
 async function TodayBlock({ today }: { today: Promise<Today> }) {
   return <TodaySection today={await today} />;
+}
+
+async function DraftsBlock({ today }: { today: Promise<Today> }) {
+  return <DraftsPanel drafts={(await today).drafts} />;
 }

@@ -1,36 +1,44 @@
 /*
  * Kairos — 디자인 토큰
- * 기준: 메인 화면 B안 (Claude Design 캔버스, 2026-11-23 확정)
+ * 기준: 보라 한 색 테마 (2026-12-10, docs/briefs/redesign-violet.md, Design 캔버스 v6)
  * Tailwind theme.extend에 그대로 매핑해서 쓴다. 값을 바꿀 땐 DESIGN.md도 같이 갱신.
  */
 :root {
-  /* ── 바탕 / 면 ───────────────────────────── */
-  --color-bg: #F3F5FA;              /* 앱 바탕. 아주 옅은 블루 기 */
-  --color-surface: #FFFFFF;         /* 카드, 사이드바, 리스트 컨테이너 */
-  --color-surface-subtle: #F6F7FB;  /* 카드 안의 보조 면 (회사 카드 등) */
-  --color-surface-sunken: #E9ECF3;  /* 세그먼트 탭 트랙 */
-  --color-track: #ECEEF3;           /* 타임라인 바 트랙 */
+  /* ── 바탕 / 면 (보라 기가 도는 무채색) ─────── */
+  --color-bg: #F6F6FB;              /* 앱 바탕 */
+  --color-sidebar: #F0EFF7;         /* 사이드바 바탕 */
+  --color-panel: #F3F2F9;           /* 회색 패널 (안에 흰 카드) */
+  --color-surface: #FFFFFF;         /* 카드, 리스트 컨테이너 */
+  --color-surface-subtle: #F0EEF8;  /* 칩, 카드 아래 띠, 보조 면 */
+  --color-surface-sunken: #E9E6F4;  /* 세그먼트 탭 트랙 */
+  --color-soft-button: #EEECF7;     /* 넓은 회색 버튼 */
+  --color-track: #E8E5F3;           /* 타임라인·진행 바 트랙 */
 
   /* ── 글자 (3단계 + 비활성) ─────────────────── */
-  --color-text: #191C24;            /* 주요. on white 17:1 */
-  --color-text-secondary: #4A5060;  /* 보조. on white 8:1 */
-  --color-text-tertiary: #636979;   /* 흐림. on bg 5.0:1, on white 5.5:1 */
-  --color-text-disabled: #9AA0AE;   /* 장식·아이콘 전용 (본문 글자 금지, 2.6:1) */
+  --color-text: #1C1A3A;            /* 주요 */
+  --color-text-secondary: #4B4878;  /* 보조 */
+  --color-text-tertiary: #5C5A80;   /* 흐림. on white 6.3:1 */
+  --color-text-disabled: #A9A4CF;   /* 장식·아이콘 전용 (본문 글자 금지) */
 
   /* ── 테두리 / 그림자 ─────────────────────── */
-  --color-border: rgba(25, 28, 36, 0.06);        /* 카드, 리스트 구분선 */
-  --color-border-strong: rgba(25, 28, 36, 0.08); /* 입력창 */
-  --shadow-sm: 0 1px 2px rgba(25, 28, 36, 0.08); /* 선택된 탭 */
-  --shadow-card: 0 2px 8px rgba(25, 28, 36, 0.05);
-  --shadow-hero: 0 12px 32px rgba(58, 99, 245, 0.18); /* 히어로 카드 전용 */
+  --color-border: #E5E3F0;          /* 카드, 패널 */
+  --color-border-inner: #EEEDF5;    /* 리스트 구분선 */
+  --color-border-strong: #D9D6E8;   /* 입력창, outline 버튼 */
+  --color-border-dashed: #C9C5E6;   /* 점선 아이콘 원 */
+  --shadow-sm: 0 1px 2px rgba(28, 26, 58, 0.08); /* 선택된 탭 */
+  --shadow-card: 0 2px 8px rgba(28, 26, 58, 0.05);
+  --shadow-ring: 0 0 0 4px #EAE5FD; /* 지금 단계 표시 링 */
 
-  /* ── 포인트 색 (하나) ───────────────────── */
-  --color-accent: #2D5BE3;          /* 주요 버튼, 선택, 높은 점수. white on accent 5.7:1 */
-  --color-accent-hover: #1E46C2;
-  --color-accent-soft: #EEF2FF;     /* 선택된 내비, 높은 점수 배지 배경 */
-  --color-accent-soft-2: #E7ECFF;   /* 아바타 배경 */
-  --color-selection: #D9E3FF;       /* ::selection */
-  --color-ink-button: #191C24;      /* 다크 보조 버튼(새 공고 가져오기) */
+  /* ── 포인트 색 (하나: 랜딩과 같은 보라) ─────── */
+  --color-accent: #6B45F0;          /* 데이터 표시: 링, 막대, 타임라인, 활성, 배지. white on accent 5.6:1 */
+  --color-accent-hover: #5A35DB;
+  --color-accent-text: #5B3FD1;     /* 보라 글자 (활성 메뉴, 링크) */
+  --color-accent-mid: #9B86F7;      /* 70–84점 링 */
+  --color-accent-soft: #F1EDFF;     /* 선택된 칩·면 */
+  --color-accent-soft-2: #E6E1FA;   /* 아바타 배경 */
+  --color-selection: #DED5FF;       /* ::selection */
+  --color-ink-button: #1C1A3A;      /* 주요 버튼 (잉크) */
+  --color-ink-button-hover: #2E2B57;
 
   /* ── 상태 색 (칩, 점, 바) ─────────────────── */
   --status-new-bg: #EEF2FF;       --status-new-fg: #2D5BE3;       --status-new-dot: #2D5BE3;
@@ -44,43 +52,24 @@
 
   --color-urgent: #E8590C;          /* D-7 이내 타임라인 바·점 */
   --color-urgent-text: #B4480A;     /* D-7 이내 D-day 글자 */
-  --color-timeline-idle: #C5CAD6;   /* 아직 접수 시작 전 */
+  --color-timeline-idle: #C9C5E6;   /* 아직 접수 시작 전 */
 
   /* ── 초안의 【확인 필요】 하이라이트 (DESIGN.md 4절) ── */
   --color-check-bg: #FFF6D6;
   --color-check-fg: #7A5A00;
   --color-ready: #1F9D63;           /* 제출 서류 준비됨 */
 
-  /* ── 점수 배지 ──────────────────────────── */
-  --score-high-bg: #EEF2FF; --score-high-fg: #2D5BE3;  /* 85+ */
-  --score-mid-bg: #F3F4F8;  --score-mid-fg: #3A3F4C;   /* 70–84 */
-  --score-low-bg: #F3F4F8;  --score-low-fg: #636979;   /* 70 미만 */
-
-  /* ── 그라데이션 (화면당 한 곳: 홈 히어로 카드) ── */
-  --gradient-hero: linear-gradient(130deg, #3A63F5 0%, #6A5CF6 55%, #9457D2 100%);
-  --hero-on: #FFFFFF;                       /* 히어로 위 글자: 작은 글자도 100% 흰색 */
-  --hero-chip-bg: rgba(255, 255, 255, 0.18);
-  --hero-track: rgba(255, 255, 255, 0.24);
-
-  /* 보드(C안) 모먼트: 상단 파스텔 그라데이션 + 글래스 열. 홈 히어로와 동시에 보이지 않으므로 화면당 한 곳 규칙 충족 */
-  --gradient-board: linear-gradient(115deg, #C9D8FF 0%, #DCCFFF 48%, #FAD3EC 100%);
-  --board-date: #3A3F8C;
-  --glass-column: rgba(255, 255, 255, 0.55);
-  --glass-column-border: rgba(255, 255, 255, 0.7);
-  --glass-stat: rgba(255, 255, 255, 0.62);
-  --avatar-neutral: #EEF0F6;
-  --hero-ghost-border: rgba(255, 255, 255, 0.4);
-  --hero-primary-fg: #2D3FB8;               /* 히어로 안 흰 버튼의 글자 */
+  /* ── 점수 링: 85+ accent, 70–84 accent-mid, 그 아래 text-disabled ── */
 
   /* ── 타이포 ─────────────────────────────── */
   --font-sans: Pretendard, "Noto Sans KR", system-ui, -apple-system, sans-serif;
   /* size / line-height / weight / letter-spacing */
-  --text-display: 56px;  /* 히어로 점수 숫자 · 1 · 800 · -0.04em */
-  --text-h1: 36px;       /* 페이지 헤드라인 · 1.3 · 800 · -0.03em */
-  --text-h2: 28px;       /* 히어로 공고명 · 1.35 · 800 · -0.02em */
-  --text-h3: 20px;       /* 섹션 제목 · 1.4 · 700 */
-  --text-title: 17px;    /* 보조 카드 공고명 · 1.45 · 700 */
-  --text-body-lg: 16px;  /* 리스트 공고명 · 1.45 · 700 */
+  --text-display: 30px;  /* 숫자 칸 · 1.1 · 500 · -0.02em */
+  --text-h1: 28px;       /* 페이지 헤드라인 · 1.35 · 600 · -0.02em */
+  --text-h2: 22px;       /* 큰 카드 제목 · 1.4 · 600 */
+  --text-h3: 17px;       /* 패널 제목 · 1.4 · 600 */
+  --text-title: 17px;    /* 포커스 카드 공고명 · 1.45 · 600 */
+  --text-body-lg: 15px;  /* 리스트 공고명 · 1.45 · 600 */
   --text-body: 14px;     /* 본문, 내비, 버튼 · 1.6 */
   --text-meta: 13px;     /* 기관명, 보조 설명 */
   --text-caption: 12px;  /* 기간, 배지 숫자, 칩 */
@@ -91,11 +80,11 @@
   --space-12: 48px; --space-16: 64px;
 
   /* ── 라운드 ─────────────────────────────── */
-  --radius-sm: 10px;    /* 로고 마크 */
-  --radius-md: 12px;    /* 내비 아이템 */
-  --radius-lg: 16px;    /* 점수 배지, 회사 카드 */
-  --radius-xl: 24px;    /* 카드, 리스트 컨테이너 */
-  --radius-2xl: 28px;   /* 히어로 카드 */
+  --radius-sm: 8px;     /* 작은 네모 (kbd, 아이콘 상자) */
+  --radius-md: 10px;    /* 내비 아이템, 입력 */
+  --radius-lg: 12px;    /* 패널 안 흰 카드 */
+  --radius-xl: 16px;    /* 패널, 리스트 컨테이너, 단독 카드 */
+  --radius-2xl: 20px;   /* 큰 패널 */
   --radius-full: 999px; /* 버튼, 칩, 입력창, 탭 */
 
   /* ── 움직임 ─────────────────────────────── */
@@ -106,7 +95,7 @@
 
   /* ── 레이아웃 ───────────────────────────── */
   --sidebar-w: 248px;
-  --content-max: 1100px;
+  --content-max: 1180px;
   --touch-min: 44px;
 }
 

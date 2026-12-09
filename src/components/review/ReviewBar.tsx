@@ -39,7 +39,7 @@ export function ReviewBar({
         <div
           role="group"
           aria-label="리뷰 결과"
-          className="pointer-events-auto flex max-w-full flex-wrap items-center justify-center gap-2 rounded-[28px] border border-line bg-surface p-2 shadow-card md:flex-nowrap md:rounded-full md:pl-5"
+          className="pointer-events-auto flex max-w-full flex-wrap items-center justify-center gap-2 rounded-[24px] border border-line-strong bg-surface p-2 shadow-card md:flex-nowrap md:rounded-full md:pl-5"
         >
           <span className="w-full text-center text-[13px] font-semibold text-ink-3 md:w-auto md:whitespace-nowrap">{info}</span>
           <button type="button" onClick={() => setMode("decline")} className={`${pill} text-ink-3 hover:bg-surface-subtle hover:text-ink-2`}>
@@ -55,7 +55,7 @@ export function ReviewBar({
             <MessageSquareText size={16} strokeWidth={2} aria-hidden="true" />
             수정 요청
           </button>
-          <button type="button" onClick={() => setMode("approved")} className={`${pill} bg-accent text-white hover:bg-accent-hover`}>
+          <button type="button" onClick={() => setMode("approved")} className={`${pill} bg-ink-button text-white hover:bg-ink-button-hover`}>
             <Check size={16} strokeWidth={2.4} aria-hidden="true" />
             승인
           </button>

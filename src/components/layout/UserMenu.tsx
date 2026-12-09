@@ -13,7 +13,7 @@ export async function UserMenu() {
         {display}
       </span>
       <form action={logout}>
-        <button type="submit" title="로그아웃" aria-label="로그아웃" className="flex size-8 items-center justify-center rounded-full text-ink-3 hover:bg-surface-subtle hover:text-ink">
+        <button type="submit" title="로그아웃" aria-label="로그아웃" className="flex size-8 items-center justify-center rounded-full text-ink-3 hover:bg-surface hover:text-ink">
           <LogOut size={16} strokeWidth={2} aria-hidden="true" />
         </button>
       </form>

@@ -46,7 +46,7 @@ export function ApplyingRow({ a, owner, now }: { a: PreSubmitRow; owner: string 
             </span>
           ) : null}
         </div>
-        <span className={`w-16 flex-none text-right text-[15px] font-extrabold tabular-nums max-md:order-first max-md:ml-auto max-md:hidden ${urgent ? "text-urgent-text" : "text-ink"}`}>
+        <span className={`w-16 flex-none text-right text-[15px] font-semibold tabular-nums max-md:order-first max-md:ml-auto max-md:hidden ${urgent ? "text-urgent-text" : "text-ink"}`}>
           {ddayLabel(t)}
         </span>
         <span className={`text-[13px] font-bold md:hidden ${urgent ? "text-urgent-text" : "text-ink-2"}`}>{ddayLabel(t)}</span>

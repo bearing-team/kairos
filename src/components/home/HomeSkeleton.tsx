@@ -8,24 +8,22 @@ export function HomeSkeleton() {
   return (
     <>
       <PageHeaderSkeleton />
-      <div aria-hidden="true" className="flex flex-wrap gap-5">
-        <div className="flex min-h-[320px] min-w-0 flex-[1.5_1_440px] flex-col gap-5 rounded-2xl bg-surface p-8">
-          <span className={`${bar} h-4 w-28`} />
-          <span className={`${bar} h-8 w-4/5`} />
-          <span className={`${bar} h-4 w-1/2`} />
-          <span className={`${bar} mt-auto h-1.5 w-full`} />
+      <div aria-hidden="true" className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="flex flex-col gap-3 rounded-xl border border-line bg-panel p-4">
+          <span className={`${bar} h-5 w-28`} />
+          <div className="flex flex-wrap gap-3">
+            {[0, 1].map((k) => (
+              <div key={k} className="flex min-h-[240px] flex-[1_1_280px] flex-col gap-3 rounded-lg border border-line bg-surface p-5">
+                <span className={`${bar} h-9 w-9`} />
+                <span className={`${bar} h-5 w-4/5`} />
+                <span className={`${bar} h-4 w-1/2`} />
+                <span className={`${bar} mt-auto h-1 w-full`} />
+              </div>
+            ))}
+          </div>
         </div>
-        <div className="flex min-w-0 flex-[1_1_300px] flex-col gap-5">
-          {[0, 1].map((k) => (
-            <div key={k} className="flex flex-1 flex-col gap-3 rounded-xl border border-line bg-surface p-6">
-              <span className={`${bar} h-4 w-20`} />
-              <span className={`${bar} h-5 w-4/5`} />
-              <span className={`${bar} h-4 w-1/2`} />
-            </div>
-          ))}
-        </div>
+        <TodaySkeleton />
       </div>
-      <TodaySkeleton />
       <ListSkeleton />
     </>
   );
@@ -36,7 +34,7 @@ function ListSkeleton() {
     <div aria-hidden="true" className="overflow-hidden rounded-xl border border-line bg-surface">
       {[0, 1, 2].map((k) => (
         <div key={k} className="flex items-center gap-4 border-t border-line px-6 py-5 first:border-t-0">
-          <span className="h-12 w-12 flex-none animate-pulse rounded-lg bg-track" />
+          <span className="h-11 w-11 flex-none animate-pulse rounded-full bg-track" />
           <span className="flex flex-1 flex-col gap-2">
             <span className={`${bar} h-4 w-3/5`} />
             <span className={`${bar} h-3 w-2/5`} />

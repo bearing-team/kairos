@@ -71,7 +71,7 @@ export function DueRow({ a, item, attendees }: { a: TrackingRowData; item: Sched
         {d && item.date ? (
           <span className="flex w-14 flex-none flex-col items-center rounded-lg bg-surface-subtle py-2 text-[12px] leading-[1.3] text-ink-3">
             <span className="font-semibold">{d.month}월</span>
-            <span className="text-[20px] font-extrabold text-ink">{d.day}</span>
+            <span className="text-[20px] font-semibold text-ink">{d.day}</span>
             <span>{weekday(item.date)}</span>
           </span>
         ) : (
