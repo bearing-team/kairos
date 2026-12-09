@@ -33,7 +33,7 @@ type StatusTab = Exclude<HomeTab, "focus">;
 const TAB_STATUSES: Record<StatusTab, ApplicationStatus[]> = {
   all: ["new", ...IN_PROGRESS],
   new: UNSORTED,
-  progress: ["drafting", "review"],
+  progress: ["drafting", "review", "applying"],
   excluded: ["excluded"],
 };
 /** "전체 공고 보기"가 가는 곳 */
@@ -71,7 +71,7 @@ export async function getHomeData(me: CurrentUser, tab: HomeTab, now = new Date(
     }),
     prisma.application.groupBy({ by: ["status"], where: base, _count: { _all: true } }),
     prisma.application.findMany({
-      where: { ...base, status: { in: ["drafting", "review"] }, announcement: { AND: [open, { applyEnd: { not: null } }] } },
+      where: { ...base, status: { in: ["drafting", "review", "applying"] }, announcement: { AND: [open, { applyEnd: { not: null } }] } },
       orderBy: { announcement: { applyEnd: "asc" } },
       take: 2,
       select: rowSelect,

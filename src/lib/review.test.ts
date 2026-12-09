@@ -103,6 +103,7 @@ describe("제출", () => {
   const base: SubmitFacts = { status: "review", phase: "ready", round: 2, approved: 1, changes: 0, pending: 0, changedAfter: 0, openComments: 0, empty: 0, checks: 0, docsMissing: 0 };
   it("승인이 끝난 리뷰 중일 때만 사유가 필요 없다", () => {
     expect(submitNeedsReason("review", "ready")).toBe(false);
+    expect(submitNeedsReason("applying", "unassigned")).toBe(false);
     for (const p of ["unassigned", "outdated", "waiting", "fixing", "stalled"] as const) expect(submitNeedsReason("review", p)).toBe(true);
     expect(submitNeedsReason("drafting", "ready")).toBe(true); // 되돌리면 예전 승인은 쓰지 않는다
   });

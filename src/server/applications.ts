@@ -44,7 +44,9 @@ export async function transition(applicationId: string, to: ApplicationStatus, o
   const check = checkTransition(app.status, to, opts.reason ?? undefined);
   if (!check.ok) return { ok: false, message: check.error };
   if (app.status === "drafting" && to === "review") return { ok: false, message: "리뷰어를 정해서 리뷰를 요청해 주세요" };
-  if (app.announcement.recordOnly && !isTracked(to)) return { ok: false, message: "밖에서 낸 지원의 기록이라 제출 전으로 되돌릴 수 없어요. 잘못 넣었으면 취소·포기로 표시해 주세요" };
+  // 직접 넣은 지원 중 공고는 지원하지 않기(제외)만 된다
+  if (app.announcement.recordOnly && app.status === "applying" && to !== "submitted" && to !== "excluded") return { ok: false, message: "Kairos에 없는 공고라 초안을 쓸 수 없어요. 지원하지 않으면 \"지원하지 않기\"를 골라 주세요" };
+  if (app.announcement.recordOnly && app.status !== "applying" && !isTracked(to)) return { ok: false, message: "밖에서 낸 지원의 기록이라 제출 전으로 되돌릴 수 없어요. 잘못 넣었으면 취소·포기로 표시해 주세요" };
   const today = kstDayStart(new Date());
   const data =
     to === "submitted"

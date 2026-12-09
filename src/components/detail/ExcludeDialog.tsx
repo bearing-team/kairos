@@ -9,7 +9,7 @@ import { submitWith } from "@/components/form/useFormAction";
 const PRESETS = ["지원 자격이 안 돼요", "우리 사업과 맞지 않아요", "일정이 맞지 않아요", "지원 규모가 작아요", "이미 지원했어요"];
 
 /** "제외하기" — 사유 필수 (PRD F3.4: 사람의 판단 기록) */
-export function ExcludeDialog({ applicationId, className }: { applicationId: string; className?: string }) {
+export function ExcludeDialog({ applicationId, className, label = "제외하기" }: { applicationId: string; className?: string; label?: string }) {
   const ref = useRef<HTMLDialogElement>(null);
   const [reason, setReason] = useState("");
   const [state, action, pending] = useActionState<ActionState, FormData>(async (prev, fd) => {
@@ -21,7 +21,7 @@ export function ExcludeDialog({ applicationId, className }: { applicationId: str
   return (
     <>
       <button type="button" onClick={() => ref.current?.showModal()} className={className}>
-        제외하기
+        {label}
       </button>
       <dialog
         ref={ref}

@@ -99,7 +99,8 @@ export function defaultReviewDue(applyEnd: Date | null, now: Date): string {
 // ── 제출 ─────────────────────────────
 
 /** 승인이 끝나지 않은 채 제출하면 사유가 필요하다 */
-export const submitNeedsReason = (status: ApplicationStatus, phase: ReviewPhase) => !(status === "review" && phase === "ready");
+/** 직접 신청한 지원(applying)은 Kairos 리뷰가 없으니 묻지 않는다 */
+export const submitNeedsReason = (status: ApplicationStatus, phase: ReviewPhase) => status !== "applying" && !(status === "review" && phase === "ready");
 
 export type SubmitFacts = {
   status: ApplicationStatus;
@@ -118,7 +119,8 @@ export type SubmitFacts = {
 /** 제출할 때 기록에 남기는 사실. 예: "2차 리뷰 1명 승인 · 승인 뒤 2곳 수정 · 확인 필요 1곳" */
 export function submitFactsText(f: SubmitFacts): string {
   const parts: string[] = [];
-  if (f.status !== "review" || f.round === null) parts.push("리뷰 없이 제출");
+  if (f.status === "applying") parts.push("직접 신청");
+  else if (f.status !== "review" || f.round === null) parts.push("리뷰 없이 제출");
   else {
     const answers = [f.approved ? `${f.approved}명 승인` : "", f.changes ? `${f.changes}명 수정 요청` : "", f.pending ? `${f.pending}명 답 없음` : ""].filter(Boolean);
     parts.push(`${f.round}차 리뷰 ${answers.join(", ") || "결과 없음"}`);

@@ -337,6 +337,7 @@ enum ApplicationStatus {
   interested
   drafting
   review
+  applying // Kairos 초안 없이 신청 사이트·이메일로 직접 신청하는 중
   submitted
   result_pass
   result_fail
@@ -552,6 +553,9 @@ model RequiredDoc {
   required      Boolean           @default(true)
   status        RequiredDocStatus @default(missing)
   source        String            @default("announcement")
+  assigneeId    String? // 맡은 구성원 (지원 중 체크리스트)
+  readyAt       DateTime? // 준비됨으로 바꾼 때
+  readyById     String?
   order         Int               @default(0)
   files         SubmissionFile[]
   createdAt     DateTime          @default(now())

@@ -422,8 +422,9 @@ export async function changeTrackingStatus(me: CurrentUser, id: string, version:
 }
 
 /** 메모는 쌓기만 하므로 version을 보지 않는다 */
+/** 메모는 제출한 지원과 지원 중(직접 신청)에 남긴다 */
 export async function addMemo(me: CurrentUser, id: string, text: string): Promise<TrackingResult> {
-  const app = await prisma.application.findFirst({ where: { id, companyId: me.companyId, status: { in: TRACKED } }, select: { id: true } });
+  const app = await prisma.application.findFirst({ where: { id, companyId: me.companyId, status: { in: [...TRACKED, "applying"] } }, select: { id: true } });
   if (!app) return NOT_FOUND;
   await prisma.trackingLog.create({ data: { applicationId: id, kind: "memo", text, userId: me.id } });
   return { ok: true, id };

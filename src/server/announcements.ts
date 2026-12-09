@@ -10,12 +10,12 @@ import { llmConfigured } from "@/server/llm";
 import { TRACKED } from "@/lib/transitions";
 
 export const LIST_STATUS = {
-  active: ["new", "triage", "interested", "drafting", "review"],
+  active: ["new", "triage", "interested", "drafting", "review", "applying"],
   new: ["new"],
   /** 1차 분류 전: 여기서 관심 / 관심 없음으로 나눈다 */
   unsorted: ["new", "triage"],
   interested: ["interested"],
-  progress: ["drafting", "review"],
+  progress: ["drafting", "review", "applying"],
   done: ["submitted", "result_pass", "result_fail", "withdrawn"],
   excluded: ["excluded"],
 } satisfies Record<string, ApplicationStatus[]>;

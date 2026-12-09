@@ -29,6 +29,7 @@ export function useSubmitCheck(applicationId: string) {
 }
 
 function reviewLine(d: SubmitCheckData): string {
+  if (d.status === "applying") return "신청 사이트에서 직접 쓴 지원이에요";
   if (d.status !== "review" || d.round === null) return "리뷰를 받지 않았어요";
   const answers = [d.approved ? `승인 ${d.approved}명` : "", d.changes ? `수정 요청 ${d.changes}명` : "", d.pending ? `답하지 않음 ${d.pending}명` : ""].filter(Boolean).join(" · ");
   const line = `${d.round}차 리뷰${answers ? ` · ${answers}` : ""}`;
@@ -56,14 +57,14 @@ export function SubmitCheck({ data }: { data: SubmitCheckData | null | undefined
     data.openComments ? `열린 코멘트 ${data.openComments}개` : "",
     data.empty ? `빈 칸 ${data.empty}` : "",
     data.checks ? `확인 필요 ${data.checks}곳` : "",
-    data.docsMissing ? `준비 안 된 서류 ${data.docsMissing}개` : "",
+    data.docsMissing ? `${data.status === "applying" ? "준비 안 된 것" : "준비 안 된 서류"} ${data.docsMissing}개` : "",
   ].filter(Boolean);
   const changed = data.changed;
   const titles = changed.map((c) => c.title);
   const lines = [
     { ok: !data.needsReason, text: reviewLine(data) },
     ...(changed.length ? [{ ok: false, text: `승인 뒤 바뀐 곳: ${titles.slice(0, 5).join(", ")}${changed.length > 5 ? ` 외 ${changed.length - 5}곳` : ""}` }] : []),
-    { ok: !left.length, text: left.length ? left.join(" · ") : "빈 칸·코멘트·서류에 남은 일이 없어요" },
+    { ok: !left.length, text: left.length ? left.join(" · ") : data.status === "applying" ? "준비할 것이 모두 준비됐어요" : "빈 칸·코멘트·서류에 남은 일이 없어요" },
   ];
   return (
     <section aria-labelledby="submit-check" className="flex flex-col gap-3 rounded-lg bg-surface-subtle p-4">

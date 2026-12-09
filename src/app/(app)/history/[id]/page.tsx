@@ -1,6 +1,6 @@
 import { Suspense, type ReactNode } from "react";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { ArrowLeft, ExternalLink } from "lucide-react";
 import type { TrackingRef } from "@/app/(app)/history/actions";
 import { PageHeaderSkeleton } from "@/components/layout/PageHeader";
@@ -20,6 +20,9 @@ import { afterAgreement, hasEvent, isEvaluation, needsAttention, scheduleItems, 
 import { companyMembers } from "@/server/requests";
 import { requireUser } from "@/server/session";
 import { getTracking, type TrackingDetail } from "@/server/tracking/store";
+import { getApplying } from "@/server/tracking/applying";
+import { ApplyingDetail } from "@/components/tracking/ApplyingDetail";
+import { prisma } from "@/server/db";
 
 export const metadata = { title: "지원 현황 · Kairos" };
 
@@ -39,10 +42,17 @@ const dots = (d: Date) => kstDateString(d).replaceAll("-", ".");
 async function Detail({ params }: { params: Params }) {
   const me = await requireUser();
   const { id } = await params;
-  const [app, allMembers] = await Promise.all([getTracking(me, id), companyMembers(me.companyId)]);
-  if (!app) notFound();
-
+  const [app, applying, allMembers] = await Promise.all([getTracking(me, id), getApplying(me, id), companyMembers(me.companyId)]);
   const now = new Date();
+  if (applying) return <ApplyingDetail app={applying} members={allMembers.map(({ id: memberId, name, email }) => ({ id: memberId, name, email }))} meId={me.id} now={now} />;
+  if (!app) {
+    // 제출 전으로 바뀐 지원(초안으로 쓰기·관심으로 되돌리기·지원하지 않기)은 그 화면으로 보낸다
+    const other = await prisma.application.findFirst({ where: { id, companyId: me.companyId }, select: { status: true, announcement: { select: { id: true, recordOnly: true } } } });
+    if (!other) notFound();
+    if (other.status === "drafting" || other.status === "review") redirect(`/applications/${id}/draft`);
+    redirect(other.announcement.recordOnly ? "/history" : `/announcements/${other.announcement.id}`);
+  }
+
   const today = kstDateString(now);
   const members: Member[] = allMembers.map(({ id: memberId, name, email }) => ({ id: memberId, name, email }));
   const nameOf = (userId: string | null) => {
