@@ -1,20 +1,13 @@
-/** 보라 원 + 세 줄 마크 (랜딩과 같은 포인트 색) */
+import { KairosMark } from "@/components/ui/KairosMark";
+
+/** 사이드바 로고: 보라 타일 + 흰 열린 고리와 점 (모서리는 앱 아이콘과 같은 비율 13/48) */
 export function LogoMark({ size = 32 }: { size?: number }) {
   return (
-    <div className="flex flex-none items-center justify-center rounded-full bg-accent" style={{ width: size, height: size }}>
-      <svg
-        width={size * 0.53}
-        height={size * 0.53}
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="#FFFFFF"
-        strokeWidth="2.2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        aria-hidden="true"
-      >
-        <path d="M4 7h16M4 12h10M4 17h6" />
-      </svg>
+    <div
+      className="flex flex-none items-center justify-center bg-accent"
+      style={{ width: size, height: size, borderRadius: (size * 13) / 48 }}
+    >
+      <KairosMark size={size} ring="#FFFFFF" dot="#FFFFFF" />
     </div>
   );
 }
