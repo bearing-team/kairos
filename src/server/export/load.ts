@@ -2,6 +2,7 @@ import "server-only";
 import { prisma } from "@/server/db";
 import { kstDateString } from "@/lib/kst";
 import type { ExportDoc } from "./format";
+import { isWebMeta } from "@/lib/autofill/webDraft";
 
 export async function loadExportDoc(draftId: string, companyId: string): Promise<(ExportDoc & { applicationId: string }) | null> {
   const d = await prisma.draft.findFirst({
@@ -9,7 +10,7 @@ export async function loadExportDoc(draftId: string, companyId: string): Promise
     select: {
       version: true,
       applicationId: true,
-      sections: { orderBy: { order: "asc" }, select: { title: true, content: true } },
+      sections: { orderBy: { order: "asc" }, select: { title: true, content: true, field: true } },
       application: { select: { company: { select: { name: true } }, announcement: { select: { title: true } } } },
     },
   });
@@ -20,6 +21,7 @@ export async function loadExportDoc(draftId: string, companyId: string): Promise
     company: d.application.company.name,
     version: d.version,
     date: kstDateString(new Date()),
-    sections: d.sections,
+    // 신청 사이트 칸 초안은 "단계 · 칸" 제목으로 (단계 → 칸 → 값)
+    sections: d.sections.map((s) => ({ title: isWebMeta(s.field) ? `${s.field.step} · ${s.title}` : s.title, content: s.content })),
   };
 }

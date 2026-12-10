@@ -24,8 +24,9 @@ import { MyProfileForm } from "@/components/company/MyProfileForm";
 import { CompanyFacts } from "@/components/company/CompanyFacts";
 import { ProfileCompleteness } from "@/components/company/ProfileCompleteness";
 import { profileCompleteness } from "@/lib/companyProfile";
+import { ExtensionSettings } from "@/components/extension/ExtensionSettings";
 
-type Tab = "basic" | "items" | "facts" | "rules" | "members" | "notify" | "keys";
+type Tab = "basic" | "items" | "facts" | "rules" | "members" | "notify" | "keys" | "extension";
 const TABS: { key: Tab; label: string }[] = [
   { key: "basic", label: "기본 정보" },
   { key: "items", label: "아이템 카드" },
@@ -34,6 +35,7 @@ const TABS: { key: Tab; label: string }[] = [
   { key: "members", label: "구성원" },
   { key: "notify", label: "Slack 알림" },
   { key: "keys", label: "연결 키" },
+  { key: "extension", label: "확장 프로그램" },
 ];
 
 export default function CompanyPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
@@ -128,6 +130,8 @@ async function CompanyContent({ searchParams }: { searchParams: Promise<{ tab?: 
       {tab === "notify" ? <NotifySettings /> : null}
 
       {tab === "keys" ? <KeySettings /> : null}
+
+      {tab === "extension" ? <ExtensionSettings userId={me.id} companyId={me.companyId} /> : null}
     </>
   );
 }

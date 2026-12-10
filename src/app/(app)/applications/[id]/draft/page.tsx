@@ -19,6 +19,8 @@ import { llmConfigured } from "@/server/llm";
 import { TEMPLATE_LABEL, type TemplateType } from "@/server/drafting/templates";
 import { ExportMenu } from "@/components/draft/ExportMenu";
 import { FormFillSheet, type FillField } from "@/components/draft/FormFillSheet";
+import { WebFormSheet } from "@/components/draft/WebFormSheet";
+import { isWebMeta } from "@/lib/autofill/webDraft";
 import type { CommentView } from "@/components/draft/CommentThread";
 import { HelpRequestButton, HelpRequestProvider } from "@/components/requests/HelpRequest";
 import { RequestCard } from "@/components/requests/RequestCard";
@@ -99,8 +101,9 @@ async function Draft({ params, searchParams }: { params: Promise<{ id: string }>
   const missing = sections.filter(needsWriting).length;
   const checkOrders = sections.filter((s) => s.content.trim() && s.needsCheck.length).map((s) => s.order);
   const fill = draft?.templateSource === "fill";
-  const toc = sections.length > 0 && !fill;
-  const unit = fill ? "칸" : "섹션";
+  const web = draft?.templateSource === "web";
+  const toc = sections.length > 0 && !fill && !web;
+  const unit = fill || web ? "칸" : "섹션";
   const helpers = allMembers.filter((u) => u.id !== me.id).map((u) => ({ id: u.id, name: personName(u), noSlack: !u.slackUserId }));
 
   // 리뷰: 이전 버전을 볼 때는 결과를 보내거나 요청할 수 없다
@@ -166,7 +169,9 @@ async function Draft({ params, searchParams }: { params: Promise<{ id: string }>
       ) : null}
     </section>
   );
-  const source = draft?.templateSource?.startsWith("default:") ? `기본 템플릿(${TEMPLATE_LABEL[draft.templateSource.slice(8) as TemplateType] ?? "기본"})` : draft?.formAttachment ? `양식 ‘${draft.formAttachment.fileName}’` : null;
+  const source = web
+    ? "신청 사이트 칸에서"
+    : draft?.templateSource?.startsWith("default:") ? `기본 템플릿(${TEMPLATE_LABEL[draft.templateSource.slice(8) as TemplateType] ?? "기본"})` : draft?.formAttachment ? `양식 ‘${draft.formAttachment.fileName}’` : null;
 
   return (
     <UnsavedProvider>
@@ -243,6 +248,12 @@ async function Draft({ params, searchParams }: { params: Promise<{ id: string }>
           </p>
           {!llm ? <p className="m-0 text-[13px] text-ink-3">ANTHROPIC_API_KEY가 없어 지금은 양식만 받고 기본 섹션을 만들어요.</p> : null}
           <StartDraftButton applicationId={app.id} label="초안 만들기" className={buttonClass("primary", "lg")} />
+          <p className="m-0 max-w-[560px] text-[13px] leading-[1.6] text-ink-3">
+            로그인해야 보이는 온라인 신청서라면, 신청 사이트에서 Kairos 크롬 확장의 ‘이 화면의 칸으로 초안 만들기’로 그 화면의 칸을 가져올 수 있어요.{" "}
+            <Link href="/company?tab=extension" className="font-semibold text-accent-text hover:text-accent-hover">
+              확장 설치 방법
+            </Link>
+          </p>
           <div className="mt-2 w-full max-w-[420px] border-t border-line pt-5">{requestPanel}</div>
         </section>
       ) : (
@@ -306,10 +317,22 @@ async function Draft({ params, searchParams }: { params: Promise<{ id: string }>
                 <span className="text-[14px] text-ink-2">
                   비어 있는 {unit} {missing}개
                 </span>
-                <GenerateMissingButton draftId={draft.id} label={fill ? "빈 칸 채우기" : "빈 섹션 초안 쓰기"} className={buttonClass("soft", "sm")} />
+                <GenerateMissingButton draftId={draft.id} label={fill || web ? "빈 칸 채우기" : "빈 섹션 초안 쓰기"} className={buttonClass("soft", "sm")} />
               </div>
             ) : null}
-            {fill ? (
+            {web ? (
+              <WebFormSheet
+                draftId={draft.id}
+                fields={sections.flatMap((s) =>
+                  isWebMeta(s.field)
+                    ? [{ id: s.id, order: s.order, title: s.title, content: s.content, needsCheck: s.needsCheck, status: s.status, error: s.error, limitChars: s.limitChars, generatedBy: s.generatedBy, field: s.field, comments: commentsOf(s) }]
+                    : [],
+                )}
+                meId={me.id}
+                working={working}
+                live={latest}
+              />
+            ) : fill ? (
               sections.length ? (
                 <FormFillSheet
                   draftId={draft.id}

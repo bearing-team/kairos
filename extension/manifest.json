@@ -1,0 +1,18 @@
+{
+  "manifest_version": 3,
+  "name": "Kairos 자동 채우기",
+  "short_name": "Kairos",
+  "description": "Kairos의 회사 정보와 초안으로 정부지원사업 온라인 신청서 칸을 채워요. 저장·제출은 직접 해요.",
+  "version": "0.1.0",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEArTIzmcd95EI+/MxDlgzC7eS0h2lDRwv+RPiJHWu13t9klkMOaS5CHrnkKksHMZhFK7bYX1aanS9HX4SpwDHdNq0Eoq8CqaPxkEPa3XNNyKu1m2Izbh+/gs+Q79cLk+gHFyuzVu5jTmqVFUdbSPNzqcjnV5quAuPfw6rYMoiiwmkc+U09Mg96lCeSDUi6cfH3nGUrLk+rfsbV3SicPkBWEaeLU7QasjUHIDymS+AuiIvKMAr48I7tUYS0Uj9YJellcuxtOmnjCecRFxVOnfZwUdjfvKdysx0CJlXhLTo1Ro7iCGXevnvRHalrSBT5vO3mFaL13lw3tkawWWcAtWrg2wIDAQAB",
+  "minimum_chrome_version": "116",
+  "permissions": ["activeTab", "scripting", "storage"],
+  "host_permissions": ["https://kairos.bearing.institute/*", "http://localhost:3000/*"],
+  "background": { "service_worker": "background.js" },
+  "action": {
+    "default_title": "Kairos로 이 신청서 채우기",
+    "default_icon": { "16": "icons/16.png", "32": "icons/32.png", "48": "icons/48.png" }
+  },
+  "icons": { "16": "icons/16.png", "32": "icons/32.png", "48": "icons/48.png", "128": "icons/128.png" },
+  "externally_connectable": { "matches": ["https://kairos.bearing.institute/*", "http://localhost:3000/*"] }
+}

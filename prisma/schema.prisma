@@ -27,6 +27,7 @@ model User {
   company           Company?           @relation(fields: [companyId], references: [id], onDelete: SetNull)
   slackUserId       String? // Slack 멘션용 (U로 시작하는 멤버 ID). 없으면 이름만
   sessions          Session[]
+  extensionTokens   ExtensionToken[]
   requestsSent      WorkRequest[]      @relation("RequestFrom")
   requestsReceived  WorkRequest[]      @relation("RequestTo")
   requestEvents     WorkRequestEvent[]
@@ -63,6 +64,40 @@ enum BizType {
   individual // 개인
 }
 
+/// 크롬 확장(신청 사이트 자동 채우기) 전용 토큰. 세션처럼 id에는 토큰의 sha256만 (docs/briefs/autofill-extension.md)
+model ExtensionToken {
+  id         String    @id
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// 화면 표시용 끝 4자리
+  last4      String
+  /// "Chrome · macOS" 같은 브라우저 이름
+  label      String
+  expiresAt  DateTime
+  lastUsedAt DateTime?
+  revokedAt  DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([userId])
+}
+
+/// 사이트별로 사람이 고쳐 둔 칸 연결 (회사 공용, 값은 저장하지 않음). target: profile:<키> | fact:<회사 자료 이름> | section:<초안 칸 제목> | none
+model WebFormMap {
+  id          String   @id @default(cuid())
+  companyId   String
+  company     Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  host        String
+  /// 칸 이름 비교용 (src/lib/autofill/profileKeys.ts labelKey)
+  labelKey    String
+  label       String
+  target      String
+  updatedById String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([companyId, host, labelKey])
+}
+
 model Company {
   id             String          @id @default(cuid())
   name           String
@@ -94,6 +129,7 @@ model Company {
   workRequests   WorkRequest[]
   events         Event[]
   eventSources   EventSource[]
+  webFormMaps    WebFormMap[]
   createdAt      DateTime        @default(now())
   updatedAt      DateTime        @updatedAt
 }
@@ -479,7 +515,7 @@ model Draft {
   application      Application    @relation(fields: [applicationId], references: [id], onDelete: Cascade)
   version          Int
   status           DraftStatus    @default(preparing)
-  /// form(양식에서 섹션 추출) | default:startup | default:voucher | default:rnd
+  /// form(양식에서 섹션 추출) | fill(HWP 칸 채우기) | web(신청 사이트 칸, 크롬 확장) | default:startup | default:voucher | default:rnd
   templateSource   String?
   formAttachmentId String?
   formAttachment   Attachment?    @relation(fields: [formAttachmentId], references: [id], onDelete: SetNull)
@@ -526,7 +562,7 @@ model DraftSection {
   needsCheck    String[]
   /// 양식 채우기 초안(templateSource=fill)의 칸: { kind: text|choice, mode, prefix, hint, options, multi } (src/server/docs/hwpForm.ts FormField)
   field         Json?
-  generatedBy   String? // ai | human
+  generatedBy   String? // ai | human | profile(신청 사이트 칸을 회사 정보로 바로 채움)
   status        SectionStatus   @default(empty)
   error         String?
   model         String?
