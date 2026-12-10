@@ -50,6 +50,20 @@ export function kstartupLinks(html: string, base: string): FoundLink[] {
   return out;
 }
 
+const safeDecode = (s: string) => {
+  try {
+    return decodeURIComponent(s);
+  } catch {
+    return s;
+  }
+};
+
+/** 주소 경로에서 확장자가 붙은 마지막 조각. `/download/x_detail.pdf/(붙임2) 모집공고문.pdf`처럼 진짜 이름이 뒤에 오는 주소가 있다 */
+function lastFileSegment(url: string): string | null {
+  const segs = new URL(url).pathname.split("/").map(safeDecode);
+  return segs.reverse().find((s) => /\.(hwpx?|docx|pdf)$/i.test(s)) ?? null;
+}
+
 /** 그 밖의 페이지: 확장자가 보이는 링크 */
 export function genericLinks(html: string, base: string): FoundLink[] {
   const { document } = parseHTML(html);
@@ -59,7 +73,7 @@ export function genericLinks(html: string, base: string): FoundLink[] {
     const name = text(a.getAttribute("title") || a.textContent);
     const m = (href + " " + name).match(/[^\s/\\?=&]+\.(hwpx?|docx|pdf)\b/i);
     const url = abs(href, base);
-    if (m && url) out.push({ fileName: name && /\.(hwpx?|docx|pdf)$/i.test(name) ? name : decodeURIComponent(m[0]), url });
+    if (m && url) out.push({ fileName: name && /\.(hwpx?|docx|pdf)$/i.test(name) ? name : (lastFileSegment(url) ?? safeDecode(m[0])), url });
   }
   return out;
 }

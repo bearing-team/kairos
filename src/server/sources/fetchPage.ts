@@ -74,7 +74,12 @@ export function readPage(html: string, url: string): FetchedPage {
   // 메뉴·스크립트만 걷어 낸 본문 전체를 쓰고, 너무 길 때만 readability 결과로 줄인다
   for (const el of document.querySelectorAll("script, style, noscript, nav, footer, iframe, svg")) el.remove();
   // 표 칸이 붙지 않게 칸 끝마다 공백
-  const body = cleanText((document.body?.innerHTML ?? "").replace(/<\/(td|th|dt|dd)>/gi, " $&")) ?? "";
+  // 템플릿을 잘못 이어 붙여 <html>·<body>가 겹친 페이지(kdbnextone 등)는 document.body가 빈 껍데기일 수 있다 → 글자가 가장 많은 body
+  const main = [...document.querySelectorAll("body")].reduce<Element | null>(
+    (best, el) => ((el.textContent ?? "").length > (best?.textContent ?? "").length ? el : best),
+    document.body,
+  );
+  const body = cleanText((main?.innerHTML ?? "").replace(/<\/(td|th|dt|dd)>/gi, " $&")) ?? "";
   let text = body;
   let title = pageTitle;
   if (body.length > 60_000) {
