@@ -56,12 +56,12 @@ function resolveTarget(target: MapTarget, input: PlanInput, kind: SourceKind): R
     const key = target.slice(8) as ProfileKey;
     if (!ruleOf(key)) return null;
     const v = profileValue(input.profile, key);
-    return { raw: v.value, kind: kind === "mapping" || kind === "llm" ? kind : v.from, label: `${v.from === "fact" ? "회사 자료" : "회사 프로필"} · ${v.label}`, target, profileKey: key, missing: v.value ? undefined : `${v.from === "fact" ? "회사 자료" : "회사 프로필"}에 ${v.label}이(가) 없어요` };
+    return { raw: v.value, kind: kind === "mapping" || kind === "llm" ? kind : v.from, label: `${v.from === "fact" ? "회사 자료" : "회사 프로필"} · ${v.label}`, target, profileKey: key, missing: v.value ? undefined : `${v.from === "fact" ? "회사 자료" : "회사 프로필"}에 ‘${v.label}’ 값이 없어요` };
   }
   if (target.startsWith("fact:")) {
     const label = target.slice(5);
     const fact = input.profile.facts.find((f) => f.label === label);
-    return { raw: fact?.value ?? null, kind: kind === "mapping" || kind === "llm" ? kind : "fact", label: `회사 자료 · ${label}`, target, profileKey: null, missing: fact ? undefined : `회사 자료에 ${label}이(가) 없어요` };
+    return { raw: fact?.value ?? null, kind: kind === "mapping" || kind === "llm" ? kind : "fact", label: `회사 자료 · ${label}`, target, profileKey: null, missing: fact ? undefined : `회사 자료에 ‘${label}’ 항목이 없어요` };
   }
   if (target.startsWith("section:")) {
     const title = target.slice(8);
@@ -82,7 +82,13 @@ function resolve(f: WebField, input: PlanInput): Resolved | "none" | null {
   const key = matchProfileKey(f.label);
   const rule = key ? ruleOf(key) : null;
   const section = matchSection(f.label, input.sections);
-  if (key && !rule?.narrative && !(isLong(f) && section)) return resolveTarget(`profile:${key}`, input, "profile");
+  if (key && !rule?.narrative && !(isLong(f) && section)) {
+    // 회사 정보에 값이 없으면 같은 이름의 초안 칸 (사람이 초안 화면에서 적어 둔 값)
+    const p = resolveTarget(`profile:${key}`, input, "profile");
+    if (p?.raw || !section) return p;
+    const d = resolveTarget(`section:${section.title}`, input, "draft");
+    return d?.raw ? d : p;
+  }
   if (section) return resolveTarget(`section:${section.title}`, input, "draft");
   if (key) return resolveTarget(`profile:${key}`, input, "profile");
   const llm = input.llm?.[f.key];
@@ -123,11 +129,11 @@ function shape(f: WebField, raw: string, r: Resolved): { value: string | null; n
   }
   if (key === "headcount" || (f.kind === "number" && !f.unit)) {
     const n = plainInt(raw);
-    return n ? { value: n, note: null } : { value: null, note: `‘${raw.slice(0, 30)}’을(를) 숫자로 바꿀 수 없어요` };
+    return n ? { value: n, note: null } : { value: null, note: `숫자로 바꿀 수 없는 값이에요 (‘${raw.slice(0, 30)}’)` };
   }
   if (f.unit && /원|억/.test(f.unit)) {
     const v = amountInUnit(raw, f.unit);
-    return v ? { value: v, note: null } : { value: null, note: `‘${raw.slice(0, 30)}’을(를) ${f.unit} 숫자로 바꿀 수 없어요` };
+    return v ? { value: v, note: null } : { value: null, note: `${f.unit} 단위 숫자로 바꿀 수 없는 값이에요 (‘${raw.slice(0, 30)}’)` };
   }
   if (key === "bizRegNo" || key === "corpRegNo") return { value: digitsIfShort(raw, f), note: null };
   return { value: raw, note: null };

@@ -16,6 +16,7 @@ const RUNTIME_ENV = [
   "S3_REGION",
   "S3_ENDPOINT",
   "APP_BASE_URL",
+  "EXTENSION_ID",
   // 화면의 "연결 키"로 넣어도 된다 (DB에 암호화). 환경 변수로 넣으면 이쪽이 먼저
   "ANTHROPIC_API_KEY",
   "SLACK_WEBHOOK_URL",

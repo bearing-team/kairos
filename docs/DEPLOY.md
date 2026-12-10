@@ -129,6 +129,12 @@ Amplify는 서버가 보내는 응답을 [5.72MB까지만 지원한다](https://
 
 올리다 만 파일과 목록에서 뺀 파일은 S3에 남는다 (앱에는 삭제 권한이 없다).
 
+## 크롬 확장 (신청 사이트 자동 채우기)
+
+- `pnpm build`가 확장 zip(`public/downloads/kairos-extension.zip`)을 같이 만들어 웹에 올린다. 사람은 회사 프로필 → "확장 프로그램" 탭에서 받아 `chrome://extensions` → 개발자 모드 → "압축해제된 확장 프로그램 로드"로 설치한다
+- 확장이 부를 수 있는 Kairos 주소는 `extension/manifest.json`의 `host_permissions`·`externally_connectable`이다(배포 주소 + `localhost:3000`). 배포 주소가 바뀌면 둘 다 고치고 `version`을 올린다
+- 확장 ID는 manifest `key`로 고정이라 환경 변수가 필요 없다. 크롬 웹스토어 등 다른 빌드를 쓰면 그 ID를 `EXTENSION_ID`(쉼표로 여러 개)에 넣는다. 웹스토어 개발자 등록은 유료라 따로 정한다
+
 ## 주의
 
 - Amplify 환경 변수는 배포 묶음(`server-env.json`)에 평문으로 들어간다 (AWS 문서도 비밀값은 권하지 않음). 이 묶음은 이 AWS 계정의 Amplify 권한이 있는 사람만 볼 수 있다. 더 조이려면 SSR 컴퓨트 역할로 SSM을 읽게 바꾼다

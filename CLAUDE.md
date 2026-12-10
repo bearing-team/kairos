@@ -48,6 +48,8 @@ pnpm boards:refill    # 접수 기간이 빈 게시판 공고를 다시 읽어(�
 pnpm notify <digest|deadline|tracking|due|events> [--dry-run]  # Slack 다이제스트·마감·지원 일정·요청 기한·행사 알림 지금 보내기 (--dry-run은 출력만)
 pnpm draft <공고 id|application id>  # 첨부 받기 → 양식 읽기 → 섹션별 초안 (새 버전, 상태는 안 바꿈)
 pnpm forms:measure    # fixtures/forms/ 양식 샘플 파싱 측정 (샘플은 커밋 안 함)
+pnpm ext:build        # 크롬 확장 → extension/dist (chrome://extensions에서 "압축해제된 확장 프로그램 로드")
+pnpm ext:zip          # + public/downloads/kairos-extension.zip (pnpm build가 같이 만든다)
 ```
 
 처음 세팅: `cp .env.example .env` → `AUTH_SECRET`(openssl rand -base64 32) 채우기 → 위 순서대로.
@@ -107,6 +109,13 @@ pnpm forms:measure    # fixtures/forms/ 양식 샘플 파싱 측정 (샘플은 �
 - 초안 화면 `/applications/[id]/draft`: 작업 중이면 `DraftPoller`가 3초마다 `router.refresh()`
 - `src/server/drafting/*`, `src/server/docs/*`는 tsx 스크립트에서도 쓰므로 `server-only`를 붙이지 않는다 (`src/server/drafts.ts`는 화면 전용)
 - LLM 없이 화면 확인: 가짜 Anthropic 서버를 띄우고 `.env`에 `ANTHROPIC_BASE_URL=http://127.0.0.1:<port>` + 아무 키. 끝나면 되돌린다
+
+## 신청 사이트 자동 채우기 (크롬 확장)
+- 명세 `docs/briefs/autofill-extension.md`, 구조는 ARCHITECTURE 6.6. **확장은 저장·제출·다음 버튼을 누르지 않고, 비밀번호·파일 칸은 읽지도 채우지도 않는다.** 사이트 계정은 Kairos·확장 어디에도 두지 않는다
+- 확장 코드 `extension/src/`(background·content·shared), 칸 읽기·값 정하기·넣기는 확장과 서버가 같이 쓰는 `src/lib/autofill/`(서버 코드를 import하지 않는다, linkedom으로 테스트, 양식 원본 `fixtures/webforms/`). 타입 검사는 `tsc -p extension`(typecheck에 들어 있음)
+- 연결은 `ExtensionToken`(DB에는 sha256, 화면에는 끝 4자리), API는 `/api/ext/*`를 `withExtension()`으로 감싼다(출처·토큰·`companyId`). 칸 연결 `WebFormMap`은 회사·사이트·칸 이름마다 대상만 저장하고 값은 저장하지 않는다
+- 사이트 칸으로 만든 초안은 `templateSource=web`, 칸 모양은 `DraftSection.field`의 `WebFieldMeta`(`src/lib/autofill/webDraft.ts`). 만들기는 `src/server/drafting/webForm.ts`, 화면은 `WebFormSheet`
+- 로컬 확인: 브랜드 Chrome은 `--load-extension`을 받지 않는다 → `--remote-debugging-pipe --enable-unsafe-extension-debugging`로 띄우고 CDP `Extensions.loadUnpacked`. 아이콘 클릭 대신 서비스 워커에서 `chrome.scripting.executeScript`(테스트 사이트 주소를 dist 사본의 host_permissions에 더해서). 패널은 콘텐츠 스크립트 세계의 `window.__kairosPanel.shadow`로 읽는다
 
 ## 보드·리뷰·내보내기 (M5)
 - 상태 변경은 전부 `src/server/applications.ts`의 `transition()`으로 (초안 자동 생성 같은 부수 효과가 여기 한 곳에). 단, 초안 작성 중 → 리뷰 중은 `src/server/reviews.ts`의 `requestReview()`로만 된다

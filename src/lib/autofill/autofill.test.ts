@@ -169,6 +169,12 @@ describe("planFields", () => {
     expect(items[fields.findIndex((f) => f.label === "누적 투자 유치금")]).toMatchObject({ action: "fill", value: "3.2" });
     expect(unresolvedFields(input, items).map((f) => f.label)).toContain("투자 단계");
   });
+
+  it("회사 정보에 값이 없으면 같은 이름의 초안 칸을 쓴다", () => {
+    const fields = readFields(fixture("step2.html")).map((s) => s.field);
+    const items = planFields({ fields, profile: PROFILE, sections: [{ title: "누적 투자 유치금", content: "3억 원" }], mappings: {} });
+    expect(items[fields.findIndex((f) => f.label === "누적 투자 유치금")]).toMatchObject({ action: "fill", value: "3", source: { kind: "draft" } });
+  });
 });
 
 describe("fillField — 값 넣기와 되돌리기", () => {

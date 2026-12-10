@@ -1,0 +1,35 @@
+# main에 머지되면 크롬 확장 zip을 빌드해 산출물로 올린다 (팀은 회사 프로필 → "확장 프로그램" 탭이나 여기서 받는다)
+# 웹 배포(Amplify)도 pnpm build에서 같은 zip을 만들어 /downloads/kairos-extension.zip으로 올린다
+name: extension
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "extension/**"
+      - "src/lib/autofill/**"
+      - "scripts/build-extension.mjs"
+      - ".github/workflows/extension.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  zip:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec tsc -p extension --noEmit
+      - run: pnpm ext:zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kairos-extension
+          path: public/downloads/kairos-extension.zip
+          retention-days: 90

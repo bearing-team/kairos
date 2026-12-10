@@ -22,7 +22,8 @@ type View = "loading" | "connect" | "pick" | "preview" | "filled" | "import" | "
 
 declare global {
   interface Window {
-    __kairosPanel?: { toggle: () => void };
+    /** 콘텐츠 스크립트 세계(isolated world)에만 있다. 사이트 스크립트는 못 본다 */
+    __kairosPanel?: { toggle: () => void; shadow: ShadowRoot };
   }
 }
 
@@ -38,9 +39,6 @@ const SOURCE_CHIP: Record<string, [string, string]> = {
 };
 const HOST = location.host.toLowerCase().replace(/^www\./, "");
 const APP_KEY = `kairos:app:${HOST}`;
-
-if (window.__kairosPanel) window.__kairosPanel.toggle();
-else start();
 
 function start() {
   // ── 화면 상태 ──────────────────────────────────────────────
@@ -66,7 +64,7 @@ function start() {
   // ── 패널 틀 (Shadow DOM이라 사이트 CSS와 섞이지 않는다) ─────────
   const hostEl = document.createElement("div");
   hostEl.setAttribute("data-kairos-panel", "");
-  hostEl.style.cssText = "all:initial;position:fixed;top:16px;right:16px;z-index:2147483647;";
+  hostEl.style.cssText = "all:initial;position:fixed;bottom:16px;right:16px;z-index:2147483647;";
   const shadow = hostEl.attachShadow({ mode: "closed" });
   const style = document.createElement("style");
   style.textContent = CSS;
@@ -76,6 +74,7 @@ function start() {
   document.documentElement.appendChild(hostEl);
 
   window.__kairosPanel = {
+    shadow,
     toggle() {
       hostEl.style.display = hostEl.style.display === "none" ? "" : "none";
     },
@@ -486,7 +485,7 @@ function start() {
     const count = item.length && (f.kind === "textarea" || f.maxLength) ? `${item.length}${f.maxLength ? `/${f.maxLength}` : "자"}` : "";
     const value = item.action === "skip" ? (item.note ?? "건너뛰어요") : item.value != null ? item.value : (item.note ?? "넣을 값이 없어요");
     const targets = plan?.targets ?? [];
-    const canMap = item.action !== "skip" || item.source.kind === "none";
+    const canMap = item.action !== "skip";
     return h(
       "div",
       { class: `item ${item.action}` },
@@ -508,8 +507,9 @@ function start() {
             : h("span", { class: "chip", style: chip(tone) }, item.action === "skip" ? "건너뜀" : item.source.label),
         ),
         h("div", { class: `item-value ${item.action}`, title: item.value ?? "" }, value),
-        item.action !== "skip" && item.note && item.value != null ? h("div", { class: "item-note" }, item.note) : null,
-        item.checks ? h("div", { class: "item-note warn" }, `【확인 필요】 ${item.checks}곳이 같이 들어가요`) : null,
+        item.action !== "skip" && item.note && item.value != null ? h("div", { class: `item-note ${item.checks ? "warn" : ""}` }, item.note) : null,
+        over && appId ? h("button", { class: "link small-link", onclick: () => void send({ type: "open", path: `/applications/${appId}/draft` }) }, "Kairos 초안에서 줄이기") : null,
+        item.checks && !item.note ? h("div", { class: "item-note warn" }, `【확인 필요】 ${item.checks}곳이 같이 들어가요`) : null,
       ),
     );
   }
@@ -518,11 +518,11 @@ function start() {
     const groups = [...new Set(targets.map((t) => t.group))];
     const sel = h(
       "select",
-      { class: "chip-select", style: chip(tone), disabled: busy, title: "어디서 가져올지 바꾸기 (이 사이트에 저장돼요)", onchange: (e: Event) => {
+      { class: "chip-select", style: chip(tone), disabled: busy, title: `${item.source.label} — 바꾸면 이 사이트에서는 다음에도 이렇게 채워요`, onchange: (e: Event) => {
         const v = (e.target as HTMLSelectElement).value;
         if (v !== "__current") void changeMapping(item, v);
       } },
-      h("option", { value: "__current", selected: true }, item.action === "check" && item.source.kind === "none" ? "확인 필요" : item.source.label),
+      h("option", { value: "__current", selected: true }, item.action === "check" && item.source.kind === "none" ? "확인 필요" : shortSource(item.source.label)),
       ...groups.map((g) => h("optgroup", { label: g }, ...targets.filter((t) => t.group === g).map((t) => h("option", { value: t.value }, t.label)))),
       h("option", { value: "none" }, "이 칸은 채우지 않기"),
     );
@@ -534,7 +534,7 @@ function start() {
       ...failed.map((x) => ({ key: x.key, label: x.label, note: x.note })),
       ...filled.filter((x) => x.warn).map((x) => ({ key: x.key, label: x.label, note: x.warn! })),
     ];
-    const missing = (plan?.items ?? []).filter((i) => i.action === "check" && i.value == null && scanned.find((s) => s.field.key === i.key)?.field.required);
+    const missing = (plan?.items ?? []).filter((i) => i.action === "check" && !filled.some((f) => f.key === i.key));
     return h(
       "div",
       { class: "body" },
@@ -571,6 +571,9 @@ function start() {
   function importView() {
     const app = apps.find((a) => a.id === appId);
     const fields = scanned.filter((s) => s.field.kind !== "password");
+    // 연쇄 선택은 한 칸으로 보여 준다 (서버도 한 칸으로 묶는다)
+    const rows = fields.filter((s) => !s.field.group || s.field.level === 0);
+    const levels = (s: ScannedField) => (s.field.group ? fields.filter((x) => x.field.group === s.field.group).length : 1);
     const d = app?.draft;
     const where = !d ? "새 초안 v1" : d.web && app?.status !== "review" ? `초안 v${d.version}` : `새 초안 v${d.version + 1}`;
     return h(
@@ -585,17 +588,17 @@ function start() {
         `${app?.title ?? ""}의 ${where}에 이 단계로 들어가요.`,
         d && !(d.web && app?.status !== "review") ? ` v${d.version}은 그대로 남아요.` : " 같은 단계 이름이면 그 칸 아래로 이어져요.",
       ),
-      h("div", { class: "cap" }, `가져갈 칸 ${fields.length}개`),
+      h("div", { class: "cap" }, `가져갈 칸 ${rows.length}개`),
       h(
         "div",
         { class: "rows" },
-        ...fields.map((s) => {
+        ...rows.map((s) => {
           const f = s.field;
-          const canSend = f.hasValue && f.kind !== "file";
+          const canSend = f.hasValue && f.kind !== "file" && !f.group;
           return h(
             "div",
             { class: "item" },
-            h("div", { class: "item-main" }, h("div", { class: "strong small" }, f.label), h("div", { class: "tiny" }, [INPUT_LABEL[f.kind], f.maxLength ? `${f.maxLength}자` : null, f.required ? "필수" : null].filter(Boolean).join(" · "))),
+            h("div", { class: "item-main" }, h("div", { class: "strong small" }, f.label), h("div", { class: "tiny" }, [levels(s) > 1 ? `고르기 ${levels(s)}단` : INPUT_LABEL[f.kind], f.maxLength ? `${f.maxLength}자` : null, f.required ? "필수" : null].filter(Boolean).join(" · "))),
             canSend
               ? h(
                   "label",
@@ -645,6 +648,8 @@ function start() {
       if (t && t.length <= 40 && /(step|단계|\d)/i.test(t)) return t.slice(0, 60);
     }
     const head = pick(document.querySelector("main h2, main h1, h2, h1"));
+    const step = head.match(/(STEP\s*\d+[^·|>›]*)/i)?.[1].trim();
+    if (step) return step.slice(0, 60);
     if (head && head.length <= 40) return head;
     return (document.title || "신청서").slice(0, 60);
   }
@@ -675,6 +680,12 @@ function dday(iso: string): string {
   const end = new Date(`${iso}T00:00:00`);
   const d = Math.round((end.getTime() - today.getTime()) / 86400000);
   return d === 0 ? "오늘" : d > 0 ? `D-${d}` : "지남";
+}
+
+/** "회사 프로필 · 대표자" → "대표자" (어디서인지는 칩 색과 펼친 목록의 묶음으로 보인다) */
+function shortSource(label: string): string {
+  const i = label.indexOf(" · ");
+  return i >= 0 ? label.slice(i + 3) : label;
 }
 
 function chip(tone: string): string {
@@ -735,7 +746,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 .btn.ghost:hover:not(:disabled){background:#F6F6FB}
 .body.center .btn.primary{width:auto;margin-top:6px}
 .chip{font-size:11px;font-weight:600;padding:2px 7px;border-radius:999px;white-space:nowrap}
-.chip-select{font:600 11px/1.4 inherit;font-family:inherit;border:0;border-radius:999px;padding:2px 4px 2px 7px;max-width:130px;cursor:pointer}
+.chip-select{font:600 11px/1.4 inherit;font-family:inherit;border:0;border-radius:999px;padding:2px 4px 2px 7px;max-width:150px;cursor:pointer}
 .mini-select{font:inherit;font-size:12px;border:1px solid #E5E3F0;border-radius:6px;padding:1px 4px;color:#1C1A3A;background:#fff}
 .row-inline{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
 .search{height:36px;border:1px solid #E5E3F0;border-radius:10px;padding:0 12px;font:inherit;font-size:13px;color:#1C1A3A;width:100%}
@@ -759,7 +770,8 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 .req{color:#B4480A}
 .count{font-size:11px;color:#5C5A80}
 .count.over{color:#B4480A;font-weight:600}
-.item-value{font-size:12px;color:#1C1A3A;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.item-value{font-size:12px;color:#1C1A3A;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;word-break:break-all}
+.small-link{font-size:12px;margin-top:2px}
 .item-value.skip{color:#5C5A80}
 .item-value.check{color:#7A5A00}
 .item-note{font-size:11px;color:#5C5A80;margin-top:2px}
@@ -773,8 +785,13 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 .done-dot.big svg{width:22px;height:22px}
 .foot{display:flex;flex-direction:column;gap:8px;align-items:center;margin-top:4px;position:sticky;bottom:-16px;background:#fff;padding:10px 0 2px}
 .foot-row{display:flex;gap:8px;width:100%}
+.foot-row .btn{flex:1;width:auto}
 .foot-links{display:flex;gap:16px}
 .spinner{width:26px;height:26px;border-radius:999px;border:3px solid #E6E1FA;border-top-color:#6B45F0;animation:spin .8s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.spinner{animation:none}}
 `;
+
+// 맨 끝에서 시작한다 (위의 CSS·아이콘 상수가 먼저 만들어져야 함)
+if (window.__kairosPanel) window.__kairosPanel.toggle();
+else start();
