@@ -7,21 +7,21 @@ export type NavItem = {
   shortLabel: string; // 모바일 하단 탭바용
   icon: LucideIcon;
   inTabBar: boolean;
-  /** 사이드바 묶음: 메뉴(매일 쓰는 화면) / 관리(가끔 바꾸는 설정) */
-  group: "main" | "manage";
+  /** 사이드바 묶음: 정보(공고·행사 보기) / 작업(지원 준비·진행) / 관리(가끔 바꾸는 설정) */
+  group: "info" | "work" | "manage";
 };
 
 /** 관심 공고 = 지원할지 정하는 화면 (docs/plans/interested.md). 전체 공고의 "관심" 상태 탭은 필터로 따로 남는다 */
 export const INTERESTED_HREF = "/interested";
 
 export const NAV_ITEMS: NavItem[] = [
-  { href: HOME_PATH, label: "홈", shortLabel: "홈", icon: House, inTabBar: true, group: "main" },
-  { href: "/announcements", label: "전체 공고", shortLabel: "공고", icon: List, inTabBar: true, group: "main" },
-  { href: INTERESTED_HREF, label: "관심 공고", shortLabel: "관심", icon: Star, inTabBar: false, group: "main" },
-  { href: "/events", label: "행사", shortLabel: "행사", icon: CalendarDays, inTabBar: true, group: "main" },
-  { href: "/board", label: "초안·리뷰", shortLabel: "보드", icon: FileText, inTabBar: true, group: "main" },
-  { href: "/requests", label: "요청", shortLabel: "요청", icon: Inbox, inTabBar: true, group: "main" },
-  { href: "/history", label: "지원 현황", shortLabel: "현황", icon: Clock3, inTabBar: false, group: "main" },
+  { href: HOME_PATH, label: "홈", shortLabel: "홈", icon: House, inTabBar: true, group: "info" },
+  { href: "/announcements", label: "전체 공고", shortLabel: "공고", icon: List, inTabBar: true, group: "info" },
+  { href: INTERESTED_HREF, label: "관심 공고", shortLabel: "관심", icon: Star, inTabBar: false, group: "info" },
+  { href: "/events", label: "행사", shortLabel: "행사", icon: CalendarDays, inTabBar: true, group: "info" },
+  { href: "/board", label: "초안·리뷰", shortLabel: "보드", icon: FileText, inTabBar: true, group: "work" },
+  { href: "/requests", label: "요청", shortLabel: "요청", icon: Inbox, inTabBar: true, group: "work" },
+  { href: "/history", label: "지원 현황", shortLabel: "현황", icon: Clock3, inTabBar: false, group: "work" },
   { href: "/announcements/sources", label: "공고 소스", shortLabel: "소스", icon: Rss, inTabBar: false, group: "manage" },
   { href: "/company", label: "회사 프로필", shortLabel: "프로필", icon: BriefcaseBusiness, inTabBar: true, group: "manage" },
 ];
