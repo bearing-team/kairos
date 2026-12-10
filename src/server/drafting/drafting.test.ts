@@ -35,6 +35,13 @@ describe("첨부 링크 찾기", () => {
     const html = `<a href="/files/plan.hwp">사업계획서 양식.hwp</a><a href="/about">소개</a><a href="javascript:x('a.pdf')">a.pdf</a>`;
     expect(genericLinks(html, "https://example.org/notice/1")).toEqual([{ fileName: "사업계획서 양식.hwp", url: "https://example.org/files/plan.hwp" }]);
   });
+
+  it("진짜 파일 이름이 주소 끝에 붙은 링크는 그 이름 (kdbnextone)", () => {
+    const html = `<a href="https://kdb-stage.cntt.co.kr/file/download/apply/s14/20261116103520549_detail.pdf/(붙임2) KDB NextONE 14기 스타트업 모집공고문.pdf">공고문 다운로드</a>`;
+    const [link] = genericLinks(html, "https://kdb-stage.cntt.co.kr/apply");
+    expect(link?.fileName).toBe("(붙임2) KDB NextONE 14기 스타트업 모집공고문.pdf");
+    expect(classifyAttachment(link!.fileName)).toBe("notice");
+  });
 });
 
 describe("첨부 종류·양식 고르기·템플릿", () => {
