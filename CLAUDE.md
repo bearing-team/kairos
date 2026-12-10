@@ -77,7 +77,7 @@ pnpm forms:measure    # fixtures/forms/ 양식 샘플 파싱 측정 (샘플은 �
 - 흐름: `src/server/sources/{bizinfo,kstartup}.ts`(fetch+파싱) → `upsert.ts`(source+externalId upsert, contentHash 변경 감지, dedupeKey로 소스 간 중복을 `duplicateOfId`로 묶음) → `SyncRun` 기록
 - URL 수동 추가: `fetchPage.ts`(내부망 차단, 메뉴·스크립트 뺀 본문 전체) → `manual.ts`(LLM 구조화, 프롬프트 `src/server/prompts/url-extract.v2.ts`). 본문에 접수 기간이 없으면 `noticeAttachment.ts`가 공고문 첨부(이름에 "공고", 양식 아님)를 받아 `<attachment>`로 같이 넣는다(bipa.kr처럼 본문 없이 첨부만 있는 게시판) → 사람이 확인 후 저장. `ANTHROPIC_API_KEY`가 없으면 직접 입력
 - 게시판 소스: 헤더 "공고 관리하기" → `/announcements/sources`(연결된 소스·가져온 뉴스레터 목록, "새 소스 연결하기"·"지금 모두 가져오기") → `/announcements/sources/new`에서 종류(게시판·뉴스레터, `ConnectSource`의 `KINDS`)를 골라 연결. `boards.ts`의 `checkBoard()`가 목록 → 새 링크만 LLM(`board-list.v1`, 번호로만 고름) → 글마다 `extractFromUrl` → `source=board`로 저장. 공고 한 건 주소를 넣으면 `openBoardPage()`(`boardUrl.ts`)가 목록 주소로 바꾸고 이름은 기관 이름(og:site_name)으로. 판단 끝난 링크는 `BoardSource.knownLinks`. 자세한 건 ARCHITECTURE 4.3.1
-- 게시판 테스트용 목록 원본은 `fixtures/boards/`. 글을 스크립트로 여는 게시판은 연결 때 거절한다(`scriptRows`/`linkRows`)
+- 게시판 테스트용 목록 원본은 `fixtures/boards/`. 글을 스크립트로 여는 게시판은 연결 때 거절한다(`scriptRows`/`linkRows`). 목록을 JSON API로 그리는 게시판(bsia)은 `jsonBoards.ts`의 사이트별 어댑터로 읽는다(필드는 `fixtures/boards/*-api-*.json` 실제 응답 기준)
 - `manual.ts`·`boards.ts`·`boardList.ts`는 워커에서도 쓰므로 `server-only`를 붙이지 않는다
 - 뉴스레터: "새 소스 연결하기" → 뉴스레터(`/announcements/sources/new?type=newsletter`)(지금은 피트페이퍼 링크) → `featpaper.ts`(PDF+링크 상자) → `newsletterPdf.ts`(표 줄 묶기) → `newsletter.ts`(모든 줄을 `source=newsletter` 공고로, 기업마당·K-Startup 링크는 그 ID로 중복 처리). 뉴스·투자는 점수 안 매김. 자세한 건 ARCHITECTURE 4.3.2
 

@@ -8,6 +8,7 @@ import { BOARD_LIST_PROMPT_VERSION, BOARD_LIST_SYSTEM, BoardListSchema, boardLis
 import { URL_EXTRACT_PROMPT_VERSION } from "@/server/prompts/url-extract.v2";
 import { readListPage, type ListLink } from "./boardList";
 import { fetchHtml } from "./fetchPage";
+import { readJsonBoard } from "./jsonBoards";
 import { extractFromUrl } from "./manual";
 import { parseKstDate } from "./dates";
 import { upsertAnnouncements } from "./upsert";
@@ -83,7 +84,10 @@ export async function checkBoard(id: string, opts: { now?: Date; claimed?: boole
     if (!llmConfigured()) throw new BoardError("ANTHROPIC_API_KEY가 없어 게시판을 읽을 수 없어요");
     const { url, html } = await fetchHtml(b.url);
     const page = readListPage(html, url);
-    if (page.scriptRows >= 3 && page.linkRows < 3) {
+    // 글 링크가 없는 목록: 같은 출처의 JSON 목록 API를 아는 게시판이면 그걸로 (jsonBoards.ts)
+    const jsonLinks = page.linkRows < 3 ? await readJsonBoard(url, html) : null;
+    if (jsonLinks) page.links = jsonLinks;
+    else if (page.scriptRows >= 3 && page.linkRows < 3) {
       throw new BoardError("글을 스크립트로 여는 게시판이라 자동으로 읽지 못해요. 공고는 한 건씩 주소로 추가해 주세요");
     }
 

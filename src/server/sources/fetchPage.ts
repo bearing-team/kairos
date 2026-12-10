@@ -47,6 +47,25 @@ export async function fetchHtml(rawUrl: string): Promise<{ url: string; html: st
   return { url: finalUrl.toString(), html: (await res.text()).slice(0, 2_000_000) };
 }
 
+/** 공개 주소의 JSON (게시판 목록 API용). 리다이렉트 뒤 주소도 내부망 검사 */
+export async function fetchJson(rawUrl: string, referer?: string): Promise<unknown> {
+  const url = new URL(normalizeUrl(rawUrl));
+  await assertPublicHost(url);
+  const res = await fetch(url, {
+    redirect: "follow",
+    signal: AbortSignal.timeout(20_000),
+    headers: { "user-agent": UA, accept: "application/json", "x-requested-with": "XMLHttpRequest", ...(referer ? { referer } : {}) },
+  });
+  if (!res.ok) throw new Error(`게시판 목록을 받지 못했어요 (HTTP ${res.status})`);
+  await assertPublicHost(new URL(res.url || url.toString()));
+  const text = (await res.text()).slice(0, 5_000_000);
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new Error("게시판 목록 응답이 JSON이 아니에요");
+  }
+}
+
 /** 페이지를 받아 본문 텍스트와 첨부로 보이는 링크를 뽑는다 */
 export async function fetchPage(rawUrl: string): Promise<FetchedPage> {
   const { url, html } = await fetchHtml(rawUrl);
