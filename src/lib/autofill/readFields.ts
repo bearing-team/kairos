@@ -240,7 +240,8 @@ export function readFields(doc: Document, opts: ReadOptions = {}): ScannedField[
       const gid = name ? `${kind}:${name}` : `${kind}:${i}`;
       if (doneGroups.has(gid)) return;
       doneGroups.add(gid);
-      const options = members.map((m) => choiceLabel(doc, m)).filter(Boolean);
+      // 보기 순서 = 요소 순서 (채울 때 같은 번호로 찾는다)
+      const options = members.map((m) => choiceLabel(doc, m) || squash(m.getAttribute("value")) || "보기");
       const single = members.length === 1;
       const ownLabel = single ? choiceLabel(doc, el) : "";
       const raw = single ? groupLabel(el) || ownLabel : groupLabel(el);

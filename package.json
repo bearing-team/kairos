@@ -4,10 +4,10 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "prisma generate && next build",
+    "build": "node scripts/build-extension.mjs --zip && prisma generate && next build",
     "start": "next start",
     "lint": "eslint",
-    "typecheck": "prisma generate && tsc --noEmit",
+    "typecheck": "prisma generate && tsc --noEmit && tsc -p extension --noEmit",
     "test": "vitest run",
     "db:up": "docker compose up -d --wait",
     "db:migrate": "prisma migrate dev && prisma generate",
@@ -22,7 +22,9 @@
     "boards:refill": "tsx scripts/board-refill.ts",
     "notify": "tsx scripts/notify.ts",
     "draft": "tsx scripts/draft.ts",
-    "forms:measure": "tsx scripts/measure-forms.ts"
+    "forms:measure": "tsx scripts/measure-forms.ts",
+    "ext:build": "node scripts/build-extension.mjs",
+    "ext:zip": "node scripts/build-extension.mjs --zip"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.12.0",

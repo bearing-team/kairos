@@ -170,3 +170,37 @@ describe("planFields", () => {
     expect(unresolvedFields(input, items).map((f) => f.label)).toContain("투자 단계");
   });
 });
+
+describe("fillField — 값 넣기와 되돌리기", () => {
+  it("글 칸: input·change 이벤트를 보내고 되돌리면 예전 값", async () => {
+    const { fillField } = await import("./fill");
+    const doc = fixture("step1.html");
+    const list = readFields(doc);
+    const s = list.find((x) => x.field.label === "기업명")!;
+    const events: string[] = [];
+    s.elements[0].addEventListener("input", () => events.push("input"));
+    s.elements[0].addEventListener("change", () => events.push("change"));
+    const undo = await fillField(s, "베어링(주)");
+    expect((s.elements[0] as HTMLInputElement).value).toBe("베어링(주)");
+    expect(events).toEqual(["input", "change"]);
+    undo!();
+    expect((s.elements[0] as HTMLInputElement).value).toBe("");
+  });
+
+  it("select: 같은 글자의 보기만 고르고, 없으면 null", async () => {
+    const { fillField } = await import("./fill");
+    const list = readFields(fixture("step1.html"));
+    const s = list.find((x) => x.field.label === "상시 근로자 수")!;
+    const opt = s.field.options[1];
+    expect(await fillField(s, opt)).not.toBeNull();
+    const sel = s.elements[0] as HTMLSelectElement;
+    expect([...sel.options].find((o) => o.value === sel.value)?.textContent?.trim()).toBe(opt);
+    expect(await fillField(s, "없는 보기")).toBeNull();
+  });
+
+  it("비밀번호·파일 칸은 넣지 않는다", async () => {
+    const { fillField } = await import("./fill");
+    const list = readFields(fixture("step1.html"));
+    for (const s of list.filter((x) => x.field.kind === "password" || x.field.kind === "file")) expect(await fillField(s, "x")).toBeNull();
+  });
+});
