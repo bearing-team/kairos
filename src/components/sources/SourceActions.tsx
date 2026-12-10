@@ -15,7 +15,7 @@ export type SourceActionsProps = {
   checking: boolean;
 };
 
-/** 소스 줄의 오른쪽: 지금 확인 + 더보기(매일 확인 끄기·켜기, 연결 끊기). 공고 게시판과 행사 소스가 같이 쓴다 */
+/** 소스 줄의 오른쪽: 지금 확인 + 더보기(매일 확인 끄기·켜기, 삭제하기). 공고 게시판과 행사 소스가 같이 쓴다 */
 export function SourceActions({
   id,
   name,
@@ -29,7 +29,7 @@ export function SourceActions({
   check: (id: string) => Promise<Result>;
   setEnabled: (id: string, enabled: boolean) => Promise<Result>;
   remove: (id: string) => Promise<Result>;
-  kept: string; // 연결을 끊어도 남는 것 ("이미 가져온 공고는 남아요")
+  kept: string; // 삭제해도 남는 것 ("이미 가져온 공고는 남아요")
 }) {
   const [pending, start] = useTransition();
   const [msg, setMsg] = useState<Result>(null);
@@ -72,11 +72,11 @@ export function SourceActions({
               type="button"
               onClick={(e) => {
                 e.currentTarget.closest("details")?.removeAttribute("open");
-                if (window.confirm(`${name} 연결을 끊을까요? ${kept}`)) run(() => remove(id));
+                if (window.confirm(`${name} 소스를 삭제할까요? ${kept}`)) run(() => remove(id));
               }}
               className="h-9 rounded-md px-3 text-left text-[13px] font-medium text-urgent-text hover:bg-[var(--status-review-bg)]"
             >
-              연결 끊기
+              삭제하기
             </button>
           </div>
         </details>
