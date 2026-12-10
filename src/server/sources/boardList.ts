@@ -64,3 +64,68 @@ export function readListPage(html: string, pageUrl: string): ListPage {
 
   return { url: pageUrl, title, links: [...seen.values()].slice(0, 400), scriptRows, linkRows };
 }
+
+/** 기관 이름: og:site_name → application-name. 없으면 null (제목은 기관마다 순서가 달라 자르지 않는다) */
+export function siteName(html: string): string | null {
+  const { document } = parseHTML(html);
+  for (const sel of ['meta[property="og:site_name"]', 'meta[name="og:site_name"]', 'meta[name="application-name"]']) {
+    const v = cleanText(document.querySelector(sel)?.getAttribute("content") ?? "");
+    if (v) return v.replace(/\s+/g, " ").slice(0, 80);
+  }
+  return null;
+}
+
+const LIST_TEXT = /^(목록|목록보기|목록으로|목록가기|리스트|list)$/i;
+/** 글을 가리키는 쿼리 이름 (빠지면 목록) */
+const POST_PARAM = /(seq|idx|id|no|sid|num)$/i;
+
+const params = (u: URL) => [...u.searchParams.entries()];
+/** a의 쿼리가 모두 b에 같은 값으로 있다 */
+const paramsWithin = (a: URL, b: URL) => params(a).every(([k, v]) => b.searchParams.getAll(k).includes(v));
+const trimSlash = (p: string) => p.replace(/\/+$/, "") || "/";
+
+/**
+ * 넣은 주소가 공고 한 건(글 보기)이면 그 게시판의 목록 주소. 목록처럼 보이거나 못 찾으면 null.
+ * 규칙 (앞에서 맞는 것): ① 글자가 "목록"인 링크 ② 주소 끝 글 번호를 뗀 경로 (/announcements/72 → /announcements)
+ * ③ 같은 경로에서 글 번호·mode=view 쿼리만 뺀 주소. 페이지에 실제로 있는 링크만 쓴다 (주소를 지어내지 않음)
+ */
+export function findListUrl(html: string, pageUrl: string): string | null {
+  const page = readListPage(html, pageUrl);
+  if (page.linkRows >= 3) return null; // 표에 글 링크가 여럿이면 이미 목록
+  const self = new URL(canonicalLink(pageUrl));
+  const { document } = parseHTML(html);
+  const anchors: { url: URL; text: string; title: string }[] = [];
+  for (const a of document.querySelectorAll("a[href]")) {
+    const raw = a.getAttribute("href") ?? "";
+    if (!raw || raw.startsWith("#") || /^(javascript|mailto|tel):/i.test(raw)) continue;
+    let url: URL;
+    try {
+      url = new URL(canonicalLink(new URL(raw, pageUrl).toString()));
+    } catch {
+      continue;
+    }
+    if (url.host !== self.host || url.toString() === self.toString() || FILE.test(url.toString())) continue;
+    anchors.push({ url, text: (a.textContent ?? "").replace(/\s+/g, ""), title: a.getAttribute("title") ?? "" });
+  }
+
+  const byText = anchors.find((a) => LIST_TEXT.test(a.text) || /목록으로/.test(a.title));
+  if (byText) return byText.url.toString();
+
+  const segs = trimSlash(self.pathname).split("/");
+  if (segs.length > 2 && /^\d+$/.test(segs.at(-1)!)) {
+    const parent = segs.slice(0, -1).join("/");
+    const hit = anchors.find((a) => trimSlash(a.url.pathname) === parent && paramsWithin(a.url, self));
+    if (hit) return hit.url.toString();
+  }
+
+  const viewish = params(self).some(([k, v]) => (k.toLowerCase() === "mode" && /view|read|detail/i.test(v)) || POST_PARAM.test(k));
+  if (viewish) {
+    const hit = anchors.find((a) => {
+      if (a.url.pathname !== self.pathname || !paramsWithin(a.url, self) || params(a.url).length >= params(self).length) return false;
+      const dropped = params(self).filter(([k]) => !a.url.searchParams.has(k));
+      return dropped.every(([k, v]) => POST_PARAM.test(k) || /^(mode|page|pageIndex|pageNo|cpage)$/i.test(k) || /view|read|detail/i.test(v));
+    });
+    if (hit) return hit.url.toString();
+  }
+  return null;
+}

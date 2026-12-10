@@ -172,6 +172,7 @@ SyncRun            소싱 실행 기록 (source, startedAt, fetched, created, up
 - 모델 `BoardSource`(목록 주소, `knownLinks`, `checkingAt`, 마지막 결과). 찾은 공고는 `source=board`, `externalId=글 주소`, `boardSourceId`
 - 흐름(`src/server/sources/boards.ts`의 `checkBoard`): 목록 HTML → `readListPage`(글 후보 링크 + 그 줄 글자) → 처음 보는 링크만 `board-list.v1`(LLM, 번호로만 고르게 해 주소를 지어내지 못함) → 고른 글을 `extractFromUrl`로 정리 → 마감 지난 글은 건너뛰고 저장. 한 번에 `BOARD_MAX_PER_RUN`개, 남은 건 다음 확인 때
 - 판단이 끝난 링크(공고 아님·저장·이미 있음)는 `knownLinks`에 넣어 다시 LLM에 보내지 않는다. 글을 열다 실패한 건 남겨 두고 다시
+- 연결 주소 읽기는 `boardUrl.ts`의 `openBoardPage()`: 공고 한 건(글 보기) 주소면 `findListUrl()`이 페이지 안의 링크에서 목록 주소를 찾아 그걸 연결한다("목록" 글자 링크 → 글 번호를 뗀 경로 → 글 번호·mode=view만 뺀 쿼리 순, 페이지에 없는 주소는 만들지 않음). 이름 기본값은 `siteName()`(og:site_name), 없으면 페이지 제목. 폼은 주소 칸을 벗어날 때 `previewBoard`로 미리 보여 주고, 저장할 때 서버가 다시 정한다
 - 글을 스크립트(onclick·`#`)로 여는 게시판(예: 중기부)은 연결할 때 거절하고 한 건씩 주소로 추가하게 안내한다
 - 화면에서 연결·지금 확인은 `claimBoard`로 확인 중 표시를 먼저 잡고 `after()`에서 돌린다. 화면은 확인 중이면 4초마다 새로 읽는다
 - 워커: 매일 08:10 KST 켜 둔 게시판 전부. 수동: `pnpm sync boards`

@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { canonicalLink, readListPage } from "./boardList";
+import { canonicalLink, findListUrl, readListPage, siteName } from "./boardList";
 
 const fx = (name: string) => readFileSync(`fixtures/boards/${name}`, "utf8");
 
@@ -36,5 +36,40 @@ describe("readListPage", () => {
 describe("canonicalLink", () => {
   it("해시와 jsessionid를 지운다", () => {
     expect(canonicalLink("https://ex.kr/view.do;jsessionid=AB12?id=3#top")).toBe("https://ex.kr/view.do?id=3");
+  });
+});
+
+describe("findListUrl · siteName", () => {
+  const view = "https://www.bsia.or.kr/announcements/72?mcode=an011";
+
+  it("부산기술창업투자원: 공고 한 건 주소 → 목록 주소, 기관 이름은 og:site_name", () => {
+    const html = fx("bsia-view-20261210.html");
+    expect(findListUrl(html, view)).toBe("https://www.bsia.or.kr/announcements?mcode=an011");
+    expect(siteName(html)).toBe("부산기술창업투자원");
+  });
+
+  it("목록 주소를 넣으면 그대로 둔다 (null)", () => {
+    expect(findListUrl(fx("bsia-list-20261210.html"), "https://www.bsia.or.kr/announcements?mcode=an011")).toBeNull();
+    expect(findListUrl(fx("btp-list-20261125.html"), "https://www.btp.or.kr/kor/CMS/Board/Board.do?mCode=MN013")).toBeNull();
+    expect(findListUrl(fx("jbtp-list-20261125.html"), "https://www.jbtp.or.kr/board/list.jbtp?boardId=BBS_0000006&menuCd=DOM_000000102001000000&contentsSid=12")).toBeNull();
+  });
+
+  it("글 번호를 뗀 경로가 페이지에 링크로 있으면 그게 목록 (\"목록\" 글자 없이)", () => {
+    const html = `<a href="/notice?cat=2">사업공고 안내</a><a href="/notice?cat=3">다른 게시판</a>`;
+    expect(findListUrl(html, "https://ex.kr/notice/15?cat=2")).toBe("https://ex.kr/notice?cat=2");
+  });
+
+  it("같은 경로에서 글 번호·mode=view만 뺀 링크", () => {
+    const html = `<a href="Board.do?mCode=MN013">사업공고</a><a href="Board.do?mCode=MN014">입찰공고</a>`;
+    expect(findListUrl(html, "https://ex.kr/Board.do?mCode=MN013&mode=view&mgr_seq=3&board_seq=99")).toBe("https://ex.kr/Board.do?mCode=MN013");
+  });
+
+  it("페이지에 없는 주소는 만들지 않는다", () => {
+    expect(findListUrl(`<a href="/about">기관 소개 페이지</a>`, "https://ex.kr/notice/15")).toBeNull();
+  });
+
+  it("og:site_name이 없으면 null", () => {
+    expect(siteName("<title>지원사업 > 사업공고</title>")).toBeNull();
+    expect(siteName(fx("btp-list-20261125.html"))).toBe("부산테크노파크");
   });
 });
