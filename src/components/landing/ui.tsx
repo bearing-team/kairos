@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
+import { KairosMark } from "@/components/ui/KairosMark";
 
 /** 랜딩 본문 폭 (데스크톱 1240 = 본문 1160 + 좌우 40) */
 export const CONTAINER = "mx-auto w-full max-w-[1240px] px-5 md:px-10";
@@ -13,7 +14,7 @@ export const SECTIONS = { how: "how", features: "features", contact: "contact" }
 export function Brand() {
   return (
     <span className="flex items-center gap-2.5 text-[22px] font-extrabold tracking-[-0.03em] text-landing-ink">
-      <span aria-hidden="true" className="size-[26px] rounded-full border-[5px] border-landing-ink" />
+      <KairosMark size={28} ring="var(--landing-ink, #1C1A3A)" dot="var(--landing-point, #6B45F0)" scale={1.6} />
       Kairos
     </span>
   );
