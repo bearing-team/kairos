@@ -86,7 +86,7 @@ export async function deleteEventSource(id: string): Promise<EventSourceState> {
   const n = await prisma.eventSource.deleteMany({ where: { id, companyId: me.companyId } });
   if (!n.count) return NOT_FOUND;
   revalidatePath(PATH);
-  return { ok: true, message: "연결을 끊었어요. 가져온 행사는 그대로 있어요" };
+  return { ok: true, message: "소스를 삭제했어요. 가져온 행사는 그대로 있어요" };
 }
 
 /** 추천 소스 한 번에 연결 (행사 소스 화면의 "추천 소스"). 페이지 소스는 직접 넣을 때와 같은 검사를 거친다 */

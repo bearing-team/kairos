@@ -78,9 +78,10 @@ export async function setBoardEnabled(id: string, enabled: boolean): Promise<Sou
 /** 게시판만 지운다. 이미 가져온 공고는 남긴다 (진행 중인 지원이 있을 수 있음) */
 export async function deleteBoard(id: string): Promise<SourceState> {
   await requireUser();
-  await prisma.boardSource.delete({ where: { id } });
+  const n = await prisma.boardSource.deleteMany({ where: { id } });
   revalidatePath(PATH);
-  return { ok: true, message: "연결을 끊었어요. 가져온 공고는 그대로 있어요" };
+  if (!n.count) return { ok: false, message: "이미 삭제된 소스예요" };
+  return { ok: true, message: "소스를 삭제했어요. 가져온 공고는 그대로 있어요" };
 }
 
 /** 기본 API 소스는 지금 가져오고, 켜 둔 게시판은 뒤에서 확인 */

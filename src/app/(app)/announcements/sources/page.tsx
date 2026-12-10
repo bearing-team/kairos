@@ -57,7 +57,8 @@ async function Sources() {
         <h2 id="sources-list" className="m-0 text-[20px] leading-[1.4] font-bold">
           연결된 소스
         </h2>
-        <ul className="m-0 list-none overflow-hidden rounded-xl border border-line bg-surface p-0">
+        {/* overflow-hidden을 두지 않는다: 마지막 줄의 더보기 메뉴(삭제하기)가 잘림 */}
+        <ul className="m-0 list-none rounded-xl border border-line bg-surface p-0">
           {api.map((s) => (
             <ApiRow key={s.key} s={s} now={now} k={keys.views[API_KEY_NAME[s.key]]} />
           ))}
