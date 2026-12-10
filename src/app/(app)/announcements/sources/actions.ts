@@ -7,8 +7,8 @@ import { llmConfigured } from "@/server/llm";
 import { refreshMatches } from "@/server/matching/run";
 import { claimBoard } from "@/server/sources/boards";
 import { runInBackground } from "@/server/jobs/background";
-import { fetchHtml, normalizeUrl } from "@/server/sources/fetchPage";
-import { canonicalLink, readListPage } from "@/server/sources/boardList";
+import { normalizeUrl } from "@/server/sources/fetchPage";
+import { openBoardPage, type BoardPage } from "@/server/sources/boardUrl";
 import { syncAll, SOURCE_LABEL } from "@/server/sources/sync";
 import { importNewsletter } from "@/server/sources/newsletter";
 
@@ -19,43 +19,63 @@ const PATH = "/announcements/sources";
 /** 응답 뒤에서 게시판 확인 → 새 공고 규칙 검사 → 점수 (jobs/handlers.ts) */
 const checkInBackground = (id: string) => runInBackground({ kind: "board-check", boardId: id });
 
+export type BoardPreview = { ok: true; url: string; fromPost: boolean; name: string | null } | { ok: false; message: string };
+
+/** 연결 폼에서 주소를 넣고 나갈 때: 공고 한 건 주소면 목록 주소, 기관 이름을 미리 보여 준다 (저장 안 함) */
+export async function previewBoard(rawUrl: string): Promise<BoardPreview> {
+  await requireUser();
+  try {
+    normalizeUrl(rawUrl);
+  } catch {
+    return { ok: false, message: "올바른 주소를 넣어 주세요 (https://로 시작)" };
+  }
+  try {
+    const p = await openBoardPage(rawUrl);
+    return { ok: true, url: p.url, fromPost: !!p.fromPost, name: p.name };
+  } catch (e) {
+    return { ok: false, message: e instanceof Error ? e.message : "페이지를 열지 못했어요" };
+  }
+}
+
 export async function addBoard(_prev: SourceState, fd: FormData): Promise<SourceState> {
   await requireUser();
   const rawUrl = String(fd.get("url") ?? "").trim();
   const name = String(fd.get("name") ?? "").trim();
-  let url: string;
   try {
-    url = canonicalLink(normalizeUrl(rawUrl));
+    normalizeUrl(rawUrl);
   } catch {
     return { ok: false, message: "입력값을 확인해 주세요", errors: { url: "올바른 주소를 넣어 주세요 (https://로 시작)" } };
   }
-  const dup = await prisma.boardSource.findUnique({ where: { url }, select: { name: true } });
-  if (dup) return { ok: false, message: "입력값을 확인해 주세요", errors: { url: `이미 연결한 게시판이에요: ${dup.name}` } };
 
-  let title: string | null;
+  let page: BoardPage;
   try {
-    const page = await fetchHtml(url);
-    const list = readListPage(page.html, page.url);
-    if (list.scriptRows >= 3 && list.linkRows < 3) {
-      return {
-        ok: false,
-        message: "입력값을 확인해 주세요",
-        errors: { url: "글을 스크립트로 여는 게시판이라 자동으로 읽지 못해요. 공고는 한 건씩 주소로 추가해 주세요" },
-      };
-    }
-    title = list.title;
+    page = await openBoardPage(rawUrl);
   } catch (e) {
     return { ok: false, message: "입력값을 확인해 주세요", errors: { url: e instanceof Error ? e.message : "페이지를 열지 못했어요" } };
   }
+  const { url } = page;
+  const dup = await prisma.boardSource.findUnique({ where: { url }, select: { name: true } });
+  if (dup) {
+    const msg = page.fromPost ? `이 공고의 목록 게시판은 이미 연결했어요: ${dup.name}` : `이미 연결한 게시판이에요: ${dup.name}`;
+    return { ok: false, message: "입력값을 확인해 주세요", errors: { url: msg } };
+  }
+  if (page.scriptRows >= 3 && page.linkRows < 3) {
+    return {
+      ok: false,
+      message: "입력값을 확인해 주세요",
+      errors: { url: "글을 스크립트로 여는 게시판이라 자동으로 읽지 못해요. 공고는 한 건씩 주소로 추가해 주세요" },
+    };
+  }
 
   const board = await prisma.boardSource.create({
-    data: { url, name: (name || title || new URL(url).hostname).slice(0, 80), checkingAt: llmConfigured() ? new Date() : null },
+    data: { url, name: (name || page.name || new URL(url).hostname).slice(0, 80), checkingAt: llmConfigured() ? new Date() : null },
   });
   if (llmConfigured()) await checkInBackground(board.id);
   revalidatePath(PATH);
+  const lead = page.fromPost ? "공고 한 건 주소라서 목록 게시판으로 연결했어요." : "게시판을 연결했어요.";
   return {
     ok: true,
-    message: llmConfigured() ? "게시판을 연결했어요. 새 공고를 찾는 중이에요" : "게시판을 연결했어요. ANTHROPIC_API_KEY를 넣으면 공고를 찾기 시작해요",
+    message: llmConfigured() ? `${lead} 새 공고를 찾는 중이에요` : `${lead} ANTHROPIC_API_KEY를 넣으면 공고를 찾기 시작해요`,
   };
 }
 
