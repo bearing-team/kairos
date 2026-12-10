@@ -9,6 +9,7 @@ import { claimBoard } from "@/server/sources/boards";
 import { runInBackground } from "@/server/jobs/background";
 import { normalizeUrl } from "@/server/sources/fetchPage";
 import { openBoardPage, type BoardPage } from "@/server/sources/boardUrl";
+import { findJsonBoard } from "@/server/sources/jsonBoards";
 import { syncAll, SOURCE_LABEL } from "@/server/sources/sync";
 import { importNewsletter } from "@/server/sources/newsletter";
 
@@ -59,7 +60,7 @@ export async function addBoard(_prev: SourceState, fd: FormData): Promise<Source
     const msg = page.fromPost ? `이 공고의 목록 게시판은 이미 연결했어요: ${dup.name}` : `이미 연결한 게시판이에요: ${dup.name}`;
     return { ok: false, message: "입력값을 확인해 주세요", errors: { url: msg } };
   }
-  if (page.scriptRows >= 3 && page.linkRows < 3) {
+  if (page.scriptRows >= 3 && page.linkRows < 3 && !findJsonBoard(page.url)) {
     return {
       ok: false,
       message: "입력값을 확인해 주세요",

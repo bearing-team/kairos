@@ -174,6 +174,7 @@ SyncRun            소싱 실행 기록 (source, startedAt, fetched, created, up
 - 판단이 끝난 링크(공고 아님·저장·이미 있음)는 `knownLinks`에 넣어 다시 LLM에 보내지 않는다. 글을 열다 실패한 건 남겨 두고 다시
 - 연결 주소 읽기는 `boardUrl.ts`의 `openBoardPage()`: 공고 한 건(글 보기) 주소면 `findListUrl()`이 페이지 안의 링크에서 목록 주소를 찾아 그걸 연결한다("목록" 글자 링크 → 글 번호를 뗀 경로 → 글 번호·mode=view만 뺀 쿼리 순, 페이지에 없는 주소는 만들지 않음). 이름 기본값은 `siteName()`(og:site_name), 없으면 페이지 제목. 폼은 주소 칸을 벗어날 때 `previewBoard`로 미리 보여 주고, 저장할 때 서버가 다시 정한다
 - 글을 스크립트(onclick·`#`)로 여는 게시판(예: 중기부)은 연결할 때 거절하고 한 건씩 주소로 추가하게 안내한다
+- 목록 HTML에 글 링크가 없고 페이지 스크립트가 같은 출처 JSON API로 목록을 그리는 게시판은 `jsonBoards.ts`의 사이트별 어댑터(`JSON_BOARDS`)로 읽는다: 목록 HTML의 검색 폼 값으로 API 주소를 만들고(robots.txt 확인) → 응답을 zod로 검사해 글 주소·제목·기간 줄(`ListLink`)로 바꾼다. 그 뒤(LLM 고르기·글 열기)는 같다. 범용 감지(스크립트에서 API·링크 틀 추측)는 하지 않는다. 지금은 부산기술창업투자원(`/api/announcements`, `state=ipg`=진행 중, 글 `/announcements/{bsa_seq}`). 새 사이트는 실제 응답을 `fixtures/boards/<사이트>-api-*.json`에 두고 어댑터를 하나 더한다
 - 화면에서 연결·지금 확인은 `claimBoard`로 확인 중 표시를 먼저 잡고 `after()`에서 돌린다. 화면은 확인 중이면 4초마다 새로 읽는다
 - 워커: 매일 08:10 KST 켜 둔 게시판 전부. 수동: `pnpm sync boards`
 
