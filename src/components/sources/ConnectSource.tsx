@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { Check, Globe, Newspaper } from "lucide-react";
 import { AddBoardForm } from "@/components/sources/AddBoardForm";
 import { AddNewsletterForm } from "@/components/sources/AddNewsletterForm";
@@ -12,9 +12,24 @@ const KINDS: { key: SourceKind; icon: typeof Globe; title: string; desc: string 
   { key: "newsletter", icon: Newspaper, title: "뉴스레터", desc: "메일로 받은 링크를 넣으면 안의 공고를 모두 가져와요" },
 ];
 
-/** 소스 종류 고르기 + 고른 종류의 연결 폼. 새 종류는 KINDS에 더한다 */
-export function ConnectSource({ initial }: { initial: SourceKind }) {
-  const [kind, setKind] = useState<SourceKind>(initial);
+/** 주소의 ?type= → 종류. 없거나 모르는 값이면 게시판 */
+export function sourceKind(type: string | null | undefined): SourceKind {
+  return type === "newsletter" ? "newsletter" : "board";
+}
+
+/**
+ * 소스 종류 고르기 + 고른 종류의 연결 폼. 새 종류는 KINDS에 더한다.
+ * 고른 종류는 주소(?type=)에만 둔다: 화면 상태가 보존돼(cacheComponents의 Activity)
+ * 로컬 상태로 두면 "뉴스레터 링크 넣기"로 다시 와도 전에 고른 종류가 남는다.
+ * useSearchParams를 쓰므로 Suspense 안에 둔다.
+ */
+export function ConnectSource() {
+  const kind = sourceKind(useSearchParams().get("type"));
+  const setKind = (next: SourceKind) => {
+    const url = new URL(window.location.href);
+    url.searchParams.set("type", next);
+    window.history.replaceState(null, "", url);
+  };
   return (
     <>
       <fieldset className="m-0 grid grid-cols-1 gap-3 border-0 p-0 md:grid-cols-2">

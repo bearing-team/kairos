@@ -3,14 +3,14 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { AlertCircle, ArrowLeft } from "lucide-react";
 import { PageHeader } from "@/components/layout/PageHeader";
-import { ConnectSource, type SourceKind } from "@/components/sources/ConnectSource";
+import { ConnectSource } from "@/components/sources/ConnectSource";
 import { KeyButton } from "@/components/settings/KeyButton";
 import { requireUser } from "@/server/session";
 import { llmConfigured } from "@/server/llm";
 import { keyViews } from "@/server/keyViews";
 
 /** 새 소스 연결하기: 종류 고르기(게시판 / 뉴스레터) → 그 종류의 연결 폼 */
-export default function Page({ searchParams }: { searchParams: Promise<{ type?: string }> }) {
+export default function Page() {
   return (
     <>
       <Link href="/announcements/sources" className="-mb-4 inline-flex w-fit items-center gap-1 text-[13px] font-semibold text-ink-3 hover:text-ink">
@@ -19,17 +19,16 @@ export default function Page({ searchParams }: { searchParams: Promise<{ type?: 
       </Link>
       <PageHeader eyebrow="게시판이나 뉴스레터를 연결하면 공고를 알아서 가져와요" title="새 소스 연결하기" />
       <Suspense fallback={null}>
-        <Connect searchParams={searchParams} />
+        <Connect />
       </Suspense>
     </>
   );
 }
 
-async function Connect({ searchParams }: { searchParams: Promise<{ type?: string }> }) {
+async function Connect() {
   await connection();
   await requireUser();
-  const [{ type }, keys] = await Promise.all([searchParams, keyViews()]);
-  const initial: SourceKind = type === "newsletter" ? "newsletter" : "board";
+  const keys = await keyViews();
   return (
     <>
       {!llmConfigured() ? (
@@ -41,7 +40,7 @@ async function Connect({ searchParams }: { searchParams: Promise<{ type?: string
           <KeyButton k={keys.views.ANTHROPIC_API_KEY} />
         </div>
       ) : null}
-      <ConnectSource initial={initial} />
+      <ConnectSource />
     </>
   );
 }
