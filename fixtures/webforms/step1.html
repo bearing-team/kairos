@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>예시 신청 사이트 · STEP 1 기업 정보</title>
+<!-- 자동 채우기 테스트용 공개 양식 (docs/briefs/autofill-extension.md). 실제 신청 사이트를 본뜨지 않은, 표 머리 칸으로 만든 흔한 구조 -->
+<style>
+  body { font-family: system-ui, sans-serif; background: #eef1f5; margin: 0; color: #1f2937; }
+  main { max-width: 860px; margin: 24px auto; background: #fff; border: 1px solid #d1d5db; padding: 24px; }
+  table { width: 100%; border-collapse: collapse; }
+  th { width: 180px; text-align: left; background: #f3f4f6; font-size: 13px; padding: 10px; border: 1px solid #e5e7eb; }
+  td { padding: 8px 10px; border: 1px solid #e5e7eb; }
+  input[type=text], input[type=tel], input[type=email], input[type=password], select { height: 32px; width: 100%; box-sizing: border-box; }
+  .req { color: #dc2626; }
+  .steps { display: flex; gap: 8px; margin-bottom: 16px; font-size: 12px; }
+  .steps span { flex: 1; padding: 8px; border: 1px solid #d1d5db; }
+  .steps .on { background: #1e3a8a; color: #fff; }
+  .buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+</style>
+</head>
+<body>
+<main>
+  <h1 style="font-size:18px">예시 신청 사이트 · 온라인 신청서</h1>
+  <div class="steps"><span class="on">STEP 1 기업 정보</span><span>STEP 2 비즈니스 정보</span><span>STEP 3 제출 서류</span><span>STEP 4 약관 동의</span></div>
+  <form id="apply" action="/submitted" method="post" onsubmit="window.__submitted = true; return false;">
+    <table>
+      <tr><th>기업명 <span class="req">*</span></th><td><input type="text" name="corpNm"></td></tr>
+      <tr><th>대표자명 <span class="req">*</span></th><td><input type="text" name="ceoNm"></td></tr>
+      <tr><th>사업자등록번호 <span class="req">*</span></th><td><input type="text" name="bizNo" maxlength="10" placeholder="숫자만 10자리"></td></tr>
+      <tr><th>설립일</th><td><input type="text" name="estDt" placeholder="YYYY.MM.DD" style="width:200px"></td></tr>
+      <tr><th>본사 주소</th><td><input type="text" name="addr"></td></tr>
+      <tr><th>상시 근로자 수</th><td>
+        <select name="empCnt">
+          <option value="">선택</option>
+          <option value="1">5인 미만</option>
+          <option value="2">5~9인</option>
+          <option value="3">10~49인</option>
+          <option value="4">50인 이상</option>
+        </select>
+      </td></tr>
+      <tr><th>담당자 성명</th><td><input type="text" name="mngNm"></td></tr>
+      <tr><th>담당자 휴대전화</th><td><input type="tel" name="mngHp" placeholder="010-0000-0000"></td></tr>
+      <tr><th>이메일</th><td><input type="email" name="mngEmail"></td></tr>
+      <tr><th>비밀번호 확인</th><td><input type="password" name="pwChk"></td></tr>
+      <tr><th>사업자등록증</th><td><input type="file" name="bizFile"></td></tr>
+    </table>
+    <div class="buttons">
+      <button type="button" onclick="window.__saved = true">임시저장</button>
+      <button type="submit">다음 단계</button>
+    </div>
+  </form>
+</main>
+</body>
+</html>
