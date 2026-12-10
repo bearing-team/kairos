@@ -53,7 +53,8 @@ export function SidebarNavList({ counts = {}, pathname, status }: Props & { path
 }
 
 const GROUPS = [
-  { key: "main", label: "메뉴" },
+  { key: "info", label: "정보" },
+  { key: "work", label: "작업" },
   { key: "manage", label: "관리" },
 ] as const;
 
