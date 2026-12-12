@@ -338,6 +338,16 @@ SyncRun            소싱 실행 기록 (source, startedAt, fetched, created, up
 - 화면은 `components/review/Changes.tsx`. 주소를 바꾸거나 칸을 없애지 않고 `hidden`으로만 거른다(저장하지 않은 입력이 남게). 숨긴 칸으로 가는 `#sec-N` 링크를 누르면 전체를 펼친다. 비교는 `DiffView`(섹션·제출 전 확인)와 `BeforeAfter`(양식 칸). 결과를 보낼 때 확인하는 해시는 보기와 상관없이 초안 전체다
 - 답글 `ReviewComment.parentId`는 한 단계만이고 해결은 첫 코멘트에만 한다. 열린 코멘트를 세거나 읽는 조회에는 `parentId: null`을 넣는다. 해결된 코멘트에는 답글을 달 수 없고, 답글이 달린 코멘트는 지울 수 없다. 답글 달기와 지우기는 그 코멘트를 `FOR UPDATE`로 잠근 뒤 확인한다
 
+### 6.6 신청 사이트 자동 채우기 (크롬 확장, `docs/briefs/autofill-extension.md`)
+- 로그인해야 보이는 온라인 신청서(예: KDB NextONE STEP 1~4)는 Kairos가 열 수 없다 → 사람이 연 화면에서 **크롬 확장**이 칸을 읽고 채운다. Kairos는 사이트에 로그인하지 않고, 확장은 저장·제출·다음 버튼을 누르지 않는다. 첨부 양식만 있는 공고는 그대로 `templateSource=fill`
+- 확장 `extension/`(MV3, `activeTab`·`scripting`·`storage`): 아이콘을 누른 탭에만 `content.js`를 넣는다. 패널은 닫힌 Shadow DOM. 토큰은 백그라운드(`background.ts`)만 들고 API를 대신 부른다. 빌드 `scripts/build-extension.mjs`(esbuild → `extension/dist`, `--zip`이면 `public/downloads/kairos-extension.zip`, 웹 빌드가 같이 만든다). 확장 ID는 manifest `key`로 고정(`DEFAULT_EXTENSION_ID`)
+- 연결: 패널 → `/login?next=/extension/connect` → 사람이 "연결" → `connectExtension()`이 `ExtensionToken`(`kx_…`, DB에는 sha256, 90일)을 만들어 `chrome.runtime.sendMessage`(externally_connectable)로 넘긴다. 화면에 토큰을 보이지 않는다. 회사 프로필 → "확장 프로그램" 탭에서 연결된 브라우저(끝 4자리)·연결 끊기
+- API `/api/ext/{me,applications,plan,mappings,import}`: `withExtension()`이 출처(`chrome-extension://<ID>`, 다른 빌드는 `EXTENSION_ID`)와 Bearer 토큰을 확인하고 `companyId`로 제한한다. 401이면 확장이 연결을 지운다
+- 칸 읽기 `src/lib/autofill/readFields.ts`(코드만, LLM 없음): 이름은 label[for] → 감싼 label → aria → 표 머리 칸 → dt → 앞 글자 → placeholder 순. 글자 수는 maxlength 또는 "(93/100)" 표시, 단위(억원·명), 보기, 같은 이름 select 연속은 연쇄 선택(`group`·`level`). 비밀번호·파일은 목록에만(값은 읽지 않음), "동의" 체크박스는 `agree`로 건너뛴다. 서버로는 값 없이 칸 모양만 보낸다
+- 값 정하기 `src/lib/autofill/plan.ts`: 저장한 칸 연결(`WebFormMap`, 회사·사이트·칸 이름) → 규칙 사전(`profileKeys.ts`, 회사 프로필·회사 자료) → 같은 이름의 초안 칸 → 못 정한 칸만 LLM(`web-field-map.v1`, **대상 번호만** 고름). 형식은 `format.ts`(날짜·금액 단위·범위 보기·숫자). 값이 없거나 글자 수를 넘거나 보기가 없으면 `check`(넣지 않음). 이미 값이 있는 칸은 처음에 체크하지 않는다
+- 넣기 `src/lib/autofill/fill.ts`: 네이티브 setter + input·change·blur(React·Vue 입력), 라디오·체크박스는 `click()`, 연쇄 선택은 앞 칸을 고른 뒤 같은 글자 보기가 생길 때까지(3초) 기다린다. 칸마다 되돌리기
+- 초안 가져가기(`templateSource=web`): 패널의 "이 화면의 칸으로 초안 만들기" → `importWebForm()`(`src/server/drafting/webForm.ts`). 단계 이름마다 칸을 `DraftSection`으로(`field`에 `WebFieldMeta`), 회사 정보로 정해지는 칸은 바로 채우고(`generatedBy=profile`), 사람이 체크한 칸만 사이트 글을 가져간다(`human`). 나머지는 `generateSections()`가 짧은·고르는 칸은 `form-fill.v1`, 긴 칸은 `draft-section.v1`로. 웹 초안이 있고 리뷰 중이 아니면 같은 버전에 단계를 더하고, 아니면 새 버전. 파일 칸은 제출 서류(`RequiredDoc`)로. 화면은 `WebFormSheet`
+
 ## 7. 알림
 - Slack Incoming Webhook (env `SLACK_WEBHOOK_URL`)
 - 주간 다이제스트 포맷 (팀 요청: 링크·공고·마감만):
@@ -403,6 +413,7 @@ SLACK_WEBHOOK_URL=
 STORAGE_DRIVER=local|s3
 S3_ENDPOINT= S3_BUCKET= S3_ACCESS_KEY= S3_SECRET_KEY=
 APP_BASE_URL=
+EXTENSION_ID=        # 선택: 기본 확장 ID 말고 다른 빌드(웹스토어 등)를 허용할 때, 쉼표로 여러 개
 ```
 
 ## 10. 마일스톤 (순서대로, 각 단계 끝에 동작 확인)

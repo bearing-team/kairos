@@ -16,6 +16,7 @@ import { cancelOpenReviews, lockApplication, lockDraft } from "@/server/reviewSt
 import type { Prisma } from "@/generated/prisma/client";
 import { pickTemplate, TEMPLATE_LABEL, TEMPLATES } from "./templates";
 import { aiErrorText, needsWriting, STALE_MS } from "@/lib/draftWork";
+import { isWebChoice, isWebLong, isWebMeta } from "@/lib/autofill/webDraft";
 
 const CONCURRENCY = 3;
 
@@ -183,6 +184,31 @@ export async function runDraft(draftId: string): Promise<void> {
 export async function generateSections(draftId: string, opts: { sectionIds?: string[]; instruction?: string } = {}): Promise<{ done: number; failed: number }> {
   const kind = await prisma.draft.findUniqueOrThrow({ where: { id: draftId }, select: { templateSource: true } });
   if (kind.templateSource === "fill") return fillFields(draftId, opts);
+  if (kind.templateSource === "web") return webSections(draftId, opts);
+  return writeSections(draftId, opts);
+}
+
+/** 신청 사이트 칸 초안: 긴 글은 섹션 초안처럼, 짧은 칸·고르기는 칸 채우기처럼 한 번에 */
+async function webSections(draftId: string, opts: { sectionIds?: string[]; instruction?: string }): Promise<{ done: number; failed: number }> {
+  const secs = await prisma.draftSection.findMany({ where: { draftId }, select: { id: true, field: true, limitChars: true, status: true, content: true } });
+  const targets = secs.filter((s) => (opts.sectionIds ? opts.sectionIds.includes(s.id) : needsWriting(s)));
+  const long = targets.filter((s) => isWebMeta(s.field) && isWebLong(s.field, s.limitChars)).map((s) => s.id);
+  const short = targets.map((s) => s.id).filter((id) => !long.includes(id));
+  const total = { done: 0, failed: 0 };
+  for (const [ids, run] of [
+    [short, fillFields],
+    [long, writeSections],
+  ] as const) {
+    if (!ids.length) continue;
+    const r = await run(draftId, { ...opts, sectionIds: ids });
+    total.done += r.done;
+    total.failed += r.failed;
+  }
+  return total;
+}
+
+/** 서술형 섹션 초안 (draft-section) */
+async function writeSections(draftId: string, opts: { sectionIds?: string[]; instruction?: string }): Promise<{ done: number; failed: number }> {
   const d = await prisma.draft.findUniqueOrThrow({
     where: { id: draftId },
     select: {
@@ -297,12 +323,31 @@ function contactBlock(c: ContactCompany): string {
   ].join("\n");
 }
 
+/** 칸 채우기 입력: HWP 양식 칸(FieldMeta) 또는 신청 사이트 칸(WebFieldMeta) */
+function fillChoice(t: { field: unknown; guidance: string | null; limitChars: number | null }): { kind: "text" | "choice"; options: string[]; multi: boolean; hint: string | null } {
+  if (isWebMeta(t.field)) {
+    const w = t.field;
+    const hint = [
+      t.guidance,
+      t.limitChars ? `${t.limitChars}자 이내` : null,
+      w.unit ? `단위 ${w.unit}: 숫자만` : null,
+      w.placeholder ? `형식: ${w.placeholder}` : null,
+      w.levels > 1 ? "연쇄 선택의 첫 단계 보기만 있다. 첫 단계만 고른다" : null,
+    ]
+      .filter(Boolean)
+      .join(" / ");
+    return { kind: isWebChoice(w) ? "choice" : "text", options: w.options, multi: w.multi, hint: hint || null };
+  }
+  const f = t.field as FieldMeta | null;
+  return { kind: f?.kind ?? "text", options: f?.options ?? [], multi: f?.multi ?? false, hint: t.guidance };
+}
+
 /** 양식 칸 채우기 (한 번의 호출로 대상 칸 전부). 모르는 칸은 비워 두고 확인 필요로 */
 async function fillFields(draftId: string, opts: { sectionIds?: string[]; instruction?: string }): Promise<{ done: number; failed: number }> {
   const d = await prisma.draft.findUniqueOrThrow({
     where: { id: draftId },
     select: {
-      sections: { orderBy: { order: "asc" }, select: { id: true, key: true, title: true, guidance: true, status: true, field: true, content: true } },
+      sections: { orderBy: { order: "asc" }, select: { id: true, key: true, title: true, guidance: true, status: true, field: true, content: true, limitChars: true } },
       formAttachment: { select: { fileName: true } },
       application: {
         select: {
@@ -343,8 +388,8 @@ async function fillFields(draftId: string, opts: { sectionIds?: string[]; instru
             formFillUserMessage(
               d.formAttachment?.fileName ?? null,
               targets.map((t) => {
-                const f = t.field as FieldMeta | null;
-                return { id: t.key, label: t.title, kind: f?.kind ?? "text", options: f?.options ?? [], multi: f?.multi ?? false, hint: t.guidance };
+                const c = fillChoice(t);
+                return { id: t.key, label: t.title, kind: c.kind, options: c.options, multi: c.multi, hint: c.hint };
               }),
             ) + (opts.instruction ? `\n\n추가 요청: ${opts.instruction}` : ""),
         },
@@ -354,15 +399,16 @@ async function fillFields(draftId: string, opts: { sectionIds?: string[]; instru
     if (!response.parsed_output) throw new Error(response.stop_reason === "max_tokens" ? "응답이 잘렸어요" : "응답 형식이 맞지 않아요");
     const byId = new Map(response.parsed_output.fields.map((f) => [f.id, f]));
     for (const t of targets) {
-      const meta = t.field as FieldMeta | null;
+      const meta = fillChoice(t);
       const out = byId.get(t.key);
       if (!out) {
         failed++;
         await prisma.draftSection.update({ where: { id: t.id }, data: { status: "failed", error: "모델이 이 칸을 빠뜨렸어요" } });
         continue;
       }
-      const content = meta?.kind === "choice" ? out.selected.filter((o) => meta.options.includes(o)).slice(0, meta.multi ? undefined : 1).join(", ") : out.value.trim();
-      const checks = [out.needsCheck.trim(), !content ? "비어 있어요" : ""].filter(Boolean);
+      const content = meta.kind === "choice" ? out.selected.filter((o) => meta.options.includes(o)).slice(0, meta.multi ? undefined : 1).join(", ") : out.value.trim();
+      const over = t.limitChars && charCount(content) > t.limitChars ? `${charCount(content)}/${t.limitChars}자 — 제한을 넘어요. 줄여 주세요` : "";
+      const checks = [out.needsCheck.trim(), over, !content ? "비어 있어요" : ""].filter(Boolean);
       await saveWritten(draftId, t.id, { content, aiContent: content, needsCheck: [...new Set(checks)].slice(0, 1), status: "done", generatedBy: "ai", model, promptVersion: FORM_FILL_PROMPT_VERSION, error: null });
       done++;
     }

@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>예시 신청 사이트 · STEP 2 비즈니스 정보</title>
+<!-- 자동 채우기 테스트용 공개 양식: div로 만든 칸, 글자 수 표시, 3단 연쇄 선택(앞 칸을 고르면 다음 보기가 생김), 단위, 라디오, 동의 -->
+<style>
+  body { font-family: system-ui, sans-serif; background: #eef1f5; margin: 0; color: #1f2937; }
+  main { max-width: 860px; margin: 24px auto; background: #fff; border: 1px solid #d1d5db; padding: 24px; }
+  .row { display: grid; grid-template-columns: 180px 1fr; gap: 10px; margin-bottom: 14px; }
+  .label { font-size: 13px; font-weight: 600; padding-top: 6px; }
+  .req { color: #dc2626; }
+  textarea { width: 100%; box-sizing: border-box; height: 64px; }
+  .count { font-size: 11px; color: #6b7280; text-align: right; }
+  .cascade { display: flex; gap: 8px; }
+  .cascade select { flex: 1; height: 32px; }
+  .buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+</style>
+</head>
+<body>
+<main>
+  <h1 style="font-size:18px">예시 신청 사이트 · STEP 2 비즈니스 정보</h1>
+  <form id="apply" onsubmit="window.__submitted = true; return false;">
+    <div class="row">
+      <div class="label">사업 소개 <span class="req">•</span></div>
+      <div>
+        <textarea id="bizIntro" data-limit="100">AI로 정부지원사업 공고를 모으고 회사에 맞는 공고를 추천해 초안까지 돕는 서비스를 만듭니다. 내부 툴로 시작했어요.</textarea>
+        <div class="count">(<span data-count-for="bizIntro">0</span>/100)</div>
+      </div>
+    </div>
+    <div class="row">
+      <div class="label">혁신성장 공동기준 품목 <span class="req">•</span></div>
+      <div class="cascade">
+        <select id="item1"><option value="">대분류 선택</option><option value="ict">정보통신</option><option value="bio">바이오·헬스</option><option value="energy">에너지</option></select>
+        <select id="item2" disabled><option value="">중분류 선택</option></select>
+        <select id="item3" disabled><option value="">소분류 선택</option></select>
+      </div>
+    </div>
+    <div class="row">
+      <div class="label">누적 투자 유치금</div>
+      <div><input type="text" id="invAmt" style="width:140px"> 억원</div>
+    </div>
+    <div class="row">
+      <div class="label">투자 단계</div>
+      <div>
+        <label><input type="radio" name="invStage" value="0"> 없음</label>
+        <label><input type="radio" name="invStage" value="1"> Seed</label>
+        <label><input type="radio" name="invStage" value="2"> Pre-A</label>
+        <label><input type="radio" name="invStage" value="3"> Series A 이상</label>
+      </div>
+    </div>
+    <div class="row">
+      <div class="label">핵심 서비스 설명 <span class="req">•</span></div>
+      <div>
+        <textarea id="svcDesc" data-limit="500" style="height:96px"></textarea>
+        <div class="count">(<span data-count-for="svcDesc">0</span>/500)</div>
+      </div>
+    </div>
+    <div class="row">
+      <div class="label">약관</div>
+      <div><label><input type="checkbox" id="agree"> 개인정보 수집·이용에 동의합니다</label></div>
+    </div>
+    <div class="buttons">
+      <button type="button" onclick="window.__saved = true">임시저장</button>
+      <button type="submit">다음 단계</button>
+    </div>
+  </form>
+</main>
+<script>
+  // 글자 수 표시: input 이벤트로만 바뀐다 (값만 바꾸면 안 바뀜 → 확장이 이벤트를 보내는지 확인)
+  document.querySelectorAll("[data-count-for]").forEach((span) => {
+    const ta = document.getElementById(span.dataset.countFor);
+    const update = () => { span.textContent = [...ta.value].length; };
+    ta.addEventListener("input", update);
+    update();
+  });
+  // 연쇄 선택: 앞 칸을 고르면 조금 뒤에 다음 칸 보기가 생긴다 (서버에서 받아 오는 사이트처럼)
+  const TREE = {
+    ict: { "소프트웨어": ["AI 기반 SW 서비스", "클라우드 서비스", "보안 SW"], "통신": ["5G 장비", "IoT 모듈"] },
+    bio: { "의료기기": ["진단기기", "치료기기"] },
+    energy: { "신재생": ["태양광", "풍력"] },
+  };
+  const s1 = document.getElementById("item1"), s2 = document.getElementById("item2"), s3 = document.getElementById("item3");
+  const fill = (sel, items, placeholder) => {
+    sel.innerHTML = `<option value="">${placeholder}</option>` + items.map((t) => `<option value="${t}">${t}</option>`).join("");
+    sel.disabled = !items.length;
+  };
+  s1.addEventListener("change", () => {
+    fill(s2, [], "중분류 선택"); fill(s3, [], "소분류 선택");
+    setTimeout(() => fill(s2, Object.keys(TREE[s1.value] || {}), "중분류 선택"), 300);
+  });
+  s2.addEventListener("change", () => {
+    fill(s3, [], "소분류 선택");
+    setTimeout(() => fill(s3, (TREE[s1.value] || {})[s2.value] || [], "소분류 선택"), 300);
+  });
+</script>
+</body>
+</html>

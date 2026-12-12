@@ -61,3 +61,7 @@ storage/
 # Amplify 배포 묶음 (scripts/amplify-bundle.mjs)
 /.amplify-hosting/
 /hosting/.amplify-hosting/
+
+# 크롬 확장 빌드 (pnpm ext:build) · 앱에서 받는 zip
+/extension/dist/
+/public/downloads/

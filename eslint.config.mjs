@@ -21,6 +21,7 @@ const eslintConfig = defineConfig([
     "src/generated/**",
     ".amplify-hosting/**",
     "hosting/.amplify-hosting/**",
+    "extension/dist/**",
   ]),
 ]);
 

@@ -13,6 +13,7 @@ import { activeDraft, createDraft } from "@/server/drafting/run";
 import { runInBackground } from "@/server/jobs/background";
 import { charCount, extractChecks } from "@/lib/needsCheck";
 import { STALE_MS } from "@/lib/draftWork";
+import { isWebChoice, isWebMeta } from "@/lib/autofill/webDraft";
 
 /** conflict: 편집을 시작한 뒤 다른 사람이 저장한 지금 내용 (저장하지 않았다) */
 export type DraftActionState = { ok: boolean; message: string; conflict?: { current: string } } | null;
@@ -274,13 +275,15 @@ export async function saveFormFields(draftId: string, _prev: DraftActionState, f
   if (!(await prisma.draft.count({ where: { id: draftId, ...mine(user) } }))) return { ok: false, message: "초안을 찾지 못했어요" };
   const changed = await prisma.$transaction(async (tx) => {
     await lockDraft(tx, draftId); // 리뷰 결과 저장과 겹치지 않게
-    const sections = await tx.draftSection.findMany({ where: { draftId }, select: { id: true, content: true, status: true, updatedAt: true, field: true } });
+    const sections = await tx.draftSection.findMany({ where: { draftId }, select: { id: true, content: true, status: true, updatedAt: true, field: true, limitChars: true } });
     if (sections.some((s) => s.status === "generating" && Date.now() - s.updatedAt.getTime() < STALE_MS)) return null;
     let n = 0;
     for (const s of sections) {
-      const meta = s.field as { kind?: string; options?: string[] } | null;
+      const web = isWebMeta(s.field) ? s.field : null;
+      // 신청 사이트 칸은 보기가 있는 한 단계 고르기만 고르기로 저장 (연쇄 선택은 글로 "대분류 › 중분류")
+      const meta = (web ? { kind: isWebChoice(web) && web.levels <= 1 && web.options.length ? "choice" : "text", options: web.options } : s.field) as { kind?: string; options?: string[] } | null;
       const raw = fd.getAll(`f:${s.id}`).map((v) => String(v));
-      const content = (meta?.kind === "choice" ? raw.filter((v) => meta.options?.includes(v)).join(", ") : (raw[0] ?? "")).replace(/\r\n/g, "\n").trim().slice(0, 5000);
+      const content = (meta?.kind === "choice" ? raw.filter((v) => meta.options?.includes(v)).join(", ") : (raw[0] ?? "")).replace(/\r\n/g, "\n").trim().slice(0, web ? 20000 : 5000);
       // 화면을 연 뒤 고치지 않은 칸은 그대로 둔다 (그 사이 다른 사람이 저장했을 수 있음)
       const opened = fd.get(`o:${s.id}`);
       if (typeof opened === "string") {
@@ -292,7 +295,7 @@ export async function saveFormFields(draftId: string, _prev: DraftActionState, f
       n++;
       await tx.draftSection.update({
         where: { id: s.id },
-        data: { content, needsCheck: content ? [] : ["비어 있어요"], generatedBy: "human", status: "done", error: null },
+        data: { content, needsCheck: web ? webChecks(content, s.limitChars) : content ? [] : ["비어 있어요"], generatedBy: "human", status: "done", error: null },
       });
     }
     return n;
@@ -300,4 +303,11 @@ export async function saveFormFields(draftId: string, _prev: DraftActionState, f
   if (changed === null) return { ok: false, message: "AI가 칸을 채우는 중이에요. 끝나면 저장해 주세요" };
   revalidatePath("/applications/[id]/draft", "page");
   return { ok: true, message: changed ? `${changed}칸을 저장했어요` : "바뀐 칸이 없어요" };
+}
+
+/** 신청 사이트 칸: 본문의 【확인 필요】 + 글자 수 초과 + 빈 칸 */
+function webChecks(content: string, limit: number | null): string[] {
+  if (!content) return ["비어 있어요"];
+  const n = charCount(content);
+  return [...extractChecks(content), ...(limit && n > limit ? [`${n}/${limit}자 — 제한을 넘어요`] : [])];
 }
