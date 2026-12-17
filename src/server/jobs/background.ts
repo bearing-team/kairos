@@ -1,6 +1,7 @@
 import "server-only";
 import { after } from "next/server";
 import PgBoss from "pg-boss";
+import { pgSsl } from "@/server/dbSsl";
 import { QUEUES } from "./queues";
 import { describeJob, runJob, type BackgroundJob } from "./handlers";
 
@@ -25,7 +26,7 @@ const queueMode = () => process.env.BACKGROUND_JOBS?.trim() === "queue";
 const g = globalThis as unknown as { webBoss?: Promise<PgBoss> };
 function webBoss(): Promise<PgBoss> {
   g.webBoss ??= (async () => {
-    const boss = new PgBoss({ connectionString: process.env.DATABASE_URL!, schema: "pgboss", max: 2, supervise: false, schedule: false });
+    const boss = new PgBoss({ connectionString: process.env.DATABASE_URL!, ssl: pgSsl(process.env.DATABASE_URL), schema: "pgboss", max: 2, supervise: false, schedule: false });
     boss.on("error", (e) => console.error("[pg-boss]", e));
     await boss.start();
     await boss.createQueue(QUEUES.background);

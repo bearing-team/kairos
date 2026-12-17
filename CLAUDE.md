@@ -60,7 +60,7 @@ pnpm ext:zip          # + public/downloads/kairos-extension.zip (pnpm build가 �
 - 데이터 접근 전 `src/server/session.ts`의 `requireUser()`: 요청 시점으로 만들고(`connection()`), 세션 쿠키(`kairos_session`, DB `Session.id`=토큰 sha256)로 사용자를 찾고(없으면 `/login`), 연결 키를 읽는다. `CurrentUser.companyId`로 같은 회사 데이터만. 비밀번호는 `src/server/auth/password.ts`(scrypt). 예전 공용 팀 계정(`team@kairos.local`)은 기록으로만 남고 로그인할 수 없다(같은 이메일로 가입하면 이어받음)
 - Tailwind v4: 토큰 매핑은 `src/app/globals.css`의 `@theme inline`. 값 자체는 `design/tokens.css`만 고친다. 기본 스타일은 `@layer base` 안에(밖에 두면 유틸리티를 덮어씀)
 - Prisma 7: 설정은 `prisma.config.ts`, 클라이언트는 `src/generated/prisma`(커밋 안 함), `@prisma/adapter-pg` 사용
-- DB가 멀다(서울 웹 → 싱가포르 Neon, 쿼리 한 번에 약 74ms): 서로 기다릴 필요 없는 조회는 `Promise.all`로 보내고, 관계는 `relationJoins`(미리보기 기능)로 한 번에 읽는다. 연결은 `db.ts`에서 4분 유지, 회사는 `getCompany()`/`findCompany()`(요청마다 한 번)로 읽는다
+- DB 왕복을 줄인다(운영 DB는 서울 RDS. 예전 싱가포르 Neon 때 쿼리 한 번에 약 74ms였다): 서로 기다릴 필요 없는 조회는 `Promise.all`로 보내고, 관계는 `relationJoins`(미리보기 기능)로 한 번에 읽는다. 연결은 `db.ts`에서 4분 유지, 회사는 `getCompany()`/`findCompany()`(요청마다 한 번)로 읽는다
 - 사이드바 메뉴는 `nav-items.ts`(묶음 `group`: 메뉴·관리). 활성은 가장 긴 주소 하나만(`isActive`)
 - 상태 표기·색은 `src/lib/status.ts`, KST 날짜 계산은 `src/lib/kst.ts`, D-day·타임라인은 `src/lib/dday.ts`만 쓴다
 - 이 Mac은 Node 20 → vitest는 3.x, pg-boss는 10.x로 고정 (최신은 Node 22 필요)
@@ -184,7 +184,7 @@ pnpm ext:zip          # + public/downloads/kairos-extension.zip (pnpm build가 �
 - Amplify 콘솔 환경 변수는 SSR 런타임에 안 들어간다 → `amplify-bundle.mjs`의 `RUNTIME_ENV`만 `server-env.json`으로 묶는다. 런타임에 쓰는 환경 변수를 새로 만들면 거기에도 추가
 - 파일 경로를 `process.env` 등 동적 값으로 만들면 Turbopack이 프로젝트 전체를 묶는다(.env까지) → `/*turbopackIgnore: true*/` 또는 고정 하위 폴더로
 - 워커·AWS 리소스: `infra/aws/kairos.yml`(CloudFormation: S3·ECR·ECS Fargate·IAM), 이미지 `Dockerfile.worker`, 배포 `.github/workflows/worker.yml`(main 푸시 → ECR → 서비스 재배포). 워커 비밀값은 SSM `/kairos/*`
-- DB는 Neon. 웹은 풀러 주소 `DATABASE_URL`, 마이그레이션·워커는 직접 주소 `DATABASE_URL_UNPOOLED`
+- DB는 RDS PostgreSQL(서울, 스택 `kairos-db`, `infra/aws/kairos-db.yml`). 2026-12-17 Neon 무료 사용량 초과로 옮겼다. `DATABASE_URL`·`DATABASE_URL_UNPOOLED`는 같은 주소이고 `sslmode`를 붙이지 않는다(인증서는 `src/server/dbSsl.ts`의 `pgSsl()`이 RDS CA로 확인). pg 연결(Prisma 어댑터·pg-boss)을 새로 만들면 `ssl: pgSsl(주소)`를 넣는다
 - 파일은 `STORAGE_DRIVER=s3`(Amplify 컴퓨트 역할·ECS 작업 역할로 접근, 키 없음)
 - 순서는 `docs/DEPLOY.md`. 워커·빌드가 런타임에 쓰는 `prisma`·`tsx`·`dotenv`는 dependencies에 둔다
 - Slack 링크 주소: `APP_BASE_URL` (웹·워커 둘 다)

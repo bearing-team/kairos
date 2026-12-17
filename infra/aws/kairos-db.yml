@@ -1,0 +1,73 @@
+# Kairos 운영 DB (RDS PostgreSQL, 서울). 웹(Amplify)·워커(Fargate)가 같이 쓴다
+# 2026-12-17 Neon(싱가포르) 무료 사용량 초과로 접속이 막혀서 옮겼다. 서울 웹에서 가까워 쿼리 왕복도 짧다
+#
+# Amplify SSR 컴퓨트는 VPC 밖에서 돌고 고정 IP가 없어서 DB를 인터넷에 연다(5432).
+# 대신 TLS만 받고(PostgreSQL 15+ RDS 기본 rds.force_ssl=1), 앱은 RDS CA로 인증서를 확인한다(src/server/dbSsl.ts).
+# 비밀번호는 여기 적지 않는다(공개 저장소). NoEcho 파라미터로 넘기고, 주소는 SSM·Amplify 환경 변수에 넣는다 → docs/DEPLOY.md
+AWSTemplateFormatVersion: "2010-09-09"
+Description: Kairos database (RDS PostgreSQL)
+
+Parameters:
+  VpcId:
+    Type: AWS::EC2::VPC::Id
+  SubnetIds:
+    Type: List<AWS::EC2::Subnet::Id>
+    Description: 서로 다른 가용 영역의 서브넷 2개 이상 (기본 VPC의 퍼블릭 서브넷)
+  DbPassword:
+    Type: String
+    NoEcho: true
+    MinLength: 24
+    AllowedPattern: ^[A-Za-z0-9]+$
+    Description: 마스터 비밀번호 (영문·숫자만. 주소에 그대로 넣으려고)
+  InstanceClass:
+    Type: String
+    Default: db.t4g.micro
+
+Resources:
+  DbSubnetGroup:
+    Type: AWS::RDS::DBSubnetGroup
+    Properties:
+      DBSubnetGroupDescription: Kairos database subnets
+      SubnetIds: !Ref SubnetIds
+
+  DbSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Kairos database (PostgreSQL from Amplify, worker, admins; TLS only)
+      VpcId: !Ref VpcId
+      SecurityGroupIngress:
+        - { IpProtocol: tcp, FromPort: 5432, ToPort: 5432, CidrIp: 0.0.0.0/0 }
+        - { IpProtocol: tcp, FromPort: 5432, ToPort: 5432, CidrIpv6: "::/0" }
+
+  Database:
+    Type: AWS::RDS::DBInstance
+    DeletionPolicy: Snapshot
+    UpdateReplacePolicy: Snapshot
+    Properties:
+      DBInstanceIdentifier: kairos
+      Engine: postgres
+      EngineVersion: "17"
+      DBInstanceClass: !Ref InstanceClass
+      AllocatedStorage: "20"
+      MaxAllocatedStorage: 100
+      StorageType: gp3
+      StorageEncrypted: true
+      DBName: kairos
+      MasterUsername: kairos
+      MasterUserPassword: !Ref DbPassword
+      DBSubnetGroupName: !Ref DbSubnetGroup
+      VPCSecurityGroups: [!Ref DbSecurityGroup]
+      PubliclyAccessible: true
+      MultiAZ: false
+      BackupRetentionPeriod: 7
+      PreferredBackupWindow: "18:00-18:30" # KST 03:00
+      PreferredMaintenanceWindow: "sun:19:00-sun:19:30" # KST 월 04:00
+      AutoMinorVersionUpgrade: true
+      DeletionProtection: true
+      CopyTagsToSnapshot: true
+
+Outputs:
+  DbEndpoint:
+    Value: !GetAtt Database.Endpoint.Address
+  DbPort:
+    Value: !GetAtt Database.Endpoint.Port

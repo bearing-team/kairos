@@ -1,4 +1,4 @@
-# 배포 (AWS: Amplify Hosting + ECS Fargate, DB는 Neon)
+# 배포 (AWS: Amplify Hosting + ECS Fargate + RDS PostgreSQL)
 
 ## 구성
 
@@ -7,33 +7,38 @@
 | Amplify Hosting | Next.js 화면·API (서버리스 컴퓨트) | `amplify.yml`, `scripts/amplify-bundle.mjs` |
 | ECS Fargate `kairos-worker` | pg-boss 워커 1개: 일정 작업(소싱·점수·Slack) + 웹이 맡긴 응답 뒤 작업(초안·점수·게시판 확인·리뷰 요청) | `infra/aws/kairos.yml`, `Dockerfile.worker` |
 | S3 버킷 | 공고 첨부·양식 파일(`attachments/`), 제출 파일(`attachments/submissions/`, 브라우저가 서명 주소로 직접 올리고 받음) | `infra/aws/kairos.yml` |
-| Neon Postgres | DB | 콘솔에서 만든다 |
+| RDS PostgreSQL 17 `kairos` (서울, db.t4g.micro) | DB | `infra/aws/kairos-db.yml` (스택 `kairos-db`) |
 | GitHub Actions `worker` | main 푸시 → 워커 이미지 ECR → 서비스 재배포 | `.github/workflows/worker.yml` |
 
 왜 이렇게 나눴나:
 - Amplify의 Next.js 자동 지원은 15까지다. Next 16은 **배포 명세**(`hosting/.amplify-hosting/deploy-manifest.json`)로 standalone 서버를 일반 Node 컴퓨트(nodejs22.x, 포트 3000)에 올린다. 컴퓨트 묶음 220MB 제한, 실행 최대 15분, 쓸 수 있는 디스크는 `/tmp`(512MB)뿐
 - 서버리스라 응답 뒤 작업(`after()`)이 보장되지 않고 계속 떠 있는 프로세스도 없다 → `BACKGROUND_JOBS=queue`로 pg-boss 큐에 넣고 Fargate 워커가 처리. 디스크가 남지 않으니 파일은 S3
-- 비용 감: Fargate 0.5 vCPU/1GB 1개 상시 + 공인 IPv4 ≈ 월 $25 (ap-northeast-2), Amplify는 빌드 시간·요청량 기준(내부 툴이면 몇 달러)
+- 비용 감: Fargate 0.5 vCPU/1GB 1개 상시 + 공인 IPv4 ≈ 월 $25 (ap-northeast-2), Amplify는 빌드 시간·요청량 기준(내부 툴이면 몇 달러). RDS db.t4g.micro + gp3 20GB + 공인 IPv4는 대략 월 $20 안팎 (정확한 값은 AWS 요금 계산기)
+- DB는 원래 Neon(싱가포르)이었다. 2026-12-17 무료 사용량 초과로 접속이 막혀(워커·keep-warm이 DB를 계속 깨워 둠) 서울 RDS로 옮겼다. 데이터는 옮기지 못하고 새로 시작했다. Neon 프로젝트는 지우지 않았다
 
 ## 처음 한 번
 
 리전은 서울(`ap-northeast-2`) 기준. AWS CLI가 대상 계정으로 로그인돼 있어야 한다.
 
-### 1. Neon
+### 1. DB (RDS)
 
-1. 프로젝트를 만들고 연결 문자열 두 개를 복사한다. Neon에는 서울 리전이 없다(2026-11 기준). 지금은 싱가포르(`ap-southeast-1`)라 서울 웹에서 쿼리 한 번에 약 74ms, 새 연결에 약 0.9초가 걸린다. 리전은 만든 뒤 못 바꾼다
-   - 풀러 주소(`-pooler`가 붙은 호스트) → `DATABASE_URL`
-   - 직접 주소 → `DATABASE_URL_UNPOOLED`
+Amplify SSR 컴퓨트는 VPC 밖에서 돌고 고정 IP가 없어서 DB를 인터넷에 연다(5432). 대신 TLS만 받고(PostgreSQL 15+ RDS 기본 `rds.force_ssl=1`), 앱은 RDS CA로 인증서를 확인한다(`src/server/dbSsl.ts`, CA는 `src/server/rdsCa.ts`). 비밀번호는 영문·숫자 24자 이상.
+
+```bash
+aws cloudformation create-stack --stack-name kairos-db --template-body file://infra/aws/kairos-db.yml --parameters ParameterKey=VpcId,ParameterValue=<vpc-id> 'ParameterKey=SubnetIds,ParameterValue="<subnet-a>,<subnet-b>"' ParameterKey=DbPassword,ParameterValue=<비밀번호>
+```
+
+주소는 `postgresql://kairos:<비밀번호>@<DbEndpoint>:5432/kairos` 하나를 `DATABASE_URL`·`DATABASE_URL_UNPOOLED` 둘 다에 쓴다(풀러 없음). **`sslmode`를 붙이지 않는다** — 붙이면 pg가 Node 기본 CA로 확인하다 실패한다. 마이그레이션(Prisma)은 TLS를 먼저 시도한다. 스택을 지워도 스냅숏을 남기고, 인스턴스는 삭제 보호가 켜져 있다
 
 ### 2. 비밀값을 SSM에 (워커용)
 
 `AUTH_SECRET`은 `openssl rand -base64 32`. **한 번 정하면 바꾸지 않는다** (화면에서 넣은 연결 키가 이 값으로 암호화됨). 웹(Amplify)에도 같은 값을 넣는다.
 
 ```bash
-aws ssm put-parameter --name /kairos/DATABASE_URL --type SecureString --value '<풀러 주소>'
+aws ssm put-parameter --name /kairos/DATABASE_URL --type SecureString --value '<DB 주소>'
 ```
 ```bash
-aws ssm put-parameter --name /kairos/DATABASE_URL_UNPOOLED --type SecureString --value '<직접 주소>'
+aws ssm put-parameter --name /kairos/DATABASE_URL_UNPOOLED --type SecureString --value '<DB 주소>'
 ```
 ```bash
 aws ssm put-parameter --name /kairos/AUTH_SECRET --type SecureString --value '<AUTH_SECRET>'
@@ -61,8 +66,8 @@ aws cloudformation describe-stacks --stack-name kairos --query "Stacks[0].Output
 
    | 이름 | 값 |
    | --- | --- |
-   | `DATABASE_URL` | Neon 풀러 주소 |
-   | `DATABASE_URL_UNPOOLED` | Neon 직접 주소 (빌드 때 마이그레이션에만 쓰고 묶지 않음) |
+   | `DATABASE_URL` | DB 주소 (1번) |
+   | `DATABASE_URL_UNPOOLED` | 같은 DB 주소 (빌드 때 마이그레이션에만 쓰고 묶지 않음) |
    | `AUTH_SECRET` | 2번과 같은 값 |
    | `BACKGROUND_JOBS` | `queue` |
    | `STORAGE_DRIVER` | `s3` |
