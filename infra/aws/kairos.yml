@@ -67,7 +67,8 @@ Resources:
         - HasAppBaseUrl
         - CorsRules:
             - AllowedOrigins: [!Ref AppBaseUrl]
-              AllowedMethods: [PUT]
+              # GET: 문서 관리 화면이 PDF를 fetch로 읽어 그린다 (서명 주소로 리다이렉트)
+              AllowedMethods: [GET, PUT]
               AllowedHeaders: [content-type, x-amz-checksum-sha256]
               MaxAge: 3000
         - !Ref AWS::NoValue

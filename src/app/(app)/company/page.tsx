@@ -25,14 +25,16 @@ import { CompanyFacts } from "@/components/company/CompanyFacts";
 import { ProfileCompleteness } from "@/components/company/ProfileCompleteness";
 import { profileCompleteness } from "@/lib/companyProfile";
 import { ExtensionSettings } from "@/components/extension/ExtensionSettings";
+import { SignSettings } from "@/components/signing/SignSettings";
 
-type Tab = "basic" | "items" | "facts" | "rules" | "members" | "notify" | "keys" | "extension";
+type Tab = "basic" | "items" | "facts" | "rules" | "members" | "signs" | "notify" | "keys" | "extension";
 const TABS: { key: Tab; label: string }[] = [
   { key: "basic", label: "기본 정보" },
   { key: "items", label: "아이템 카드" },
   { key: "facts", label: "실적·재무" },
   { key: "rules", label: "제외 규칙" },
   { key: "members", label: "구성원" },
+  { key: "signs", label: "서명·도장" },
   { key: "notify", label: "Slack 알림" },
   { key: "keys", label: "연결 키" },
   { key: "extension", label: "확장 프로그램" },
@@ -126,6 +128,8 @@ async function CompanyContent({ searchParams }: { searchParams: Promise<{ tab?: 
       ) : null}
 
       {tab === "members" ? <Members meId={me.id} companyId={me.companyId} companyName={company.name} /> : null}
+
+      {tab === "signs" ? <SignSettings me={me} /> : null}
 
       {tab === "notify" ? <NotifySettings /> : null}
 

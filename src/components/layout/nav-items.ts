@@ -1,4 +1,4 @@
-import { BriefcaseBusiness, CalendarDays, Clock3, FileText, House, Inbox, List, Rss, Star, type LucideIcon } from "lucide-react";
+import { BriefcaseBusiness, CalendarDays, Clock3, FileText, House, Inbox, List, Rss, Stamp, Star, type LucideIcon } from "lucide-react";
 import { HOME_PATH } from "@/lib/routes";
 
 export type NavItem = {
@@ -22,6 +22,7 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/board", label: "초안·리뷰", shortLabel: "보드", icon: FileText, inTabBar: true, group: "work" },
   { href: "/requests", label: "요청", shortLabel: "요청", icon: Inbox, inTabBar: true, group: "work" },
   { href: "/history", label: "지원 현황", shortLabel: "현황", icon: Clock3, inTabBar: false, group: "work" },
+  { href: "/documents", label: "문서 관리", shortLabel: "문서", icon: Stamp, inTabBar: false, group: "work" },
   { href: "/announcements/sources", label: "공고 소스", shortLabel: "소스", icon: Rss, inTabBar: false, group: "manage" },
   { href: "/company", label: "회사 프로필", shortLabel: "프로필", icon: BriefcaseBusiness, inTabBar: true, group: "manage" },
 ];

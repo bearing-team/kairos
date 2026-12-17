@@ -174,6 +174,15 @@ pnpm ext:zip          # + public/downloads/kairos-extension.zip (pnpm build가 �
 - 안내문에서 일정 찾기: `src/server/tracking/notice.ts`(`schedule-extract.v1`). LLM은 안내문의 글자를 옮기기만 하고, 날짜는 `src/lib/noticeDates.ts`만 정한다(안내문에 없거나 하나로 정할 수 없으면 비움). 안내문과 후보는 저장하지 않고, 사람이 단계 창에서 확인한 값만 저장한다. `notice.ts`는 tsx에서도 쓰므로 `server-only`를 붙이지 않는다
 - 회고(`lessonNote`)는 아직 초안에 넣지 않는다(이유와 다시 볼 조건은 `docs/APPLICATION-TRACKING.md` 8절)
 
+## 전자서명·전자 직인 (문서 관리)
+- 명세 `docs/briefs/signatures.md`. **이미지 날인**이다(공동인증서 전자서명 아님). 서명·도장 이미지와 문서는 LLM에 보내지 않는다
+- 등록: 회사 프로필 → "서명·도장" 탭(`components/signing/SignSettings.tsx`). 개인 서명(그리기·이미지)·도장은 `ownerId`=본인, 법인 도장은 `ownerId` 없음. 브라우저가 투명 PNG로 만들어(`components/signing/image.ts`: 흰 바탕 지우기·여백 자르기) 서버 액션으로 올린다. 바꾸면 이전 것은 `retiredAt`만 찍고 남긴다(`src/server/signing/marks.ts`)
+- 문서: 사이드바 "문서 관리" `/documents`, `/documents/[id]`. PDF만(HWP·DOCX는 PDF로 저장해 올리기). 올리기는 제출 파일과 같은 순서(`startDocUpload` → 브라우저 PUT → `finishDocUpload`가 해시·PDF 열기 확인). 저장·날인·다시 날인은 `src/server/signing/docs.ts`에서만, 문서 행을 잠그고 `SignDoc.version`이 화면에서 연 판과 같을 때만
+- 권한·좌표 규칙은 `src/lib/signing.ts`에서만: 내 개인 표지와 지금 법인 도장만 놓고 옮긴다(`canUseMark`·`planPlacements`, 남의 서명은 그대로 남김). 좌표는 화면에 보이는(회전 적용) 페이지 대비 비율, PDF에 찍을 때만 `toPdfPlacement()`(크롭 상자·회전 반영)
+- 날인 PDF는 `src/server/signing/stamp.ts`(pdf-lib)가 원본 위에 그린 새 파일(`SignDocResult`, 이전 결과도 남김). 사용 기록은 `SignMarkUse`(법인 도장 "최근 사용")
+- 화면의 PDF는 브라우저에서 pdfjs-dist 4.x(Node 20 때문에 고정)로 그린다(`components/signing/usePdf.tsx`, 서버에서 불러오지 않음). S3면 버킷 CORS에 GET이 필요하다(DEPLOY.md)
+- 이미지 보기 `/api/sign-marks/[id]`(같은 회사), 문서 받기 `/api/sign-docs/[id]?file=original|signed&download=1`
+
 ## 응답 뒤 작업
 - 초안·점수·게시판 확인·리뷰 요청 Slack은 `src/server/jobs/background.ts`의 `runInBackground(job)`으로만 (`after()` 직접 쓰지 않기). 작업 내용은 `jobs/handlers.ts`의 `runJob()` 한 곳
 - 기본(로컬)은 `after()`로 웹에서 바로. `BACKGROUND_JOBS=queue`면 pg-boss `background` 큐 → 워커가 처리 (Amplify는 서버리스라 응답 뒤 작업이 보장되지 않음). 로컬에서 큐 모드를 보려면 `pnpm worker`를 같이 띄운다
