@@ -4,7 +4,7 @@
 //   자격 증명은 기본 체인(Amplify 컴퓨트 역할·ECS 작업 역할). S3 호환 저장소면 S3_ENDPOINT + S3_ACCESS_KEY/S3_SECRET_KEY
 import { createHash, randomBytes } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client, S3ServiceException } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
@@ -62,17 +62,19 @@ export async function getFile(key: string): Promise<Uint8Array> {
 // 첨부와 달리 이름을 무작위로 정한다 (내용 해시를 안다고 남의 파일을 가리킬 수 없게).
 // Amplify는 응답 크기 제한(5.72MB)이 있고 요청 제한은 문서에 없어서, S3일 때는 브라우저가 서명 주소로 직접 주고받는다.
 
-const SUBMISSION_KEY = /^submissions\/[a-f0-9]{48}\.[a-z0-9]{1,8}$/;
+// 서명·도장 이미지(sign-marks/)와 날인 문서(sign-docs/)도 같은 방식으로 둔다
+const STORED_KEY = /^(submissions|sign-marks|sign-docs)\/[a-f0-9]{48}\.[a-z0-9]{1,8}$/;
 const UPLOAD_SECONDS = 10 * 60;
 const DOWNLOAD_SECONDS = 60;
 const checkedKey = (key: string) => {
-  if (!SUBMISSION_KEY.test(key)) throw new Error("잘못된 파일 키");
+  if (!STORED_KEY.test(key)) throw new Error("잘못된 파일 키");
   return key;
 };
 const localPath = (key: string) => join(root(), "attachments", ...checkedKey(key).split("/"));
 const hexToBase64 = (hex: string) => Buffer.from(hex, "hex").toString("base64");
 
-export const newSubmissionKey = (ext: string) => checkedKey(`submissions/${randomBytes(24).toString("hex")}.${ext}`);
+export const newSubmissionKey = (ext: string) => newStoredKey("submissions", ext);
+export const newStoredKey = (folder: "submissions" | "sign-marks" | "sign-docs", ext: string) => checkedKey(`${folder}/${randomBytes(24).toString("hex")}.${ext}`);
 export const submissionsOnS3 = s3Enabled;
 
 /** 브라우저가 S3에 바로 올릴 주소. 해시가 서명에 들어가서, 내용이 다르면 S3가 거절한다 */
@@ -104,8 +106,17 @@ export async function putSubmission(key: string, buf: Uint8Array, sha256: string
     await client.send(new PutObjectCommand({ Bucket: bucket, Key: objectKey(checkedKey(key)), Body: buf, ChecksumSHA256: hexToBase64(sha256) }));
     return;
   }
-  await mkdir(join(root(), "attachments", "submissions"), { recursive: true });
+  await mkdir(dirname(localPath(key)), { recursive: true });
   await writeFile(localPath(key), buf);
+}
+
+/** 저장된 파일 내용 (로컬·S3). 서버가 읽어서 쓸 때만 (화면으로 큰 파일을 보내지 않는다) */
+export async function readStoredFile(key: string): Promise<Uint8Array> {
+  if (!s3Enabled()) return readLocalSubmission(key);
+  const { client, bucket } = s3Client();
+  const r = await client.send(new GetObjectCommand({ Bucket: bucket, Key: objectKey(checkedKey(key)) }));
+  if (!r.Body) throw new Error("빈 파일");
+  return r.Body.transformToByteArray();
 }
 
 /** 로컬 저장소의 제출 파일 */

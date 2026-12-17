@@ -129,6 +129,13 @@ Amplify는 서버가 보내는 응답을 [5.72MB까지만 지원한다](https://
 
 올리다 만 파일과 목록에서 뺀 파일은 S3에 남는다 (앱에는 삭제 권한이 없다).
 
+## 문서 관리 (전자서명·전자 직인)
+
+서명·도장 이미지(`attachments/sign-marks/`)와 날인할 PDF·날인 결과(`attachments/sign-docs/`)도 제출 파일과 같은 버킷·같은 방식이다. 새 환경 변수·IAM 권한은 없다.
+
+- **버킷 CORS에 GET이 추가됐다**(`infra/aws/kairos.yml`). 날인 화면이 PDF를 `fetch`로 읽어(서명 주소로 리다이렉트) 브라우저에서 그리기 때문이다. 웹을 배포하기 전에 위와 같은 `aws cloudformation deploy`로 스택을 업데이트한다. 안 하면 날인 화면에 "PDF를 열지 못했어요"가 뜬다
+- 확인: 배포 주소에서 PDF를 올려 날인 화면에 페이지가 그려지는지, 날인한 뒤 "PDF 받기"로 받은 파일에 도장이 찍혀 있는지 본다
+
 ## 크롬 확장 (신청 사이트 자동 채우기)
 
 - `pnpm build`가 확장 zip(`public/downloads/kairos-extension.zip`)을 같이 만들어 웹에 올린다. 사람은 회사 프로필 → "확장 프로그램" 탭에서 받아 `chrome://extensions` → 개발자 모드 → "압축해제된 확장 프로그램 로드"로 설치한다

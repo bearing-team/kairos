@@ -49,3 +49,9 @@ export const EVENT_FIT_STYLE: Record<EventFitLevel, StatusStyle> = {
   maybe: { ...STATUS_STYLE.new, label: EVENT_FIT_LABEL.maybe },
   low: { ...STATUS_STYLE.excluded, label: EVENT_FIT_LABEL.low },
 };
+
+/** 날인할 문서(문서 관리) 상태 */
+export const SIGN_DOC_STATUS_STYLE: Record<"draft" | "signed", { label: string; bg: string; fg: string }> = {
+  draft: { label: "날인 전", bg: "var(--status-review-bg)", fg: "var(--status-review-fg)" },
+  signed: { label: "날인 완료", bg: "var(--status-submitted-bg)", fg: "var(--status-submitted-fg)" },
+};

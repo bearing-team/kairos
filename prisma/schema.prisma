@@ -36,6 +36,12 @@ model User {
   eventLogs         EventLog[]
   trackingLogs      TrackingLog[]
   submissionFiles   SubmissionFile[]
+  signMarksOwned    SignMark[]         @relation("SignMarkOwner")
+  signMarksAdded    SignMark[]         @relation("SignMarkCreator")
+  signDocs          SignDoc[]          @relation("SignDocCreator")
+  signPlacements    SignPlacement[]
+  signResults       SignDocResult[]
+  signUses          SignMarkUse[]
   drafts            Draft[]
   comments          ReviewComment[]    @relation("CommentAuthor")
   resolvedComments  ReviewComment[]    @relation("CommentResolver")
@@ -130,6 +136,8 @@ model Company {
   events         Event[]
   eventSources   EventSource[]
   webFormMaps    WebFormMap[]
+  signMarks      SignMark[]
+  signDocs       SignDoc[]
   createdAt      DateTime        @default(now())
   updatedAt      DateTime        @updatedAt
 }
@@ -999,4 +1007,120 @@ model SubmissionFile {
   createdAt     DateTime             @default(now())
 
   @@index([applicationId, createdAt])
+}
+
+// ── 전자서명·전자 직인 (docs/briefs/signatures.md) ─────────────
+// 이미지 날인이다(공동인증서 전자서명 아님). 이미지·문서는 LLM에 보내지 않는다.
+// 저장·권한은 src/server/signing/*에서만, 좌표 변환·권한 판단은 src/lib/signing.ts
+
+enum SignMarkKind {
+  signature // 개인 서명 (ownerId)
+  stamp // 개인 도장 (ownerId)
+  corp_seal // 법인 도장 (ownerId 없음, 구성원 누구나)
+}
+
+/// 서명·도장 이미지 (투명 PNG). 종류마다(개인은 사람마다) 지금 쓰는 것 하나 = retiredAt null. 바꾸면 이전 것은 retiredAt만 찍고 남긴다
+model SignMark {
+  id          String          @id @default(cuid())
+  companyId   String
+  company     Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  kind        SignMarkKind
+  ownerId     String?
+  owner       User?           @relation("SignMarkOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+  fileKey     String          @unique // sign-marks/<무작위>.png
+  size        Int
+  sha256      String
+  width       Int
+  height      Int
+  createdById String?
+  createdBy   User?           @relation("SignMarkCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt   DateTime        @default(now())
+  retiredAt   DateTime?
+  placements  SignPlacement[]
+  uses        SignMarkUse[]
+
+  @@index([companyId, kind])
+}
+
+enum SignDocStatus {
+  draft // 날인 전 (놓은 것을 고칠 수 있음)
+  signed // 날인 완료 (잠김, 다시 날인하기로 draft)
+}
+
+/// 날인할 PDF. 원본은 바꾸지 않고, 날인할 때마다 SignDocResult로 새 PDF를 만든다
+model SignDoc {
+  id          String          @id @default(cuid())
+  companyId   String
+  company     Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  fileName    String
+  fileKey     String          @unique // sign-docs/<무작위>.pdf
+  size        Int
+  sha256      String
+  pageCount   Int?
+  status      SignDocStatus   @default(draft)
+  version     Int             @default(0) // 놓은 것 저장·날인마다 +1 (화면에서 연 판과 같아야 저장)
+  createdById String?
+  createdBy   User?           @relation("SignDocCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  uploadedAt  DateTime? // 저장소에 올라간 걸 확인한 시각. null이면 올리는 중이거나 그만둔 것 (화면에 안 보임)
+  removedAt   DateTime? // 목록에서 뺀 시각 (파일은 남는다)
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+  placements  SignPlacement[]
+  results     SignDocResult[]
+  uses        SignMarkUse[]
+
+  @@index([companyId, uploadedAt])
+}
+
+/// 페이지 위에 놓은 서명·도장. 좌표는 화면에 보이는(회전 적용한) 페이지 대비 비율 0~1, 왼쪽 위 기준
+model SignPlacement {
+  id         String   @id @default(cuid())
+  docId      String
+  doc        SignDoc  @relation(fields: [docId], references: [id], onDelete: Cascade)
+  markId     String
+  mark       SignMark @relation(fields: [markId], references: [id], onDelete: Restrict)
+  page       Int // 1부터
+  x          Float
+  y          Float
+  w          Float
+  h          Float
+  placedById String?
+  placedBy   User?    @relation(fields: [placedById], references: [id], onDelete: SetNull)
+  createdAt  DateTime @default(now())
+
+  @@index([docId])
+}
+
+/// 날인한 PDF. 다시 날인해도 이전 것은 남긴다
+model SignDocResult {
+  id         String        @id @default(cuid())
+  docId      String
+  doc        SignDoc       @relation(fields: [docId], references: [id], onDelete: Cascade)
+  fileKey    String        @unique
+  size       Int
+  sha256     String
+  signedById String?
+  signedBy   User?         @relation(fields: [signedById], references: [id], onDelete: SetNull)
+  signedAt   DateTime      @default(now())
+  uses       SignMarkUse[]
+
+  @@index([docId, signedAt])
+}
+
+/// 서명·도장 사용 기록 (날인할 때 표지마다 한 줄). 법인 도장 "최근 사용"은 여기서 읽는다
+model SignMarkUse {
+  id       String        @id @default(cuid())
+  markId   String
+  mark     SignMark      @relation(fields: [markId], references: [id], onDelete: Restrict)
+  docId    String
+  doc      SignDoc       @relation(fields: [docId], references: [id], onDelete: Cascade)
+  resultId String
+  result   SignDocResult @relation(fields: [resultId], references: [id], onDelete: Cascade)
+  actorId  String?
+  actor    User?         @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  pages    Int[]
+  count    Int
+  usedAt   DateTime      @default(now())
+
+  @@index([markId, usedAt])
 }
