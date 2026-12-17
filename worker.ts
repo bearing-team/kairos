@@ -2,6 +2,7 @@
 import "dotenv/config";
 import { ensureSecrets } from "@/server/secrets";
 import PgBoss from "pg-boss";
+import { pgSsl } from "@/server/dbSsl";
 import { QUEUES, SCHEDULES, TZ } from "@/server/jobs/queues";
 import { SOURCE_LABEL, syncSource, type ApiSource } from "@/server/sources/sync";
 import { describeMatch, matchAfterSync } from "@/server/matching/pipeline";
@@ -13,9 +14,9 @@ import { describeJob, runJob, type BackgroundJob } from "@/server/jobs/handlers"
 import { healthUrl, KEEP_WARM_MS, startKeepWarm } from "@/server/jobs/keepWarm";
 
 async function main() {
-  // 풀러(Neon pooled)를 거치지 않는 직접 주소가 있으면 그쪽으로 (pg-boss는 오래 붙어 있는 연결을 쓴다)
+  // 풀러를 거치지 않는 직접 주소가 있으면 그쪽으로 (pg-boss는 오래 붙어 있는 연결을 쓴다)
   const connectionString = process.env.DATABASE_URL_UNPOOLED || process.env.DATABASE_URL!;
-  const boss = new PgBoss({ connectionString, schema: "pgboss" });
+  const boss = new PgBoss({ connectionString, ssl: pgSsl(connectionString), schema: "pgboss" });
   boss.on("error", (e) => console.error("[pg-boss]", e));
   await boss.start();
 
